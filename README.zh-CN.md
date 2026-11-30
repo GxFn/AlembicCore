@@ -93,7 +93,7 @@ import { runHostAgentDimensionCompletionWorkflow } from '@alembic/core/host-agen
 
 ## 快速开始
 
-要求：Node.js >= 24.22.2、npm。
+要求：Node.js >= 26.13.1、npm。
 
 ```bash
 npm ci
