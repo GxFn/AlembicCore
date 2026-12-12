@@ -25,6 +25,7 @@ export function readBrowserInputs(root) {
 }
 // 正典保持完整；只在构建/serve时按用途投射，不改来源、审阅时间或回执。
 export function buildBrowserAssets(input) {
+  const importSearch = [];
   const assets = new Map(),
     refs = {};
   function add(key, kind, identity, data) {
@@ -35,14 +36,51 @@ export function buildBrowserAssets(input) {
     refs[key] = { url, kind, identity, sha256: hash, bytes: Buffer.byteLength(text) };
     assets.set(url, text);
   }
+  // 只有同文件、同测试名、同断言摘录且逐项观察已复核的运行结果才可回链。
+  const verified = new Map();
+  const key = (e) => JSON.stringify([e.path, e.caseTitle, e.assertionExcerpt]);
+  for (const run of input.book?.runs ?? []) {
+    if (run.status !== 'passed') continue;
+    for (const c of run.caseEvidence ?? []) {
+      if (!run.caseResults?.some((r) => r.id === c.id && r.status === 'supported')) continue;
+      const k = key(c.assertion);
+      if (!verified.has(k)) verified.set(k, []);
+      verified.get(k).push({ id: c.id, claim: c.claim, outcome: c.outcome });
+    }
+  }
   for (const d of input.documents) {
     if (!/^[a-zA-Z0-9_-]+$/.test(d.topicId)) throw Error('invalid-topic-identity');
+    const dependency = dependencyGraph(
+      d.topicId,
+      d.dependencySelection,
+      input.imports.edges,
+      d.dependencyNotes,
+    );
+    for (const edge of dependency?.edges ?? []) {
+      const source = edge.dependency;
+      const bindingNames = (source.bindings ?? []).map((b) => b.local).join('、');
+      importSearch.push({
+        id: edge.id,
+        kind: '导入',
+        title:
+          edge.explanation?.title ?? edge.from.split('/').pop() + ' → ' + edge.to.split('/').pop(),
+        detail: source.from + ':' + source.line + ' · ' + (bindingNames || edge.label),
+        route: '#' + d.topicId + '~e-' + dependency.id + '--' + edge.id,
+        text: [edge.to, source.excerpt, edge.explanation?.text].join(' ').toLowerCase(),
+      });
+    }
+    const runsByEdge = {};
+    for (const graph of d.diagrams ?? [])
+      for (const edge of graph.edges ?? []) {
+        const runs = edge.test && verified.get(key(edge.test));
+        if (runs?.length) runsByEdge[graph.id + '/' + edge.id] = runs;
+      }
     add(`topic:${d.topicId}`, 'topic', d.topicId, {
       document: d,
       navigation: input.book
-        ? topicNavigation(input.book, d.topicId)
+        ? { ...topicNavigation(input.book, d.topicId), runsByEdge }
         : { links: {}, backlinks: {} },
-      dependency: dependencyGraph(d.topicId, d.dependencySelection, input.imports.edges),
+      dependency,
     });
   }
   add(
@@ -83,6 +121,7 @@ export function buildBrowserAssets(input) {
       }
   add('search', 'search', 'search', {
     entries: [
+      ...importSearch,
       ...input.documents.flatMap((d) =>
         (d.compare ?? []).map((c) => ({
           id: c.id,

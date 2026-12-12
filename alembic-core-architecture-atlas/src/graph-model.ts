@@ -1,4 +1,5 @@
-import type { Graph, ImportEdge } from '../schemas/model.ts';
+import { labelForImport } from './dependency-content.ts';
+import type { Graph, ImportEdge, DependencyExplanation } from '../schemas/model.ts';
 // 正典节点/边生成两种投影。没有从 Mermaid 文本反推交互图的第二套解释器。
 const quoted = (s: string) =>
   s
@@ -78,6 +79,7 @@ export function dependencyGraph(
   topicId: string,
   selection: string[],
   imports: ImportEdge[],
+  notes: DependencyExplanation[] = [],
 ): Graph | null {
   const edges = imports.filter(
     (e) => selection.includes(e.from) && e.to && selection.includes(e.to),
@@ -100,9 +102,13 @@ export function dependencyGraph(
       id: `dep-${topicId}-${i}`,
       from: e.from,
       to: e.to!,
-      label: e.kind,
+      label: labelForImport(e.kind),
+      dependency: e,
+      explanation: notes.find(
+        (n) => n.from === e.from && n.to === e.to && e.bindings?.some((b) => b.local === n.binding),
+      ),
       kind: e.kind,
-      source: { path: e.from, symbol: '<module>', excerpt: e.excerpt },
+      source: { path: e.from, symbol: '<module>', excerpt: e.excerpt, line: e.line },
       test: { relation: 'none', reason: 'TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。' },
     })),
   };

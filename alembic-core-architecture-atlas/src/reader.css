@@ -863,3 +863,141 @@ button[disabled] {
     gap: 10px;
   }
 }
+/* 依赖语句、使用位置和实测结论分列，行号从当前输入的 TypeScript 源文件生成。 */
+.section-kicker,
+.binding-row > strong,
+.reading-fact > strong {
+  color: var(--primary);
+  font-weight: 600;
+}
+.section-kicker {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+}
+.code-walk {
+  border-top: 1px solid var(--border);
+  padding-top: 28px;
+  margin: 40px 0 22px;
+}
+body:not(.home) .article .code-walk h2:first-of-type {
+  margin-top: 10px;
+}
+.code-walk li {
+  margin: 8px 0;
+  line-height: 1.85;
+}
+.dependency-detail dl {
+  display: grid;
+  grid-template-columns: 5em minmax(0, 1fr);
+  align-items: baseline;
+  gap: 8px;
+  font-size: 14px;
+}
+.dependency-detail dt {
+  color: var(--muted);
+}
+.dependency-detail dd {
+  margin: 0;
+}
+.dependency-detail details > summary {
+  padding-left: 0;
+  justify-content: start;
+}
+.binding-row {
+  border-block-start: 1px solid var(--border);
+  padding: 16px 0;
+  overflow-wrap: anywhere;
+}
+.binding-row > strong {
+  font: 600 14px var(--mono);
+}
+.binding-row ol {
+  margin: 0;
+  padding-left: 1.4em;
+  font-size: 13px;
+  color: var(--muted);
+}
+.binding-row li strong {
+  color: var(--foreground);
+}
+.binding-row li pre {
+  margin: 6px 0 16px;
+  font: 13px / 1.7 var(--mono);
+  color: var(--foreground);
+}
+.reading-fact,
+.run-reference {
+  padding: 14px 18px;
+  margin: 12px 0 16px;
+  border-left: 3px solid var(--accent);
+  border-radius: 0 10px 10px 0;
+  background: color-mix(in srgb, var(--accent) 6%, var(--surface));
+}
+.reading-fact > strong,
+.run-reference span {
+  color: var(--accent);
+}
+.reading-fact a {
+  font-size: 13px;
+  margin-right: 16px;
+}
+.run-reference {
+  display: block;
+  text-decoration: none;
+  font-size: 14px;
+  color: var(--foreground);
+}
+.run-reference span {
+  display: block;
+  font: 600 12px / 1.7 var(--mono);
+  margin-bottom: 3px;
+}
+.run-reference:hover {
+  background: color-mix(in srgb, var(--accent) 13%, var(--surface));
+}
+.edge-pair {
+  color: var(--muted);
+}
+@media (max-width: 650px) {
+  .dependency-detail dl {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+  .dependency-detail dd {
+    margin: 0 0 8px;
+  }
+  .article .binding-row pre {
+    padding: 10px;
+  }
+  .sources .evidence {
+    margin: 6px;
+    padding: 12px;
+  }
+  .article .evidence h4 {
+    font-size: 14px;
+  }
+  .reading-fact {
+    padding-inline: 12px;
+  }
+}
+
+/* 双栏证据表的右侧包含完整的测试定位，窄屏不能让文件名挤压字段名。 */
+.article .case-proofs table:not(.responsive-table) {
+  table-layout: fixed;
+}
+.article .case-proofs table:not(.responsive-table) :is(th, td):first-child {
+  width: 8.4em;
+}
+.article .case-proofs table:not(.responsive-table) td:last-child {
+  overflow-wrap: anywhere;
+}
+@container (max-width: 520px) {
+  .article .case-proofs table:not(.responsive-table) :is(th, td):first-child {
+    width: 6.8em;
+  }
+  .article .case-proofs table:not(.responsive-table) :is(th, td) {
+    padding: 10px;
+  }
+}

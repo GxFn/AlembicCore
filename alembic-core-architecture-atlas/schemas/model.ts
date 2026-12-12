@@ -1,4 +1,5 @@
 export interface TestEvidence {
+  line?: number;
   relation: 'direct' | 'indirect' | 'none';
   path?: string;
   caseTitle?: string;
@@ -9,6 +10,7 @@ export interface TestEvidence {
   reason?: string;
 }
 export interface SourceAnchor {
+  line?: number;
   path: string;
   symbol: string;
   excerpt: string;
@@ -20,7 +22,18 @@ export interface GraphNode {
   path?: string;
   symbol?: string;
 }
+export interface DependencyExplanation {
+  from: string;
+  to: string;
+  binding: string;
+  title: string;
+  text: string;
+  edge: string;
+}
 export interface GraphEdge {
+  dependency?: ImportEdge;
+  explanation?: DependencyExplanation;
+
   id: string;
   from: string;
   to: string;
@@ -51,6 +64,7 @@ export interface Consumer {
   sha256?: string;
 }
 export interface AtlasDocument {
+  dependencyNotes?: DependencyExplanation[];
   compare?: Comparison[];
   moduleDetails?: ModuleDetail[];
   failureModes?: FailureMode[];
@@ -91,6 +105,14 @@ export interface SourceFile {
   reviewStatus: string;
 }
 export interface ImportEdge {
+  bindings?: Array<{
+    name: string;
+    local: string;
+    typeOnly: boolean;
+    definition?: { path: string; line: number; excerpt?: string };
+    sites: Array<{ owner: string; line: number; excerpt: string }>;
+  }>;
+
   id: string;
   from: string;
   to: string | null;

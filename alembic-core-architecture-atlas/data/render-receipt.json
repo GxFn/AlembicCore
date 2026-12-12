@@ -1,7 +1,7 @@
 {
   "renderer": "11.17.2",
   "configDigest": "cd599361fae80b2543418f8d707910bdc23bfdd2446ee08b17e7e9b5591f5514",
-  "harnessDigest": "a3af68877cfd23f006886b272ac1a4988f53e0ef7342769951cc3e0e6ce310b5",
+  "harnessDigest": "293b7d597ce211447580d58c531595a856dc34c5dfca839dd4e853ce78fe60e4",
   "diagrams": [
     {
       "id": "certified-capture-freeze",
@@ -10,6 +10,10 @@
     {
       "id": "certified-durable-consumption",
       "digest": "c3dcfb2923ebecce840c4c0bed3bf1f085be15b9bb98a32d1f6e69439bc52b0e"
+    },
+    {
+      "id": "comparison-pool",
+      "digest": "b8d166713dd28e1851fe1b22c15c4cdeb2968b8919335882bdd4e25cfd25d26b"
     },
     {
       "id": "consumer-import-verification",
@@ -25,71 +29,71 @@
     },
     {
       "id": "dependencies-01",
-      "digest": "7c5afe0a323486bcbea06f5d6bc3ea398090fe9949678f1c056b3fe289a51950"
+      "digest": "3a8d6ff0fd22bdf3898982ca73a3235aa5871c68b3a794ab3c48eb9ab0cf8989"
     },
     {
       "id": "dependencies-02",
-      "digest": "5e9f7e9beda7495712c1ec459b1a1f1498475016c65df02dcf3b6e87a7888036"
+      "digest": "8fdcba5705ca1b6cfda1821681a80fe75927082c99ef2d4c9f67c32111302361"
     },
     {
       "id": "dependencies-03",
-      "digest": "5e4b30f03ffc4525ba7ecee7aa22844d6c6313f88725ed56f5f6198793b76bbe"
+      "digest": "d9ae31c1f8e05ef6f53bd70966ad7c87493c657ef3508ec13d130a78540b711b"
     },
     {
       "id": "dependencies-04",
-      "digest": "060aa4bb6274acd96dab7b59b7f58435175d2d2418147ce598710bd62d73cd3b"
+      "digest": "ffafd1e87418a8eeb26b6386939baab6db18911840b61d6427b6778c3950c81b"
     },
     {
       "id": "dependencies-05",
-      "digest": "3f494f0621fbd69e9d5ec7d332ed43893ced1fce80cfd5f68918fb2064111050"
+      "digest": "7260a4e3311f8c941d7b6504b7f330dc7270873823db2e053a8ad15ab4b01ba7"
     },
     {
       "id": "dependencies-06",
-      "digest": "a117e20dfc7de9d2d962cbfee7b068f2dfda4e1ba70010bc97d9c3e47b16a906"
+      "digest": "21d52b408fbadf189647ee0dc0acfd54f0c9fb156b100a4b3605bc627fe87a73"
     },
     {
       "id": "dependencies-07",
-      "digest": "5809cb1e00e7024c6d912cd76a747423491b1ef7fe72801cf430926528cf9787"
+      "digest": "fe05a045e670919236155fef16a53a7b3b3fd7f7f818034a42a6a8d3a4419a55"
     },
     {
       "id": "dependencies-08",
-      "digest": "87f249eb8af7eae9875c06874f48047ffce0bd515776b82f5b1ea93ef6a33ec8"
+      "digest": "c6ed74f00870b055e2fa130088137a4b2c64b393910bd59a7ddd0f899cd357a1"
     },
     {
       "id": "dependencies-09",
-      "digest": "fa153a2de98c872ea6bc08d1e4eca239a575d9b62fc69734b1ff46ff39b70ea7"
+      "digest": "f8c79403e9605c3556f396af166874b181c15afd90fc429e305cc33c44da4e56"
     },
     {
       "id": "dependencies-10",
-      "digest": "45903cb1a73745457b183b0861cdf07a4d1c41de86b9f99c98852a25f1ab0b7d"
+      "digest": "2e0367572907b2226936e7d16a4df00e40f20d86c4d56f8c018646cab5da1ec2"
     },
     {
       "id": "dependencies-11",
-      "digest": "e2867e69f5dd6dc7d80056e6cf13d4da0b8ecb6f107bd490cb6c1215571d82fe"
+      "digest": "8e5de4f1e53e349e4c79d1a2e0dc6967a0f4bd19b3532755020706ecbc8e26c0"
     },
     {
       "id": "dependencies-12",
-      "digest": "1cc3e68d2ef0866749c0fbe7c3e9cc8c1ad1948c3cc2f0fb88b6200bf0c37583"
+      "digest": "71348bec0cce35d43efab2c04237b6106cd80ec2fb8db4ec25127a5a81ce2155"
     },
     {
       "id": "dependencies-13",
-      "digest": "10a87c239edb76faeba691ef1348b5f93290588cbbf893d482ce30bd46f6dd08"
+      "digest": "00866094511b2fb1424020b2266608bf4ecf828c3c3a6084fd8c20c5d8e4efbe"
     },
     {
       "id": "dependencies-14",
-      "digest": "8c0cf8999332d8b1a93176eab73c2c89fef879bb23cdf1e88d76b7c7c67b188d"
+      "digest": "7fcbade4d31f95910cfc61133a11245a8df7ee07f4a7fa72a83d7456d692ead6"
     },
     {
       "id": "dependencies-15",
-      "digest": "79d942ffd97af281ea65db6c9d4c7e1cab119ba899bfef7e81dd53de9925ee19"
+      "digest": "e7f3f4591f0719c24d73480f494d815b989213719a5538dec95985319cd7b019"
     },
     {
       "id": "dependencies-16",
-      "digest": "af71c762003dcba71c8ca225d9647c38e036c4ee05480e42698899e1031cf6f3"
+      "digest": "f6a56bd128bf095254b2fe81329b08401de8a7c1d69483bee51c41fd7e636941"
     },
     {
       "id": "dependencies-17",
-      "digest": "f588996bbce95126b0e778ea623bcf7dd5a02fb451781ea150a568cd8649d011"
+      "digest": "91356345bd25586e5e4eee0d905187fa0ddc2812106cf2af1cf554db9fed6326"
     },
     {
       "id": "discoverer-session-reader-and-cancel",
@@ -116,6 +120,10 @@
       "digest": "71503e64b6e5fa4eaf2d4b8a2a8fd465681e96d26e0b465627bbc5bd7ac62f66"
     },
     {
+      "id": "guard-source-selection",
+      "digest": "b0beb3ba6e505fea47d54237b64ef7958dd308eac0f41f3b96936e150d273a88"
+    },
+    {
       "id": "hw-checkpoints",
       "digest": "3f57dc0ff402023846b7037e2c69c4b9c2f488585e4c36c89ba0260612e67b30"
     },
@@ -137,7 +145,7 @@
     },
     {
       "id": "job-terminal-protection",
-      "digest": "832d2055b06b2e0f06d3804eeae5b7cbe6cb45538b4b5e862590d5fd25b62beb"
+      "digest": "cabf16b1fd1f859867c78ef739a1177166f0f0e317e11347bb351ee448d3b67f"
     },
     {
       "id": "knowledge-create",
@@ -164,6 +172,10 @@
       "digest": "a05b803b551c758e24ba9379f810f3e9f2b4530b39bacd5ecddedf9fb796c4ef"
     },
     {
+      "id": "markdown-identity",
+      "digest": "83abc9ddec1238182cfc6e2b349656dde31ab5fd814c3341e31b53fcc856581c"
+    },
+    {
       "id": "migration-replay-state",
       "digest": "0093fd389c37b46300fefac1d0c7a1537febf5c146107a7578515bd1ed0451e3"
     },
@@ -178,6 +190,10 @@
     {
       "id": "pc-session",
       "digest": "6dc77035ab4922cf7ee33db5dd9173c741c470f56933c3bc8e1c51456b545194"
+    },
+    {
+      "id": "proposal-budget",
+      "digest": "e6ae743b5d493ebc2072caca86d25e5ab30f3af33a9142bc635b0f0cab21dc86"
     },
     {
       "id": "proposal-update-and-failure",
@@ -214,6 +230,10 @@
     {
       "id": "r3-staging-two-phase-effects",
       "digest": "37e3b5344bf8f9ab3f603d41437fa2e7e4783b3c6b4ea92c2ee4b168a9720e8d"
+    },
+    {
+      "id": "rank-after-readback",
+      "digest": "94c83dd9b5e79ccabcc1f600d2aa43d22d7fb33d79b67d64c78cf75bfd25085f"
     },
     {
       "id": "retrieval-live-truth",
@@ -321,7 +341,7 @@
     },
     {
       "id": "dependencies-01",
-      "svgBytes": 18143,
+      "svgBytes": 18083,
       "width": 503.2578125,
       "height": 312.5999755859375,
       "missingLabels": []
@@ -342,8 +362,8 @@
     },
     {
       "id": "dependencies-02",
-      "svgBytes": 30201,
-      "width": 891.552734375,
+      "svgBytes": 30052,
+      "width": 896.732421875,
       "height": 684.2000122070312,
       "missingLabels": []
     },
@@ -370,8 +390,8 @@
     },
     {
       "id": "dependencies-03",
-      "svgBytes": 34636,
-      "width": 1119.7890625,
+      "svgBytes": 34421,
+      "width": 1198.9921875,
       "height": 465.79998779296875,
       "missingLabels": []
     },
@@ -398,8 +418,8 @@
     },
     {
       "id": "dependencies-04",
-      "svgBytes": 31839,
-      "width": 743.57421875,
+      "svgBytes": 31608,
+      "width": 784.70703125,
       "height": 666.5999755859375,
       "missingLabels": []
     },
@@ -426,7 +446,7 @@
     },
     {
       "id": "dependencies-05",
-      "svgBytes": 22693,
+      "svgBytes": 22593,
       "width": 780.93359375,
       "height": 347.79998779296875,
       "missingLabels": []
@@ -454,8 +474,8 @@
     },
     {
       "id": "dependencies-06",
-      "svgBytes": 33533,
-      "width": 838.18359375,
+      "svgBytes": 33305,
+      "width": 844.646484375,
       "height": 701.7999877929688,
       "missingLabels": []
     },
@@ -489,8 +509,8 @@
     },
     {
       "id": "dependencies-07",
-      "svgBytes": 37462,
-      "width": 1103.5390625,
+      "svgBytes": 36893,
+      "width": 1156.34375,
       "height": 754.5999755859375,
       "missingLabels": []
     },
@@ -517,8 +537,8 @@
     },
     {
       "id": "dependencies-08",
-      "svgBytes": 29935,
-      "width": 634.826171875,
+      "svgBytes": 29716,
+      "width": 668.04296875,
       "height": 666.5999755859375,
       "missingLabels": []
     },
@@ -559,7 +579,7 @@
     },
     {
       "id": "dependencies-09",
-      "svgBytes": 18180,
+      "svgBytes": 18144,
       "width": 530.23046875,
       "height": 212.1999969482422,
       "missingLabels": []
@@ -607,9 +627,16 @@
       "missingLabels": []
     },
     {
+      "id": "markdown-identity",
+      "svgBytes": 23220,
+      "width": 354,
+      "height": 649,
+      "missingLabels": []
+    },
+    {
       "id": "dependencies-10",
-      "svgBytes": 28653,
-      "width": 1279.4609375,
+      "svgBytes": 28432,
+      "width": 1289.9140625,
       "height": 347.79998779296875,
       "missingLabels": []
     },
@@ -628,9 +655,16 @@
       "missingLabels": []
     },
     {
+      "id": "rank-after-readback",
+      "svgBytes": 24641,
+      "width": 568,
+      "height": 649,
+      "missingLabels": []
+    },
+    {
       "id": "dependencies-11",
-      "svgBytes": 20545,
-      "width": 562.31640625,
+      "svgBytes": 20475,
+      "width": 568.779296875,
       "height": 330.20001220703125,
       "missingLabels": []
     },
@@ -650,8 +684,8 @@
     },
     {
       "id": "dependencies-12",
-      "svgBytes": 39429,
-      "width": 1553.798828125,
+      "svgBytes": 39148,
+      "width": 1533.923828125,
       "height": 583.7999877929688,
       "missingLabels": []
     },
@@ -670,9 +704,16 @@
       "missingLabels": []
     },
     {
+      "id": "guard-source-selection",
+      "svgBytes": 23951,
+      "width": 346,
+      "height": 531,
+      "missingLabels": []
+    },
+    {
       "id": "dependencies-13",
-      "svgBytes": 37715,
-      "width": 1464.4765625,
+      "svgBytes": 37494,
+      "width": 1437.759765625,
       "height": 448.1999816894531,
       "missingLabels": []
     },
@@ -691,9 +732,23 @@
       "missingLabels": []
     },
     {
+      "id": "comparison-pool",
+      "svgBytes": 29894,
+      "width": 877.59765625,
+      "height": 649,
+      "missingLabels": []
+    },
+    {
+      "id": "proposal-budget",
+      "svgBytes": 23092,
+      "width": 504,
+      "height": 531,
+      "missingLabels": []
+    },
+    {
       "id": "dependencies-14",
-      "svgBytes": 37020,
-      "width": 1611.80859375,
+      "svgBytes": 36715,
+      "width": 1736.923828125,
       "height": 465.79998779296875,
       "missingLabels": []
     },
@@ -769,15 +824,15 @@
     },
     {
       "id": "dependencies-15",
-      "svgBytes": 39798,
-      "width": 1157.9921875,
+      "svgBytes": 39566,
+      "width": 1267.109375,
       "height": 772.199951171875,
       "missingLabels": []
     },
     {
       "id": "job-terminal-protection",
-      "svgBytes": 21972,
-      "width": 428,
+      "svgBytes": 22860,
+      "width": 596,
       "height": 540.25,
       "missingLabels": []
     },
@@ -797,8 +852,8 @@
     },
     {
       "id": "dependencies-16",
-      "svgBytes": 24135,
-      "width": 1018.68359375,
+      "svgBytes": 24055,
+      "width": 1034.60546875,
       "height": 312.6000061035156,
       "missingLabels": []
     },
@@ -825,7 +880,7 @@
     },
     {
       "id": "dependencies-17",
-      "svgBytes": 15217,
+      "svgBytes": 15190,
       "width": 262.0703125,
       "height": 194.60000610351562,
       "missingLabels": []
@@ -837,7 +892,7 @@
     "height": 720
   },
   "theme": "light",
-  "observedAt": "2026-12-12T13:36:07.433Z",
+  "observedAt": "2026-12-12T14:20:06.117Z",
   "checks": {
     "htmlSanitization": true
   }

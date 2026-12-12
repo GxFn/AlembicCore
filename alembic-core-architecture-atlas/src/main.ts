@@ -1,3 +1,4 @@
+import { dependencyEvidence } from './dependency-content.ts';
 import { shell, pageFrame, contents } from './navigation.ts';
 import { icon } from './visuals.ts';
 import objectNotes from '../maps/00-core-objects.md?raw';
@@ -279,13 +280,24 @@ function graphCard(g: Graph, nav: TopicAsset['navigation']) {
 function evidence(g: Graph, navigation: TopicAsset['navigation']) {
   return g.edges
     .map((e) => {
+      const verified = navigation.runsByEdge?.[g.id + '/' + e.id] ?? [];
       const t = e.test,
         key = esc(g.id) + '--' + esc(e.id);
+      const back = `<a class="graph-back" href="#${route().id}~graph-${esc(g.id)}" data-return-edge="${key}">返回原图 ↑</a>`;
+      if (e.dependency) {
+        return `<article class="evidence" id="e-${key}"><header><h4>${esc(e.from.split('/').pop())} → ${esc(e.to.split('/').pop())}</h4><span class="tag">${esc(e.label)}</span>${back}</header>${dependencyEvidence(e, route().id)}</article>`;
+      }
+      const locator =
+        e.source.path + (e.source.line ? ':' + e.source.line : '') + '#' + e.source.symbol;
+      const from = g.nodes.find((n) => n.id === e.from)?.label,
+        to = g.nodes.find((n) => n.id === e.to)?.label;
       return `<article class="evidence" id="e-${key}"><header><h4>${esc(e.label)}</h4><span class="tag">${t.relation === 'none' ? '源码依据' : t.relation === 'direct' ? '直接断言' : '间接断言'}</span><a class="graph-back" href="#${route().id}~graph-${esc(g.id)}" data-return-edge="${key}">返回原图 ↑</a></header>
- <p class="locator">${sourceLink(e.source.path)}#${esc(e.source.symbol)} <button data-copy="${esc(e.source.path)}#${esc(e.source.symbol)}">复制定位</button></p>
+ <p class="edge-pair">${esc(from)} → ${esc(to)}</p>
+ <p class="locator">${sourceLink(e.source.path)}${e.source.line ? ':' + e.source.line : ''}#${esc(e.source.symbol)} <button data-copy="${esc(locator)}">复制定位</button></p>
+ ${verified.map((v) => `<a class="run-reference" href="#runs~case-${esc(v.id)}"><span>${esc(v.id)} · ${v.outcome === 'risk-observed' ? '观察到风险' : v.outcome === 'rejected' ? '验证拒绝路径' : '查看实测'}</span>${esc(v.claim)} ↗</a>`).join('')}
  <details><summary>查看源码${t.relation === 'none' ? '' : '和断言'}</summary><pre>${esc(e.source.excerpt)}</pre>
  ${(navigation.backlinks[g.id + '/' + e.id] ?? []).map((b) => `<a class="pill" href="${esc(b.route)}">返回 ${esc(b.title)}</a>`).join('')}
- ${t.relation === 'none' ? '' : `<p>${sourceLink(t.path!)}<br/><code>${esc(t.caseTitle)}</code></p><p>${esc(t.assertedBehavior)}</p><pre>${esc(t.assertionExcerpt)}</pre>`}</details></article>`;
+ ${t.relation === 'none' ? '' : `<p>${t.path?.startsWith('alembic-core-architecture-atlas/') ? `<code>${esc(t.path)}</code>` : sourceLink(t.path!)}${t.line ? ': ' + t.line : ''}<br/><code>${esc(t.caseTitle)}</code></p><p>${esc(t.assertedBehavior)}</p><pre>${esc(t.assertionExcerpt)}</pre>`}</details></article>`;
     })
     .join('');
 }
@@ -317,7 +329,12 @@ function documentsIndex(
     .join('');
 }
 function documentPage(d: AtlasDocument, graphs: Graph[], navigation: TopicAsset['navigation']) {
-  const [intro, context, ...body] = d.body.split('\n\n');
+  const [lead, follow] = d.body.split('<!-- atlas:decision -->');
+  const [intro, context, ...body] = lead.trim().split('\n\n');
+  const [decision, details] = follow?.split('<!-- atlas:detail -->') ?? [];
+  // 标记只把手写技术解读从附录中分离。原始 Markdown 仍可直接在 Git 内顺序阅读。
+  const appendix = details?.trim() ?? body.join('\n\n');
+
   const dep = graphs.find((g) => g.viewType === 'F0');
   const narrative = graphs.filter((g) => g.viewType !== 'F0');
   const prev = topicIndex[Number(d.topicId) - 2],
@@ -334,10 +351,11 @@ function documentPage(d: AtlasDocument, graphs: Graph[], navigation: TopicAsset[
       .join('');
   // 先让读者理解场景与分歧，再按需查看每个实现函数、输入输出和定位。
   return `<h1>${esc(d.question)}</h1><p>${esc(intro)}</p><p>${esc(context)}</p>
- ${article ? '<div class="prose">' + renderMarkdown(body.join('\n\n')) + '</div>' : ''}
- <nav class="jump"><a href="#${d.topicId}~graphs">图解</a>${d.compare?.length ? `<a href="#${d.topicId}~${esc(d.compare[0].id)}">情境对照</a>` : ''}<a href="#${d.topicId}~details">实现与调用</a><a href="#${d.topicId}~recovery">失败后怎么办</a></nav>
+ ${article ? '<div class="prose">' + renderMarkdown(appendix) + '</div>' : ''}
+ <nav class="jump"><a href="#${d.topicId}~graphs">图解</a>${d.compare?.length ? `<a href="#${d.topicId}~${esc(d.compare[0].id)}">情境对照</a>` : ''}${decision ? `<a href="#${d.topicId}~code-walk">沿源码核对</a>` : ''}<a href="#${d.topicId}~details">实现与调用</a><a href="#${d.topicId}~recovery">失败后怎么办</a></nav>
  <div id="graphs">${flow}</div>
- <h2 id="details">实现与调用</h2>${!article ? `<details class="unit"><summary>${icon('book', 15)}深入阅读实现细节</summary><div class="prose">${renderMarkdown(body.join('\n\n'))}</div></details>` : ''}
+ ${decision ? `<section class="prose code-walk" id="code-walk"><div class="section-kicker">${icon('terminal', 16)} 沿源码核对</div>${renderMarkdown(decision)}</section>` : ''}
+ <h2 id="details">实现与调用</h2>${!article ? `<details class="unit"><summary>${icon('book', 15)}深入阅读实现细节</summary><div class="prose">${renderMarkdown(appendix)}</div></details>` : ''}
  ${documentsIndex(d, 'modules', navigation)}
  <h2 id="recovery">失败后怎么办</h2>${documentsIndex(d, 'failures', navigation)}
  ${d.risks.length ? `<details id="limitations" class="unit"><summary>${icon('shield', 16)}使用时要留意的边界</summary>${d.risks.map((r) => `<p>${esc(r)}</p>`).join('')}</details>` : ''}
@@ -389,6 +407,9 @@ function finishPage(main: HTMLElement, id: string) {
     if (topic) a.href = '#' + topic[1] + (topic[2] ? '~' + topic[2] : '');
     else if (ref.startsWith('#') && !ref.includes('~') && !ref.startsWith('#runs'))
       a.href = '#' + id + '~' + ref.slice(1);
+    else if (ref.startsWith('../../evidence/README.md#')) a.href = '#runs~' + ref.split('#')[1];
+    else if (ref.startsWith('../../objects/'))
+      a.href = '#objects~' + ref.split('/').pop()!.split('.')[0].toUpperCase();
     else if (ref === '../../evidence/README.md') a.href = '#runs';
     else if (ref.startsWith('../../journeys/'))
       a.href = '#journeys~' + ref.split('/').pop()!.split('.')[0].toUpperCase();

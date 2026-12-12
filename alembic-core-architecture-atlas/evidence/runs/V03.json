@@ -1,11 +1,11 @@
 {
   "schemaVersion": 1,
-  "observationsRef": "local-runs/2026-12-12/v03-2026-12-12T12-45-05-487Z/observations.json",
+  "observationsRef": "local-runs/2026-12-12/v03-2026-12-12T14-12-19-401Z/observations.json",
   "observationsSha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
   "id": "V03",
   "title": "认证工件与租约：中断后同身份重放",
   "status": "passed",
-  "observedAt": "2026-12-12T12:45:10.017Z",
+  "observedAt": "2026-12-12T14:12:22.368Z",
   "exitCode": 0,
   "sourceDigest": "de1c019f0793622d4b7b3e00b83f8b956a510b1231efadbe334bc32f604f471d",
   "sourceScope": "完整Core产品库存，变化时保守要求重验",
@@ -22,7 +22,7 @@
     },
     {
       "path": "scripts/run-contracts.mjs",
-      "sha256": "73098124bdb24666e11858800b23259eebf798c491fa23e7b96aa2ebfacc893b"
+      "sha256": "dc15b6fe66975d549211a578e111aba83d29257e569294324bd96d12bea8abb8"
     },
     {
       "path": "scripts/run-records.mjs",
@@ -34,7 +34,11 @@
     },
     {
       "path": "scripts/atlas.mjs",
-      "sha256": "a16b6b6aeb1ae90770b7142dd6a714c67fa96b062a1edb5abf8fb822b68afb73"
+      "sha256": "85f9d097160effc11ef31eb87e27861d43bbdb22a037d1a3b6790d4db8bbf8a5"
+    },
+    {
+      "path": "scripts/analysis.mjs",
+      "sha256": "4e2c42bece60a11dac9ba60c11c19eb40140cf2387a796f64bf471beaf204275"
     },
     {
       "path": "scripts/review-archive.mjs",
@@ -61,43 +65,47 @@
       "sha256": "9c8b0597005e17a6978eb43422c198e25e46c30648842c593b1396c76fa32ad8"
     },
     {
+      "path": "probes/decision-paths.test.ts",
+      "sha256": "d44332fa88c1d95d2216d8b5f18f0ac5acdd131ba92a170c10d64f4ceafed6fc"
+    },
+    {
       "path": "evidence/scenarios.json",
-      "sha256": "01dce1dca7d8d4bf82896dd2476e7e3e9cb1455871e0e415ea3da4ad8117b449"
+      "sha256": "c831ac465b9a4aefcfed022b7ab96ee91c4ba0e2264aa82b48621a36ca2d1c2a"
     }
   ],
   "cases": [
     {
       "title": "ProjectContext certified facts foundation reopens durable content-addressed artifacts and refuses a second run consumer",
       "status": "passed",
-      "duration": 691.3457920000001,
+      "duration": 324.07275000000004,
       "testFile": "test/ProjectContextFoundation.test.ts"
     },
     {
       "title": "ProjectContext certified facts foundation replays an immutable publish interrupted after the atomic publish step",
       "status": "passed",
-      "duration": 223.1499170000002,
+      "duration": 143.75412500000016,
       "testFile": "test/ProjectContextFoundation.test.ts"
     },
     {
       "title": "ProjectContext certified facts foundation ignores an orphan temp after file fsync and refuses a partial immutable final",
       "status": "passed",
-      "duration": 305.2742079999998,
+      "duration": 158.82858299999998,
       "testFile": "test/ProjectContextFoundation.test.ts"
     },
     {
       "title": "ProjectContext certified facts foundation replays lease acquisition and completion crashes without exposing partial JSON",
       "status": "passed",
-      "duration": 344.53475000000026,
+      "duration": 212.56204200000002,
       "testFile": "test/ProjectContextFoundation.test.ts"
     }
   ],
   "caseResults": [],
   "probeObservations": [],
   "errors": [],
-  "rawRef": "local-runs/2026-12-12/v03-2026-12-12T12-45-05-487Z/report.json",
-  "rawSha256": "4135aef5223f4cd96ad736c83455db702783cc5839a4f06bdba37a4f10dd7485",
-  "consoleRef": "local-runs/2026-12-12/v03-2026-12-12T12-45-05-487Z/console.txt",
-  "consoleSha256": "d7e52e89d09d54193db2709c572ef3e5594d6376de2d023113ecdbeaa22993d8",
+  "rawRef": "local-runs/2026-12-12/v03-2026-12-12T14-12-19-401Z/report.json",
+  "rawSha256": "c2df22c7ef2896a28d5b9b427de630dae328d800d6d04e275650b1500102f8f5",
+  "consoleRef": "local-runs/2026-12-12/v03-2026-12-12T14-12-19-401Z/console.txt",
+  "consoleSha256": "3e6649b362252ae1124adf8cc6bf77e3dc8c3f58be593b145a7b4182a6c5a0fd",
   "command": {
     "executable": "node",
     "args": [
@@ -112,6 +120,6 @@
       "--outputFile=<fixed-atlas-build-report>"
     ]
   },
-  "receiptRef": "local-runs/2026-12-12/v03-2026-12-12T12-45-05-487Z/receipt.json",
-  "receiptSha256": "ce65919362c40c0a31df68a0f48fdc07f1fdda2d88a049091eaae235b47fd08c"
+  "receiptRef": "local-runs/2026-12-12/v03-2026-12-12T14-12-19-401Z/receipt.json",
+  "receiptSha256": "148957d0526c34751cee9c39c57c8eb1b58207ce50716ba912b41733066d2fbf"
 }

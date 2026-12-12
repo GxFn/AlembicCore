@@ -1,10 +1,10 @@
 {
-  "uiDigest": "a1bb35d850ccf3accb6f5e31fa782171e53e9582822986d9c60d52cdbf82b33e",
-  "inputObservationDigest": "2e6c9f5dacc8daafb127bf6221692d640151179976868d4e0c36720b31cd4d4c",
-  "contentDigest": "94ac7e785fbaa049c18485bbee21256b48f2e7b8532512440ba32d116328ceca",
+  "uiDigest": "23e52f66641716d211464da4abe86a18713b6903c62c2c2f63945009e501f34e",
+  "inputObservationDigest": "18d35c50d147269cd89ca17454fae3e1d4688dc407e475829bf34319490c6262",
+  "contentDigest": "fafd3ecffe14036ea7bd2164a673fa458acbc72d0b427af36d2d7024915c3581",
+  "observedAt": "2026-12-12T14:21:16.578Z",
   "browser": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
-  "observedAt": "2026-12-12T13:34:51.186Z",
-  "method": "使用内嵌浏览器对照参考图谱与本机阅读器，再操作实际构建。逐页检查图片挂载、画布、同页链接和视口；手动核对入口、图中文字、暗色和浅色、提案分支与返回。修正平板的长图标签和目录折行后，再查三个指定视口的全部专题。",
+  "method": "在内嵌浏览器操作本机静态预览，验证依赖到调用处、技术说明、断言和实际观察的双向定位。逐页查看 DOM 尺寸和目标身份，重点查看 03、11、14 和运行证据截图。调整手机双栏表格、状态列名和数据库解读后，再次检查三个视口和独立渲染回执。",
   "samples": [
     {
       "viewport": {
@@ -12,91 +12,86 @@
         "height": 900
       },
       "theme": "dark/light",
-      "page": "overview, topics 01–17, #14, history, files, cases",
+      "page": "01–17, history, runs, overlay, dependencies",
       "checks": [
         {
           "id": "navigation",
-          "observation": "首页进入专题 14。17 页共 75 张 SVG 均已生成，专题内部链接能找到对应元素，页面没有横向溢出。",
+          "observation": "全部 17 页共 80 张图、24 组情境、68 个条件和 82 处运行回链。沿源码核对可见，同页锚点和运行样本锚点解析成功。",
           "passed": true
         },
         {
           "id": "search-chinese",
-          "observation": "检查点命中工作流结果和清理。情境对照中输入提案处理完，从 20 项收敛到 1 项，按回车跳转 #14~case-14-2。",
+          "observation": "比较池命中专题 14 的条件对照。",
           "passed": true
         },
         {
           "id": "search-path",
-          "observation": "完整路径 src/service/knowledge/commitKnowledgeWrite.ts 在结果中对应专题 10。",
+          "observation": "完整路径 src/service/sustain/ConsolidationAdvisor.ts 命中文件索引专题 14。",
           "passed": true
         },
         {
           "id": "search-symbol",
-          "observation": "查询 buildHostAgentAnalysisPacketFromProjectContext，找到 src/host-agent-workflows.ts 的公开导出。",
-          "passed": true
-        },
-        {
-          "id": "keyboard",
-          "observation": "正文按 / 打开搜索，焦点落在输入框。Esc 关闭，回车打开选中的情境。",
-          "passed": true
-        },
-        {
-          "id": "evidence",
-          "observation": "选择尝试修改正文节点，显示 ContentPatcher 路径和三条发出关系。合并必须有改动打开 PR-08、ProposalExecutor.ts 和 ProposalExecutorBounding.test.ts 的拒绝断言。",
-          "passed": true
-        },
-        {
-          "id": "copy-locator",
-          "observation": "点击 PR-08 的复制定位，出现已复制源码定位提示。没有读取剪贴板。",
-          "passed": true
-        },
-        {
-          "id": "diagram-read-fit",
-          "observation": "先展开流程图，再操作全图、放大和阅读。图高 649，放大后 779，恢复为 649，阅读容器高 693。",
-          "passed": true
-        },
-        {
-          "id": "fullscreen",
-          "observation": "实际进入页内模态全屏，尺寸 1440×900。按 Esc 回到原图。原生全屏未获内嵌环境授权。",
-          "passed": true
-        },
-        {
-          "id": "cytoscape-counts",
-          "observation": "专题 14 的交互依赖画布实际生成 10 个节点和 16 条边。切换主题后返回静态图。",
-          "passed": true
-        },
-        {
-          "id": "theme",
-          "observation": "检查暗色与浅色条件对照、画布与图中状态，原浅底覆盖问题已修正。恢复深色主题。",
-          "passed": true
-        },
-        {
-          "id": "history",
-          "observation": "#history 进入当前核验与边界，显示基线与已知行为，未列缺少原件的历史记录。文件索引也不展示旧摘要。",
-          "passed": true
-        },
-        {
-          "id": "stale-status",
-          "observation": "反向检查当前核验页面。旧版假设的源码漂移与上下文漂移示例已经撤下，没有将示例当成本次通过结论。未构造漂移产品工作树。",
-          "passed": true
-        },
-        {
-          "id": "none-status",
-          "observation": "PR-04 展开异常捕获源码，只有源码依据且不显示未绑定的测试，没有声明运行通过。",
-          "passed": true
-        },
-        {
-          "id": "back-forward",
-          "observation": "PR-08 返回原图，后退恢复到对应证据，前进回到图。",
+          "observation": "COUNTABLE_LIFECYCLES 命中导入记录 dep-14-0。按编号搜索后回车到达旧链接。",
           "passed": true
         },
         {
           "id": "deep-link",
-          "observation": "#14~e-proposal-update-and-failure--PR-08 对应行自动展开，位于顶栏下约 82 像素处。",
+          "observation": "#14~e-dependencies-14--dep-14-0 展开声明和四个查询点。导入第 18 行，声明第 42 行。",
           "passed": true
         },
         {
-          "id": "comparison",
-          "observation": "逐个点击 58 个条件和 20 个全部对照切换，核对可见答案、同页图和证据锚点。",
+          "id": "evidence",
+          "observation": "选择查业务分支打开 POOL-02，对应仓储调用第 531 行，继续打开 V10-A 并核对四种状态的实际值与完整断言。PR-04 指向 V11-C，保留风险观察标签。",
+          "passed": true
+        },
+        {
+          "id": "copy-locator",
+          "observation": "选择第 532 行的复制位置，页面显示已复制源码定位。没有读取用户剪贴板。",
+          "passed": true
+        },
+        {
+          "id": "diagram-read-fit",
+          "observation": "专题 17 的导入图由 120% 缩放到 100%，切换全图和阅读后核对 SVG 显示尺寸。",
+          "passed": true
+        },
+        {
+          "id": "cytoscape-counts",
+          "observation": "专题 17 的依赖图点击交互视图后，实际画布显示 2 个节点与 1 条边，切换后回到静态图。",
+          "passed": true
+        },
+        {
+          "id": "theme",
+          "observation": "在交互图由深色切换为浅色，平板视口切回深色。",
+          "passed": true
+        },
+        {
+          "id": "history",
+          "observation": "核验与边界保留产品基线及已观察行为，不再展示无法核对的历史材料。",
+          "passed": true
+        },
+        {
+          "id": "stale-status",
+          "observation": "检查核验与边界未把演示漂移混入当前记录。另有自动化测试拒绝过期执行的图边回链。未制造真实产品源码漂移。",
+          "passed": true
+        },
+        {
+          "id": "none-status",
+          "observation": "专题 17 的按需导入呈现原始 import 语句、文件和目标，没有将静态导入标作业务用例通过。",
+          "passed": true
+        },
+        {
+          "id": "back-forward",
+          "observation": "从 V10-A 后退回 POOL-02，前进恢复到该用例，目标距视口顶约 82 像素。",
+          "passed": true
+        },
+        {
+          "id": "keyboard",
+          "observation": "正文按 / 打开搜索，Enter 打开所选导入记录。",
+          "passed": true
+        },
+        {
+          "id": "cases",
+          "observation": "对 10、11、13、14 四个专题的 10 个对照表逐一切换全部 30 个选项。其余专题验证可用性和锚点。",
           "passed": true
         }
       ]
@@ -106,22 +101,22 @@
         "width": 1024,
         "height": 768
       },
-      "theme": "dark",
-      "page": "01–17, J01, J01-02",
+      "theme": "light/dark",
+      "page": "01–17, #03~code-walk, #17",
       "checks": [
         {
           "id": "responsive",
-          "observation": "17 页共 75 张图。目录编号 01–04 高宽都是 14 像素，不再分行。严格重试图以 93% 显示，画布和内容宽度均为 695。全页和默认画布无意外横向溢出。",
+          "observation": "复查全部专题和 80 张图。专题 03 可读到迁移登记、文件补偿表和按连接隔离的 128 项语句缓存。",
+          "passed": true
+        },
+        {
+          "id": "fullscreen",
+          "observation": "在专题 17 使用全屏按钮打开再退出。导入图容器从 1024 像素恢复至 695 像素。没有将自动化按键退出算作通过。",
           "passed": true
         },
         {
           "id": "deep-link",
-          "observation": "J01 第二步打开 J01-02 明细，能看到完整的输入、输出、状态及下一步。",
-          "passed": true
-        },
-        {
-          "id": "focus",
-          "observation": "开启专注后侧栏宽为 0，正常退出。可添加和取消收藏。",
+          "observation": "数据库与仓储的沿源码核对定位到迁移与文件边界，对应的预编译语句缓存可继续定位 M03-04。",
           "passed": true
         }
       ]
@@ -132,44 +127,29 @@
         "height": 844
       },
       "theme": "dark",
-      "page": "01–17, #14~case-14-2, J01",
+      "page": "01–17, #14~code-walk, #runs~case-V11-C",
       "checks": [
         {
           "id": "responsive",
-          "observation": "逐页核实 17 个专题在移动宽度无页面水平溢出，75 个 SVG 生成。默认展示逐条关系，表格转为标签与值。第 14 页四个补丁条件均可操作。",
+          "observation": "全部 17 页依次检查，页面和默认画布无横向溢出。状态矩阵按条目展开，执行材料双栏表保留了字段宽度。",
           "passed": true
         },
         {
           "id": "mobile-menu",
-          "observation": "目录按钮展开带专题分组的手机导航，关闭导航正常。正文可从查证入口进入折叠依据。",
+          "observation": "打开图谱导航，看到专题分组，关闭后回到正文。",
           "passed": true
         },
         {
-          "id": "keyboard",
-          "observation": "旅程下一步按钮按右箭头选中准备实体，点击查看依据，J01-02 自动展开，375 像素正文在 390 视口内。",
-          "passed": true
-        }
-      ]
-    },
-    {
-      "viewport": {
-        "width": 865,
-        "height": 936
-      },
-      "theme": "dark",
-      "page": "第 14 页和普通阅读窗口",
-      "checks": [
-        {
-          "id": "responsive",
-          "observation": "此宽度下两张主图都可按原始字号阅读，内容高 649，画布高 693。过宽的文件依赖默认按关系逐条阅读。",
+          "id": "deep-link",
+          "observation": "从状态矩阵继续到补丁拒写实验。V11-C 展示故障、操作与文件、数据库实测结果，定位在顶栏下方。",
           "passed": true
         }
       ]
     }
   ],
   "limitations": [
-    "为同一内嵌浏览器的视口验证。没有使用物理手机或多浏览器矩阵。",
-    "逐页检查了挂载、默认布局与链接，另对代表图和页面进行实际视觉检查。未逐图进行真机主观评测。",
-    "历史原件仍保留缺失状态。页面只移除无材料的展示项，没有恢复原件或重新执行产品用例。"
+    "同一内嵌浏览器的三个视口，未对物理设备或不同浏览器分别验收。",
+    "结构和布局检查不是全部业务的运行验证。只有明示场景有本次测试读回值。",
+    "未恢复旧台账的 11 份原件。"
   ]
 }

@@ -1,11 +1,11 @@
 {
   "schemaVersion": 1,
-  "observationsRef": "local-runs/2026-12-12/v06-2026-12-12T12-45-19-390Z/observations.json",
-  "observationsSha256": "fd4d23011d79a68e8d18209511a1ae1f0feb853ff4f2ad404f4deaeb6cb432af",
+  "observationsRef": "local-runs/2026-12-12/v06-2026-12-12T14-12-31-558Z/observations.json",
+  "observationsSha256": "5afcdccbdbc566f89986f7d6015e6447e7dcd3d177d12e2b18bc1f3a58c382ba",
   "id": "V06",
   "title": "知识删除：文件、目标事务与后置事件分段恢复",
   "status": "passed",
-  "observedAt": "2026-12-12T12:45:24.175Z",
+  "observedAt": "2026-12-12T14:12:34.949Z",
   "exitCode": 0,
   "sourceDigest": "de1c019f0793622d4b7b3e00b83f8b956a510b1231efadbe334bc32f604f471d",
   "sourceScope": "完整Core产品库存，变化时保守要求重验",
@@ -22,7 +22,7 @@
     },
     {
       "path": "scripts/run-contracts.mjs",
-      "sha256": "73098124bdb24666e11858800b23259eebf798c491fa23e7b96aa2ebfacc893b"
+      "sha256": "dc15b6fe66975d549211a578e111aba83d29257e569294324bd96d12bea8abb8"
     },
     {
       "path": "scripts/run-records.mjs",
@@ -34,7 +34,11 @@
     },
     {
       "path": "scripts/atlas.mjs",
-      "sha256": "a16b6b6aeb1ae90770b7142dd6a714c67fa96b062a1edb5abf8fb822b68afb73"
+      "sha256": "85f9d097160effc11ef31eb87e27861d43bbdb22a037d1a3b6790d4db8bbf8a5"
+    },
+    {
+      "path": "scripts/analysis.mjs",
+      "sha256": "4e2c42bece60a11dac9ba60c11c19eb40140cf2387a796f64bf471beaf204275"
     },
     {
       "path": "scripts/review-archive.mjs",
@@ -61,64 +65,68 @@
       "sha256": "9c8b0597005e17a6978eb43422c198e25e46c30648842c593b1396c76fa32ad8"
     },
     {
+      "path": "probes/decision-paths.test.ts",
+      "sha256": "d44332fa88c1d95d2216d8b5f18f0ac5acdd131ba92a170c10d64f4ceafed6fc"
+    },
+    {
       "path": "evidence/scenarios.json",
-      "sha256": "01dce1dca7d8d4bf82896dd2476e7e3e9cb1455871e0e415ea3da4ad8117b449"
+      "sha256": "c831ac465b9a4aefcfed022b7ab96ee91c4ba0e2264aa82b48621a36ca2d1c2a"
     }
   ],
   "cases": [
     {
-      "title": "KnowledgeService file-first commands keeps reverse-reference cleanup durable after deleting its target",
-      "status": "passed",
-      "duration": 142.01508400000012,
-      "testFile": "test/KnowledgeServicePersistence.test.ts"
-    },
-    {
-      "title": "KnowledgeService file-first commands delete preserves DB truth on unlink failure",
-      "status": "passed",
-      "duration": 41.44262499999991,
-      "testFile": "test/KnowledgeServicePersistence.test.ts"
-    },
-    {
-      "title": "KnowledgeService file-first commands delete preserves DB truth on ambiguous-owner failure",
-      "status": "passed",
-      "duration": 34.52429099999995,
-      "testFile": "test/KnowledgeServicePersistence.test.ts"
-    },
-    {
-      "title": "KnowledgeService file-first commands delete retains deletion of an index row whose file is already absent",
-      "status": "passed",
-      "duration": 34.13545900000008,
-      "testFile": "test/KnowledgeServicePersistence.test.ts"
-    },
-    {
-      "title": "KnowledgeService file-first commands delete deletes dependent proposal, warning and lifecycle rows in the repository transaction",
-      "status": "passed",
-      "duration": 34.197582999999895,
-      "testFile": "test/KnowledgeServicePersistence.test.ts"
-    },
-    {
-      "title": "KnowledgeService file-first commands delete reports a DB ABORT after file removal and supports retry",
-      "status": "passed",
-      "duration": 30.948167000000012,
-      "testFile": "test/KnowledgeServicePersistence.test.ts"
-    },
-    {
-      "title": "KnowledgeService file-first commands delete reports a DB IGNORE after file removal and supports retry",
-      "status": "passed",
-      "duration": 35.937834000000066,
-      "testFile": "test/KnowledgeServicePersistence.test.ts"
-    },
-    {
       "title": "Atlas persistence recovery deletion DB failure leaves a retryable identity",
       "status": "passed",
-      "duration": 70.82562499999995,
+      "duration": 47.387040999999954,
       "testFile": "alembic-core-architecture-atlas/probes/persistence-recovery.test.ts"
     },
     {
       "title": "Atlas persistence recovery deletion listener failure does not restore committed truth",
       "status": "passed",
-      "duration": 33.80779200000006,
+      "duration": 26.23008300000015,
       "testFile": "alembic-core-architecture-atlas/probes/persistence-recovery.test.ts"
+    },
+    {
+      "title": "KnowledgeService file-first commands keeps reverse-reference cleanup durable after deleting its target",
+      "status": "passed",
+      "duration": 126.90875000000005,
+      "testFile": "test/KnowledgeServicePersistence.test.ts"
+    },
+    {
+      "title": "KnowledgeService file-first commands delete preserves DB truth on unlink failure",
+      "status": "passed",
+      "duration": 28.37820899999997,
+      "testFile": "test/KnowledgeServicePersistence.test.ts"
+    },
+    {
+      "title": "KnowledgeService file-first commands delete preserves DB truth on ambiguous-owner failure",
+      "status": "passed",
+      "duration": 23.856250000000045,
+      "testFile": "test/KnowledgeServicePersistence.test.ts"
+    },
+    {
+      "title": "KnowledgeService file-first commands delete retains deletion of an index row whose file is already absent",
+      "status": "passed",
+      "duration": 24.26829100000009,
+      "testFile": "test/KnowledgeServicePersistence.test.ts"
+    },
+    {
+      "title": "KnowledgeService file-first commands delete deletes dependent proposal, warning and lifecycle rows in the repository transaction",
+      "status": "passed",
+      "duration": 28.159374999999955,
+      "testFile": "test/KnowledgeServicePersistence.test.ts"
+    },
+    {
+      "title": "KnowledgeService file-first commands delete reports a DB ABORT after file removal and supports retry",
+      "status": "passed",
+      "duration": 25.371083,
+      "testFile": "test/KnowledgeServicePersistence.test.ts"
+    },
+    {
+      "title": "KnowledgeService file-first commands delete reports a DB IGNORE after file removal and supports retry",
+      "status": "passed",
+      "duration": 25.23787500000003,
+      "testFile": "test/KnowledgeServicePersistence.test.ts"
     }
   ],
   "caseResults": [
@@ -175,7 +183,7 @@
       "before": {
         "rows": 1,
         "fileExists": true,
-        "fileHash": "sha256:73aea5dbcd988c2131f5df3434e26ae611cf0a476f79755bd0377739df8fe567",
+        "fileHash": "sha256:9baa5c972db522100a0b630ef70dec489a753aafedebb810fc2748799509324b",
         "events": 0
       },
       "failed": {
@@ -207,10 +215,10 @@
     }
   ],
   "errors": [],
-  "rawRef": "local-runs/2026-12-12/v06-2026-12-12T12-45-19-390Z/report.json",
-  "rawSha256": "0f513c49414f8ff848015cdc3cfd4c513f62b533c0f5fb17e411d71830c977ed",
-  "consoleRef": "local-runs/2026-12-12/v06-2026-12-12T12-45-19-390Z/console.txt",
-  "consoleSha256": "9e77d7dbca87a079c73d6e4bfddb63c58605f741797e5d7914f80d191e944375",
+  "rawRef": "local-runs/2026-12-12/v06-2026-12-12T14-12-31-558Z/report.json",
+  "rawSha256": "c5d4c06109ff3d689c3b53293c36c8c06c171a6c482469b883e13ad47bda8ad7",
+  "consoleRef": "local-runs/2026-12-12/v06-2026-12-12T14-12-31-558Z/console.txt",
+  "consoleSha256": "8aca59d689980bd266bae290af1a2359122958215ae8c6affd4fef14e8cd33e9",
   "command": {
     "executable": "node",
     "args": [
@@ -226,6 +234,6 @@
       "--outputFile=<fixed-atlas-build-report>"
     ]
   },
-  "receiptRef": "local-runs/2026-12-12/v06-2026-12-12T12-45-19-390Z/receipt.json",
-  "receiptSha256": "1c7713fd17d28797bc8529dbc9949e257e5ea6da45309e8b7790f2f2c183ad43"
+  "receiptRef": "local-runs/2026-12-12/v06-2026-12-12T14-12-31-558Z/receipt.json",
+  "receiptSha256": "feb43046cb91e2af4e24b6a4e9db7d86c76440a0a0532954caeb64e1decfc5ab"
 }

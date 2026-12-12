@@ -237,7 +237,7 @@ truthKind: current-code
 baselineCommit: 84fa5b47a656e1fc4b0f93a069fc6ecd964f8cc5
 reviewDepth: L3
 reviewedAt: 2026-12-12
-reviewOrigin: plans/review-2026-12-12/ledger.md
+reviewOrigin: plans/review-2026-12-12/depth.md
 dependencySelection:
   - src/index.ts
   - src/knowledge.ts
@@ -553,6 +553,22 @@ failureModes:
 
 主应用把仓储、文件写入和事件订阅接在一起。Agent 负责分析代码，插件把宿主请求交给共享接口。只导入包不会扫描仓库，也不会创建知识。
 
+<!-- atlas:decision -->
+
+## 从一条导入语句追到一次真实写入
+
+先在 `package.json` 里查 `./knowledge` 对应哪个模块，再看 [KnowledgeService 的导出](#e-core-package-facades--package-knowledge)。这两步回答“能从哪里拿到服务”。要确认谁打开了数据库、谁配置了文件写入器，还要看宿主传入的实例。
+
+| 看到的证据 | 可以确认 | 下一步核对 |
+| --- | --- | --- |
+| 包清单和门面导出 | 宿主有公开入口 | [仓储工厂](#m-M01-02)接到的是哪个已连接的句柄 |
+| 宿主构造知识服务 | 读写能力已经装配 | 本次调用是否传入文件端口，是否发生写入 |
+| 文件写入后数据库失败 | 两处状态可能分歧 | [核对条目 ID 与恢复动作](#e-r3-core-recovery-owners--r3-owner-knowledge) |
+
+一个实用的区分是 **类型关系、实例来源、运行调用**。例如执行器用类型导入声明补丁服务，宿主创建实例并传入，执行器才有对象可调用。可以把[类型导入](../14-sustain-proposals/README.md#e-dependencies-14--dep-14-8)与[实际调用](../14-sustain-proposals/README.md#e-proposal-update-and-failure--PR-02)并排读。
+
+<!-- atlas:detail -->
+
 ## 实现与调用边界
 
 AlembicCore 是可运行的 Headless 内核库。它拥有配置与路径解析、数据库和仓储、源码分析、知识写入与检索、Guard、工作流及严格生产的确定性规则；宿主负责选择项目、装配依赖、执行模型和工具、CLI/MCP/UI 交互及发布运输。理解入口时先查 package.json 的 exports，再查对应门面的实际导出，不能把磁盘上存在的类视为可供外层直接引用的公共 API。
@@ -799,9 +815,9 @@ n0["analysis/index.ts"]
 n1["extract/CallSiteExtractor.ts"]
 n2["extract/ImportRecord.ts"]
 n3["extract/CallSiteNoisePolicy.ts"]
-n0 e0@-->|"re-export"| n1
-n0 e1@-->|"re-export"| n2
-n1 e2@-->|"value"| n3
+n0 e0@-->|"转导出"| n1
+n0 e1@-->|"转导出"| n2
+n1 e2@-->|"普通导入"| n3
 classDef entry fill:#e1f1ed,stroke:#44796b,color:#173d33
 classDef host fill:#eef0f8,stroke:#7a85a3,color:#303c5c
 classDef store fill:#e5eff7,stroke:#7596b2,color:#243e54
@@ -814,9 +830,9 @@ class n3 store
 
 | 边 ID | 关系 | 源码定位 | 断言关系 | case / 缺口 | 相关旅程步骤 |
 | --- | --- | --- | --- | --- | --- |
-| <a id="e-dependencies-01--dep-01-0"></a>dep-01-0 | re-export | `src/core/analysis/index.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-01--dep-01-1"></a>dep-01-1 | re-export | `src/core/analysis/index.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-01--dep-01-2"></a>dep-01-2 | value | `src/core/ast/extract/CallSiteExtractor.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-01--dep-01-0"></a>dep-01-0 | 转导出 | `src/core/analysis/index.ts:3 → src/core/ast/extract/CallSiteExtractor.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-01--dep-01-1"></a>dep-01-1 | 转导出 | `src/core/analysis/index.ts:4 → src/core/ast/extract/ImportRecord.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-01--dep-01-2"></a>dep-01-2 | 普通导入 | `src/core/ast/extract/CallSiteExtractor.ts:19 → src/core/ast/extract/CallSiteNoisePolicy.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
 
 ## 失败后的状态与恢复责任
 

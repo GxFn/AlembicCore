@@ -66,33 +66,33 @@ risks:
   - shutdown只清理注册hooks；SignalBridge/trace订阅寿命不能由Aggregator.dispose测试替代证明。
 diagrams:
   - id: job-terminal-protection
-    title: "为什么终态要受到保护？"
+    title: 为什么终态要受到保护？
     viewType: S0
-    description: "从排队到运行再到结束，每次写入都受当前状态约束。重启时只处理仍在排队或执行的任务。"
+    description: 从排队到运行再到结束，每次写入都受当前状态约束。重启时只处理仍在排队或执行的任务。
     nodes:
       - id: host
-        label: "宿主创建任务"
+        label: 宿主创建任务
         role: boundary
       - id: queued
-        label: "排队中"
+        label: 排队中
         role: state
       - id: running
-        label: "运行中"
+        label: 运行中
         role: state
       - id: terminal
-        label: "已完成、失败或取消"
+        label: 已完成、失败或取消
         role: state
       - id: interrupted
-        label: "中断恢复"
+        label: 中断恢复
         role: recovery
       - id: file
-        label: "保存作业记录"
+        label: 保存作业记录
         role: persistence
     edges:
       - id: JB-01
         from: host
         to: queued
-        label: "创建记录"
+        label: 创建记录
         kind: state
         source:
           path: src/daemon/JobStore.ts
@@ -104,13 +104,12 @@ diagrams:
           caseTitle: persists daemon jobs and lists newest first
           anchorSymbol: JobStore
           assertedBehavior: 同case创建store、queued→running→completed，再读回result
-          assertionExcerpt: "expect(store.get(first.id)?.result).toMatchObject({ bootstrapSession: { id:
-            'bs_1' } });"
+          assertionExcerpt: "expect(store.get(first.id)?.result).toMatchObject({ bootstrapSession: { id: 'bs_1' } });"
           scenarioKind: positive
       - id: JB-02
         from: queued
         to: running
-        label: "只从排队中启动"
+        label: 只从排队中启动
         kind: state
         source:
           path: src/daemon/JobStore.ts
@@ -122,13 +121,12 @@ diagrams:
           caseTitle: persists daemon jobs and lists newest first
           anchorSymbol: JobStore
           assertedBehavior: 同case创建store、queued→running→completed，再读回result
-          assertionExcerpt: "expect(store.get(first.id)?.result).toMatchObject({ bootstrapSession: { id:
-            'bs_1' } });"
+          assertionExcerpt: "expect(store.get(first.id)?.result).toMatchObject({ bootstrapSession: { id: 'bs_1' } });"
           scenarioKind: positive
       - id: JB-03
         from: running
         to: terminal
-        label: "提交结果"
+        label: 提交结果
         kind: call
         source:
           path: src/daemon/JobStore.ts
@@ -140,13 +138,12 @@ diagrams:
           caseTitle: persists daemon jobs and lists newest first
           anchorSymbol: JobStore
           assertedBehavior: 同case创建store、queued→running→completed，再读回result
-          assertionExcerpt: "expect(store.get(first.id)?.result).toMatchObject({ bootstrapSession: { id:
-            'bs_1' } });"
+          assertionExcerpt: "expect(store.get(first.id)?.result).toMatchObject({ bootstrapSession: { id: 'bs_1' } });"
           scenarioKind: positive
       - id: JB-04
         from: terminal
         to: terminal
-        label: "保留原终态"
+        label: 保留原终态
         kind: state
         source:
           path: src/daemon/JobStore.ts
@@ -158,13 +155,12 @@ diagrams:
           caseTitle: does not allow terminal jobs to be overwritten by late workers
           anchorSymbol: JobStore
           assertedBehavior: cancel后晚到markRunning/complete/fail不覆盖终态
-          assertionExcerpt: "expect(completed).toMatchObject({ status: 'cancelled', error: { message: 'user
-            cancelled' } });"
+          assertionExcerpt: "expect(completed).toMatchObject({ status: 'cancelled', error: { message: 'user cancelled' } });"
           scenarioKind: negative
       - id: JB-05
         from: interrupted
         to: terminal
-        label: "将活动任务标为失败"
+        label: 将活动任务标为失败
         kind: recovery
         source:
           path: src/daemon/JobStore.ts
@@ -181,7 +177,7 @@ diagrams:
       - id: JB-06
         from: queued
         to: file
-        label: "写入临时文件再改名"
+        label: 写入临时文件再改名
         kind: call
         source:
           path: src/daemon/JobStore.ts
@@ -193,9 +189,25 @@ diagrams:
           caseTitle: persists daemon jobs and lists newest first
           anchorSymbol: JobStore
           assertedBehavior: 同case创建store、queued→running→completed，再读回result
-          assertionExcerpt: "expect(store.get(first.id)?.result).toMatchObject({ bootstrapSession: { id:
-            'bs_1' } });"
+          assertionExcerpt: "expect(store.get(first.id)?.result).toMatchObject({ bootstrapSession: { id: 'bs_1' } });"
           scenarioKind: positive
+      - id: JB-07
+        from: queued
+        to: terminal
+        kind: state
+        label: 排队时也可直接结束
+        source:
+          path: src/daemon/JobStore.ts
+          symbol: ALLOWED_STATUS_TRANSITIONS
+          excerpt: "queued: new Set(['queued', 'running', 'completed', 'failed', 'cancelled']),"
+        test:
+          relation: direct
+          path: test/JobStore.test.ts
+          caseTitle: does not allow terminal jobs to be overwritten by late workers
+          anchorSymbol: JobStore
+          assertedBehavior: 测试在 create 后直接 cancel，随后验证迟到启动返回 null。此例覆盖排队时取消，不代表逐项执行了所有合法方向。
+          assertionExcerpt: "expect(cancelled).toMatchObject({ status: 'cancelled', error: { message: 'user cancelled' } });"
+          scenarioKind: negative
   - id: events-signals-waiting
     title: "发出事件和等到处理结束有何不同？"
     viewType: F1
@@ -386,7 +398,7 @@ truthKind: current-code
 baselineCommit: 84fa5b47a656e1fc4b0f93a069fc6ecd964f8cc5
 reviewDepth: L3
 reviewedAt: 2026-12-12
-reviewOrigin: plans/review-2026-12-12/ledger.md
+reviewOrigin: plans/review-2026-12-12/depth.md
 dependencySelection:
   - src/daemon/JobStore.ts
   - src/infrastructure/event/EventBus.ts
@@ -643,13 +655,31 @@ failureModes:
 
 任务状态保存在作业记录中。事件用来通知其他组件，监听器何时处理完和作业何时结束需要分别判断。管理进程的责任在宿主。
 
+<!-- atlas:decision -->
+
+## 取消之后，为什么一个方法返回空，另一个却返回对象？
+
+假设作业仍在排队时就被取消。稍后工作线程依次尝试启动、完成和报错。三个调用处理的是同一个 ID，但返回值遵循不同约定。
+
+| 调用 | 实际结果 | 调用方要看什么 |
+| --- | --- | --- |
+| `markRunning` | 已经运行则返回现有记录。取消后调用返回 null | 只有排队中的作业能新进入运行态 |
+| `complete` 或 `fail` | `update` 看到终态就原样返回 | 返回对象仍可能是 cancelled，不能仅判断对象存在 |
+| `markActiveInterrupted` | 扫描排队中和运行中的作业，按创建时间处理 | 已完成、失败或取消的记录不会再次改写 |
+
+[直接从排队取消](#e-job-terminal-protection--JB-07)和[迟到结果保护](#e-job-terminal-protection--JB-04)由同一条产品测试覆盖。它证明的是这组调用的顺序语义，不能据此推断跨进程同时写入有原子互斥。
+
+通知也有两种返回约定。`emit` 调用同步派发，`emitAsync` 取得 `rawListeners` 后逐个等待，保留一次性监听器的包装。某个监听器拒绝时，后续循环不会自然继续。[异步派发](#e-events-signals-waiting--EV-04)
+
+<!-- atlas:detail -->
+
 ## Core保存合同与状态，宿主拥有进程
 
 `@alembic/core/daemon`提供DaemonState、JobStore、resident/runtime capability、job process event/display snapshot等可复用结构。它不启动HTTP服务、MCP窗口或模型调用；Main/Plugin负责实际worker与路由。DaemonState解析workspace数据根及runtime路径，读取时核验state版本/必要字段；resident合同描述owner、capability、unavailable原因和恢复能力，不是一次真实服务健康探测的替代品。process event的developer view按sourceClass/display policy投射公开信息，原始provider、secret与hidden-reasoning分类不会自动进入开发者视图。
 
 ## JobStore的耐久状态
 
-create生成queued记录并写JSON，markRunning仅接受queued，complete/fail/cancel通过update执行终态规则。终态记录不接受晚到worker覆盖；projectRoot/dataRoot/id/kind/createdAt由旧记录保留。markActiveInterrupted由宿主显式调用，把queued/running标failed并保留reason，已结束任务不改。写入采用同目录临时文件后rename，读取损坏JSON返回null；这里不能据rename推导与知识文件相同的fsync耐久承诺，也不能据单进程状态守卫推出多进程CAS。Main InfraModule真实消费JobStore，终态保护可由既有晚到worker测试定位。
+创建作业时写入排队记录。`markRunning` 只把排队状态推进到运行中，重复启动正在运行的任务会返回原记录。完成、失败和取消都使用 `update` 执行终态保护。终态记录不接受晚到worker覆盖；projectRoot/dataRoot/id/kind/createdAt由旧记录保留。markActiveInterrupted由宿主显式调用，把queued/running标failed并保留reason，已结束任务不改。写入采用同目录临时文件后rename，读取损坏JSON返回null；这里不能据rename推导与知识文件相同的fsync耐久承诺，也不能据单进程状态守卫推出多进程CAS。Main InfraModule真实消费JobStore，终态保护可由既有晚到worker测试定位。
 
 ## 同步事件、异步事件与可选留痕
 
@@ -811,6 +841,7 @@ n2 e2@-->|"提交结果"| n3
 n3 e3@-->|"保留原终态"| n3
 n4 e4@-->|"将活动任务标为失败"| n3
 n1 e5@-->|"写入临时文件再改名"| n5
+n1 e6@-->|"排队时也可直接结束"| n3
 classDef entry fill:#e1f1ed,stroke:#44796b,color:#173d33
 classDef host fill:#eef0f8,stroke:#7a85a3,color:#303c5c
 classDef store fill:#e5eff7,stroke:#7596b2,color:#243e54
@@ -828,6 +859,7 @@ class n5 store
 | <a id="e-job-terminal-protection--JB-04"></a>JB-04 | 保留原终态 | `src/daemon/JobStore.ts#JobStore` | direct | does not allow terminal jobs to be overwritten by late workers |  |
 | <a id="e-job-terminal-protection--JB-05"></a>JB-05 | 将活动任务标为失败 | `src/daemon/JobStore.ts#JobStore` | direct | marks queued and running jobs interrupted without touching terminal jobs |  |
 | <a id="e-job-terminal-protection--JB-06"></a>JB-06 | 写入临时文件再改名 | `src/daemon/JobStore.ts#JobStore` | direct | persists daemon jobs and lists newest first |  |
+| <a id="e-job-terminal-protection--JB-07"></a>JB-07 | 排队时也可直接结束 | `src/daemon/JobStore.ts#ALLOWED_STATUS_TRANSITIONS` | direct | does not allow terminal jobs to be overwritten by late workers |  |
 
 <a id="graph-events-signals-waiting"></a>
 
@@ -917,12 +949,12 @@ n4["daemon/DaemonState.ts"]
 n5["daemon/ResidentServiceContracts.ts"]
 n6["signal/SignalTraceWriter.ts"]
 n7["signal/SignalAggregator.ts"]
-n0 e0@-->|"value"| n4
-n5 e1@-->|"type"| n0
-n7 e2@-->|"type"| n2
-n3 e3@-->|"type"| n1
-n3 e4@-->|"type"| n2
-n6 e5@-->|"type"| n2
+n0 e0@-->|"普通导入"| n4
+n5 e1@-->|"类型导入"| n0
+n7 e2@-->|"类型导入"| n2
+n3 e3@-->|"类型导入"| n1
+n3 e4@-->|"类型导入"| n2
+n6 e5@-->|"类型导入"| n2
 classDef entry fill:#e1f1ed,stroke:#44796b,color:#173d33
 classDef host fill:#eef0f8,stroke:#7a85a3,color:#303c5c
 classDef store fill:#e5eff7,stroke:#7596b2,color:#243e54
@@ -939,12 +971,12 @@ class n7 store
 
 | 边 ID | 关系 | 源码定位 | 断言关系 | case / 缺口 | 相关旅程步骤 |
 | --- | --- | --- | --- | --- | --- |
-| <a id="e-dependencies-16--dep-16-0"></a>dep-16-0 | value | `src/daemon/JobStore.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-16--dep-16-1"></a>dep-16-1 | type | `src/daemon/ResidentServiceContracts.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-16--dep-16-2"></a>dep-16-2 | type | `src/infrastructure/signal/SignalAggregator.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-16--dep-16-3"></a>dep-16-3 | type | `src/infrastructure/signal/SignalBridge.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-16--dep-16-4"></a>dep-16-4 | type | `src/infrastructure/signal/SignalBridge.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-16--dep-16-5"></a>dep-16-5 | type | `src/infrastructure/signal/SignalTraceWriter.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-16--dep-16-0"></a>dep-16-0 | 普通导入 | `src/daemon/JobStore.ts:11 → src/daemon/DaemonState.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-16--dep-16-1"></a>dep-16-1 | 类型导入 | `src/daemon/ResidentServiceContracts.ts:1 → src/daemon/JobStore.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-16--dep-16-2"></a>dep-16-2 | 类型导入 | `src/infrastructure/signal/SignalAggregator.ts:14 → src/infrastructure/signal/SignalBus.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-16--dep-16-3"></a>dep-16-3 | 类型导入 | `src/infrastructure/signal/SignalBridge.ts:10 → src/infrastructure/event/EventBus.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-16--dep-16-4"></a>dep-16-4 | 类型导入 | `src/infrastructure/signal/SignalBridge.ts:11 → src/infrastructure/signal/SignalBus.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-16--dep-16-5"></a>dep-16-5 | 类型导入 | `src/infrastructure/signal/SignalTraceWriter.ts:14 → src/infrastructure/signal/SignalBus.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
 
 ## 失败后的状态与恢复责任
 

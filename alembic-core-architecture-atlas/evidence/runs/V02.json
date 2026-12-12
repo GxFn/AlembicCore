@@ -1,11 +1,11 @@
 {
   "schemaVersion": 1,
-  "observationsRef": "local-runs/2026-12-12/v02-2026-12-12T12-44-58-034Z/observations.json",
+  "observationsRef": "local-runs/2026-12-12/v02-2026-12-12T14-12-15-733Z/observations.json",
   "observationsSha256": "59c87e1a4f3afb0ecd70c0ef0ad7bf12b58023d275805a25c404ce7e166b95aa",
   "id": "V02",
   "title": "源码索引：内容身份、代际取消与显式追赶",
   "status": "passed",
-  "observedAt": "2026-12-12T12:45:05.486Z",
+  "observedAt": "2026-12-12T14:12:19.401Z",
   "exitCode": 0,
   "sourceDigest": "de1c019f0793622d4b7b3e00b83f8b956a510b1231efadbe334bc32f604f471d",
   "sourceScope": "完整Core产品库存，变化时保守要求重验",
@@ -22,7 +22,7 @@
     },
     {
       "path": "scripts/run-contracts.mjs",
-      "sha256": "73098124bdb24666e11858800b23259eebf798c491fa23e7b96aa2ebfacc893b"
+      "sha256": "dc15b6fe66975d549211a578e111aba83d29257e569294324bd96d12bea8abb8"
     },
     {
       "path": "scripts/run-records.mjs",
@@ -34,7 +34,11 @@
     },
     {
       "path": "scripts/atlas.mjs",
-      "sha256": "a16b6b6aeb1ae90770b7142dd6a714c67fa96b062a1edb5abf8fb822b68afb73"
+      "sha256": "85f9d097160effc11ef31eb87e27861d43bbdb22a037d1a3b6790d4db8bbf8a5"
+    },
+    {
+      "path": "scripts/analysis.mjs",
+      "sha256": "4e2c42bece60a11dac9ba60c11c19eb40140cf2387a796f64bf471beaf204275"
     },
     {
       "path": "scripts/review-archive.mjs",
@@ -61,46 +65,50 @@
       "sha256": "9c8b0597005e17a6978eb43422c198e25e46c30648842c593b1396c76fa32ad8"
     },
     {
+      "path": "probes/decision-paths.test.ts",
+      "sha256": "d44332fa88c1d95d2216d8b5f18f0ac5acdd131ba92a170c10d64f4ceafed6fc"
+    },
+    {
       "path": "evidence/scenarios.json",
-      "sha256": "01dce1dca7d8d4bf82896dd2476e7e3e9cb1455871e0e415ea3da4ad8117b449"
+      "sha256": "c831ac465b9a4aefcfed022b7ab96ee91c4ba0e2264aa82b48621a36ca2d1c2a"
     }
   ],
   "cases": [
     {
-      "title": "Atlas Core recovery probe cancelled source generation can recover with a new signal and exact content hash",
-      "status": "passed",
-      "duration": 57.37104099999988,
-      "testFile": "alembic-core-architecture-atlas/probes/recovery.test.ts"
-    },
-    {
       "title": "SourceGraphIndexer detects equal-size content changes with preserved mtime and still noops for metadata-only touches",
       "status": "passed",
-      "duration": 1414.815458,
+      "duration": 818.4069159999999,
       "testFile": "test/SourceGraphIndexer.test.ts"
     },
     {
       "title": "SourceGraphIndexer uses one source text for SDK symbols and hashes even when the live file changes after the read",
       "status": "passed",
-      "duration": 528.6329999999998,
+      "duration": 281.88412500000004,
       "testFile": "test/SourceGraphIndexer.test.ts"
     },
     {
       "title": "SourceGraphIndexer does not publish a generation when the build is cancelled before publication",
       "status": "passed",
-      "duration": 33.29433400000016,
+      "duration": 15.054333000000042,
       "testFile": "test/SourceGraphIndexer.test.ts"
     },
     {
       "title": "SourceGraphIndexer detects stale filesystem changes and builds an incremental generation with deletion cleanup",
       "status": "passed",
-      "duration": 68.60691700000007,
+      "duration": 32.784666000000016,
       "testFile": "test/SourceGraphIndexer.test.ts"
     },
     {
       "title": "SourceGraphIndexer records partial and degraded accounting for large, unsupported, timeout, and parse-failed files",
       "status": "passed",
-      "duration": 57.213833000000704,
+      "duration": 27.873375000000124,
       "testFile": "test/SourceGraphIndexer.test.ts"
+    },
+    {
+      "title": "Atlas Core recovery probe cancelled source generation can recover with a new signal and exact content hash",
+      "status": "passed",
+      "duration": 43.441332999999986,
+      "testFile": "alembic-core-architecture-atlas/probes/recovery.test.ts"
     }
   ],
   "caseResults": [],
@@ -115,10 +123,10 @@
     }
   ],
   "errors": [],
-  "rawRef": "local-runs/2026-12-12/v02-2026-12-12T12-44-58-034Z/report.json",
-  "rawSha256": "0061b0dd4c9ad0ec763fd2ede009295a7a4c76be53c8669cb5c93f8e75df4967",
-  "consoleRef": "local-runs/2026-12-12/v02-2026-12-12T12-44-58-034Z/console.txt",
-  "consoleSha256": "da517de8b5a7b4c14ad1e9a2915f3f06c1b38502e7e6da1595d5cc34544109e4",
+  "rawRef": "local-runs/2026-12-12/v02-2026-12-12T14-12-15-733Z/report.json",
+  "rawSha256": "55323eea2aaed9dad5434a64257e831dc97a438827383e220737bc1a91c08a53",
+  "consoleRef": "local-runs/2026-12-12/v02-2026-12-12T14-12-15-733Z/console.txt",
+  "consoleSha256": "9ce5c7d62ab13056c8a819fe6b01e25fbae363f27243dda89eddebe8a4f180c0",
   "command": {
     "executable": "node",
     "args": [
@@ -134,6 +142,6 @@
       "--outputFile=<fixed-atlas-build-report>"
     ]
   },
-  "receiptRef": "local-runs/2026-12-12/v02-2026-12-12T12-44-58-034Z/receipt.json",
-  "receiptSha256": "f8c956938d30fc331702446ba98175d08482695e437c7ae5abe2ca9fb2270c93"
+  "receiptRef": "local-runs/2026-12-12/v02-2026-12-12T14-12-15-733Z/receipt.json",
+  "receiptSha256": "b91e81047a5c6f5d8a29d8f5c480f5a86014a02a7e0c8f8948eb60a4a48bad35"
 }

@@ -111,15 +111,16 @@ sourcePaths:
   - test/support/knowledge-runtime.ts
   - src/infrastructure/vector/HnswVectorAdapter.ts
 testPaths:
-  - test/Lifecycle.test.ts
-  - test/KnowledgeEntry.test.ts
+  - alembic-core-architecture-atlas/probes/decision-paths.test.ts
+  - alembic-core-architecture-atlas/probes/persistence-recovery.test.ts
   - test/FailureSemanticsCO3.test.ts
+  - test/KnowledgeEntry.test.ts
   - test/KnowledgeFileWriter.test.ts
   - test/KnowledgeProductizationLifecycle.test.ts
   - test/KnowledgeServicePersistence.test.ts
+  - test/Lifecycle.test.ts
   - test/support/knowledge-runtime.ts
   - test/unit/RecipeProductionGateway.test.ts
-  - alembic-core-architecture-atlas/probes/persistence-recovery.test.ts
 consumerRefs:
   - repository: Alembic
     path: lib/injection/modules/KnowledgeModule.ts
@@ -1171,6 +1172,130 @@ diagrams:
           assertedBehavior: 受控短暂读取失败可把仍存在的文件判作orphan；排故重扫恢复文件中的lifecycle。
           assertionExcerpt: expect(recovered).toMatchObject(
           scenarioKind: risk-observed
+  - id: markdown-identity
+    title: 文件同名，能直接覆盖吗？
+    description: 标题和条目编号不同仍可能生成相同文件名。写入器在替换目标前核对文件归属。这里只展开创建和修改，删除的恢复规则另见上图。
+    viewType: F1
+    nodes:
+      - id: markdown-identity-n0
+        label: 确定存储位置
+        role: entry
+      - id: markdown-identity-n1
+        label: 生成文件名
+        role: service
+      - id: markdown-identity-n2
+        label: 检查目标归属
+        role: service
+      - id: markdown-identity-n3
+        label: 拒绝覆盖
+        role: failure
+      - id: markdown-identity-n4
+        label: 文件写入错误
+        role: failure
+      - id: markdown-identity-n5
+        label: 持久化新文件
+        role: store
+      - id: markdown-identity-n6
+        label: 清理旧路径
+        role: service
+      - id: markdown-identity-n7
+        label: 提交数据库
+        role: store
+    edges:
+      - id: FILE-01
+        from: markdown-identity-n0
+        to: markdown-identity-n1
+        label: 候选与正式目录分开
+        kind: data
+        source:
+          path: src/service/knowledge/KnowledgeFileWriter.ts
+          symbol: KnowledgeFileWriter
+          excerpt: "const baseDir = entry.isCandidate() ? this.candidatesDir : this.recipesDir;"
+        test:
+          relation: none
+          reason: 图中只说明目录选择。
+      - id: FILE-02
+        from: markdown-identity-n1
+        to: markdown-identity-n2
+        label: 优先用规范化的触发词
+        kind: data
+        source:
+          path: src/service/knowledge/KnowledgeFileWriter.ts
+          symbol: _slugFilename
+          excerpt: return `${clean}.md`;
+        test:
+          relation: indirect
+          path: alembic-core-architecture-atlas/probes/decision-paths.test.ts
+          caseTitle: rejects a second owner of the same markdown slug
+          anchorSymbol: contender
+          assertionExcerpt: "expect(observed).toEqual({ refused: true, unchanged: true, sourceRestored: true });"
+          assertedBehavior: 同目录两条知识的触发词生成同一文件名时，第二个身份不能覆盖原文件。
+          scenarioKind: rejected
+      - id: FILE-03
+        from: markdown-identity-n2
+        to: markdown-identity-n3
+        label: 存在且无法确认同一身份
+        kind: boundary
+        source:
+          path: src/service/knowledge/KnowledgeFileWriter.ts
+          symbol: KnowledgeFileWriter
+          excerpt: if (fs.existsSync(filePath) && !this.#isOwnedFile(filePath, entry.id, 'persist')) {
+        test:
+          relation: indirect
+          path: alembic-core-architecture-atlas/probes/decision-paths.test.ts
+          caseTitle: rejects a second owner of the same markdown slug
+          anchorSymbol: contender
+          assertionExcerpt: "expect(observed).toEqual({ refused: true, unchanged: true, sourceRestored: true });"
+          assertedBehavior: 同目录两条知识的触发词生成同一文件名时，第二个身份不能覆盖原文件。
+          scenarioKind: rejected
+      - id: FILE-04
+        from: markdown-identity-n3
+        to: markdown-identity-n4
+        label: 写入器返回空值
+        kind: recovery
+        source:
+          path: src/service/knowledge/commitKnowledgeWrite.ts
+          symbol: commitKnowledgeWrite
+          excerpt: throw new Error('Knowledge file store returned null');
+        test:
+          relation: none
+          reason: 碰撞实验止于文件端口，协调器错误另由既有服务用例覆盖。
+      - id: FILE-05
+        from: markdown-identity-n2
+        to: markdown-identity-n5
+        label: 新路径或同一条目
+        kind: call
+        source:
+          path: src/service/knowledge/KnowledgeFileWriter.ts
+          symbol: KnowledgeFileWriter
+          excerpt: this._writeDurable(filePath, markdown);
+        test:
+          relation: none
+          reason: 正常持久化分支，碰撞实验只用于拒写。
+      - id: FILE-06
+        from: markdown-identity-n5
+        to: markdown-identity-n6
+        label: 新文件已写入
+        kind: call
+        source:
+          path: src/service/knowledge/KnowledgeFileWriter.ts
+          symbol: KnowledgeFileWriter
+          excerpt: this._cleanupOldFile(entry, filePath, previousSourceFile);
+        test:
+          relation: none
+          reason: 旧路径清理发生在新文件替换之后。
+      - id: FILE-07
+        from: markdown-identity-n6
+        to: markdown-identity-n7
+        label: 文件端口成功返回
+        kind: call
+        source:
+          path: src/service/knowledge/commitKnowledgeWrite.ts
+          symbol: commitKnowledgeWrite
+          excerpt: const saved = await commit();
+        test:
+          relation: none
+          reason: 数据库动作属于上层协调器。
 configPaths:
   - package.json
   - tsconfig.json
@@ -1180,7 +1305,7 @@ truthKind: current-code
 baselineCommit: 84fa5b47a656e1fc4b0f93a069fc6ecd964f8cc5
 reviewDepth: L3
 reviewedAt: 2026-12-12
-reviewOrigin: plans/review-2026-12-12/ledger.md
+reviewOrigin: plans/review-2026-12-12/depth.md
 dependencySelection:
   - src/service/knowledge/KnowledgeService.ts
   - src/service/knowledge/commitKnowledgeWrite.ts
@@ -1193,7 +1318,7 @@ dependencySelection:
   - src/domain/knowledge/FieldSpec.ts
   - src/domain/knowledge/index.ts
 sourceFingerprint: c6e590df483ed1223bac18b728314f32802cf5642db37f3cb4f203b3528bf4a5
-contextFingerprint: 93faea79d3e38b0a3e13139cf2ce0939f4b675bcec745211fb90ddcebf9956fe
+contextFingerprint: 3900f0d44a8d3be8161e02f388956be996aa4a8fa58fbbd4c5c2a710fa72764f
 moduleDetails:
   - name: 结构、内容、唯一性分层校验
     entry:
@@ -1253,7 +1378,9 @@ moduleDetails:
     graphRefs:
       - knowledge-create
       - r3-authoring-and-sync-effects
-    failureRefs: []
+      - markdown-identity
+    failureRefs:
+      - F10-FILE-COLLISION
     apiRefs:
       - .
       - ./knowledge
@@ -1766,11 +1893,63 @@ failureModes:
       identity: 保留本次报告与源/DB身份，不将它改写为新的恢复回执。
       verify: 业务成功需独立report与store断言，本合同case没有该证明。
       stop: 报告failed/degraded或含未知诊断时停止宣称维护健康。
+  - id: F10-FILE-COLLISION
+    trigger: 另一条知识占用了相同目录下的目标文件名
+    remainingState: 已存在文件的字节保持不变，第二个实体恢复原 sourceFile。
+    automaticAction: 文件写入器校验文件归属，返回 null。经协调器提交时转为 FileWriteError，不继续提交数据库。
+    explicitRecovery: 先读已有文件的 ID，再核对分类、候选或正式目录和规范化后的触发词。为不同条目选取不同路径。
+    stopCondition: 文件名一样不能证明可以覆盖。无法核实归属时停止写入。
+    source:
+      path: src/service/knowledge/KnowledgeFileWriter.ts
+      symbol: KnowledgeFileWriter
+      excerpt: if (fs.existsSync(filePath) && !this.#isOwnedFile(filePath, entry.id, 'persist')) {
+    test:
+      relation: indirect
+      path: alembic-core-architecture-atlas/probes/decision-paths.test.ts
+      caseTitle: rejects a second owner of the same markdown slug
+      anchorSymbol: contender
+      assertionExcerpt: "expect(observed).toEqual({ refused: true, unchanged: true, sourceRestored: true });"
+      assertedBehavior: 同目录两条知识的触发词生成同一文件名时，第二个身份不能覆盖原文件。
+      scenarioKind: rejected
+    moduleRefs:
+      - M10-03
+    graphRefs:
+      - markdown-identity
+    apiRefs:
+      - ./knowledge
+    aliases: []
+dependencyNotes:
+  - from: src/service/knowledge/KnowledgeService.ts
+    to: src/service/knowledge/commitKnowledgeWrite.ts
+    binding: commitKnowledgeWrite
+    title: 一次创建分两处确认
+    text: 注入文件写入器时先保存正文，再调用数据库闭包并确认回读身份。文件已成功而数据库失败时报告分歧。
+    edge: knowledge-create/KW-03
 ---
 
 把“网络请求设置超时”提交后，团队至少关心三件事。正文有没有保存，条目到了什么状态，检索现在能否返回它。每一项都有自己的确认方式。
 
 启用文件存储时，Markdown 保存正文，SQLite 为查询建立索引。提交成功后还可能需要审核和发布。使用向量搜索时，再核对当前可见的向量版本。
+
+<!-- atlas:decision -->
+
+## 哪里确认了保存，哪里确认了发布？
+
+普通提交有多道互相独立的判断。`RecipeProductionGateway.create` 可以先做批内去重，再调用注入的相似查询。相似查询以 0.5 为召回阈值，最多取 5 条，网关默认用 0.7 判断是否重复。`batch-import` 可以显式跳过这一步。后续的融合建议使用另一套分数，见[普通比较池](../14-sustain-proposals/README.md#e-comparison-pool--POOL-01)。
+
+### 三个具体边界
+
+| 条件 | 实际分支 |
+| --- | --- |
+| 已配置置信路由且基础校验通过 | 默认自动暂存阈值为 0.85，可信来源为 0.70。明确取得的质量分低于 0.30 时仍待审核。达到 0.90 的暂存期为 24 小时，其他合格项为 72 小时 |
+| 不同 ID 的条目使用同一触发词 | 写入器优先规范化触发词，最多截取 60 个字符。在同一目录撞名时，先核对文件归属。文件拒绝覆盖，原始字节保留。[碰撞实验](../../evidence/README.md#case-V10-D) |
+| 从候选发布到 active | 普通知识须核对原生检索资料及来源。`boundary-constraint` 或 `guard` 分类不走这道就绪检查，仍受合法状态转换约束 |
+
+### 一次同步会确认什么
+
+同步先扫描候选和正式目录。文件有可解析的 ID 后就登记为已见，之后才检查内容摘要。若在登记之前读取失败，数据库中的对应记录仍可能落入孤儿处理。`syncAll` 在数据库变更之后等待向量维护，`completed` 表示维护调用已返回。最终是否健康要再核实报告与实际存储。[读取故障实验](../../evidence/README.md#case-V07-S3) · [维护报告实验](../../evidence/README.md#case-V07-S2)
+
+<!-- atlas:detail -->
 
 ## 入口、输入与责任
 
@@ -1885,9 +2064,13 @@ syncAll先改DB，再等待注入维护。completed只表示端口resolve，未�
 | 状态与副作用 | 真实file-first后另投射关系/审计/事件 |
 | 能力边界 | Hook block在持久化前拒绝；创建后的Hook和自动关系是best effort，不能捆成跨资源事务。 |
 
-关联：[为什么先写文件再建索引](README.md#graph-knowledge-create) · [校验、创建和后续维护各确认什么](README.md#graph-r3-authoring-and-sync-effects) · 包入口 [@alembic/core](../../data/public-api.json)、[@alembic/core/knowledge](../../data/public-api.json)
+关联：[为什么先写文件再建索引](README.md#graph-knowledge-create) · [校验、创建和后续维护各确认什么](README.md#graph-r3-authoring-and-sync-effects) · [文件同名，能直接覆盖吗？](README.md#graph-markdown-identity) · [F10-FILE-COLLISION · 另一条知识占用了相同目录下的目标文件名](README.md#f-F10-FILE-COLLISION) · 包入口 [@alembic/core](../../data/public-api.json)、[@alembic/core/knowledge](../../data/public-api.json)
 
 返回业务旅程：[一条约定怎样从候选变成搜索结果？ · 实体准备、提交 Hook 与置信路由](../../journeys/j01.md#J01-02) · [一条约定怎样从候选变成搜索结果？ · 先持久化文件，再提交 DB 并核对实体 ID](../../journeys/j01.md#J01-03) · [一条约定怎样从候选变成搜索结果？ · 区分主写入与衍生效果的完成](../../journeys/j01.md#J01-04)
+
+相关运行证据
+
+- [V10-D · 同目录两条知识的触发词生成同一文件名时，第二个身份不能覆盖原文件。](../../evidence/README.md#case-V10-D) — 拒绝验证；所列断言已核验
 
 <a id="m-M10-04" class="stable-anchor"></a>
 <a id="markdown同步及后置向量维护" class="stable-anchor"></a>
@@ -1908,7 +2091,7 @@ syncAll先改DB，再等待注入维护。completed只表示端口resolve，未�
 
 返回业务旅程：[一条约定怎样从候选变成搜索结果？ · 需要修复或手改同步时，显式扫描 Markdown](../../journeys/j01.md#J01-05) · [一条约定怎样从候选变成搜索结果？ · 需要 dense 检索时单独确认向量路由可见](../../journeys/j01.md#J01-07)
 
-逐case运行依据（快照）：
+相关运行证据
 
 - [V07-S1 · 维护端口拒绝时DB已deprecated且region仍在；显式重试后真实HNSW新adapter重开无遗留向量。](../../evidence/README.md#case-V07-S1) — 恢复验证；所列断言已核验
 - [V07-S2 · completed只说明端口resolve；嵌套业务报告仍可failed。](../../evidence/README.md#case-V07-S2) — 边界观察；所列断言已核验
@@ -1953,7 +2136,7 @@ syncAll先改DB，再等待注入维护。completed只表示端口resolve，未�
 
 返回业务旅程：[删除失败后，还能直接重试吗？ · 确认目标存在、文件归属和删除入口](../../journeys/j05.md#J05-01) · [删除失败后，还能直接重试吗？ · 文件先移除，再更新referrer与删除目标事务](../../journeys/j05.md#J05-02) · [删除失败后，还能直接重试吗？ · 独立观察兼容清理、审计和事件](../../journeys/j05.md#J05-03) · [删除失败后，还能直接重试吗？ · 读回状态后选择显式重试或停止](../../journeys/j05.md#J05-04)
 
-逐case运行依据（快照）：
+相关运行证据
 
 - [V06-D1 · unlink拒绝后文件和主行仍在，未发删除事件。](../../evidence/README.md#case-V06-D1) — 拒绝验证；所列断言已核验
 - [V06-D2 · 文件ID归属歧义阻断删除，DB未改变。](../../evidence/README.md#case-V06-D2) — 拒绝验证；所列断言已核验
@@ -2243,6 +2426,52 @@ class n6 host
 | <a id="e-knowledge-sync-post-maintenance--ks-9"></a>ks-9 | 排故后显式重调 | `src/service/knowledge/KnowledgeSyncService.ts#KnowledgeSyncService` | direct | sync maintenance rejection preserves DB changes and recovers the real vector store | [J01 · 需要修复或手改同步时，显式扫描 Markdown](../../journeys/j01.md#J01-05) |
 | <a id="e-knowledge-sync-post-maintenance--ks-10"></a>ks-10 | dryRun / 未配置有独立状态 | `src/service/knowledge/KnowledgeSyncService.ts#KnowledgeSyncService` | direct | sync read failure and real file absence produce distinguishable orphan observations | [J01 · 需要修复或手改同步时，显式扫描 Markdown](../../journeys/j01.md#J01-05) |
 
+<a id="graph-markdown-identity"></a>
+
+### 文件同名，能直接覆盖吗？
+
+图 ID：`markdown-identity` · F1 · 标题和条目编号不同仍可能生成相同文件名。写入器在替换目标前核对文件归属。这里只展开创建和修改，删除的恢复规则另见上图。
+
+```mermaid
+flowchart TD
+accTitle: 文件同名，能直接覆盖吗？
+accDescr: 标题和条目编号不同仍可能生成相同文件名。写入器在替换目标前核对文件归属。这里只展开创建和修改，删除的恢复规则另见上图。
+n0["确定存储位置"]
+n1["生成文件名"]
+n2["检查目标归属"]
+n3["拒绝覆盖"]
+n4["文件写入错误"]
+n5["持久化新文件"]
+n6["清理旧路径"]
+n7["提交数据库"]
+n0 e0@-->|"候选与正式目录分开"| n1
+n1 e1@-->|"优先用规范化的触发词"| n2
+n2 e2@-->|"存在且无法确认同一身份"| n3
+n3 e3@-->|"写入器返回空值"| n4
+n2 e4@-->|"新路径或同一条目"| n5
+n5 e5@-->|"新文件已写入"| n6
+n6 e6@-->|"文件端口成功返回"| n7
+classDef entry fill:#e1f1ed,stroke:#44796b,color:#173d33
+classDef host fill:#eef0f8,stroke:#7a85a3,color:#303c5c
+classDef store fill:#e5eff7,stroke:#7596b2,color:#243e54
+classDef error fill:#fff0d9,stroke:#b68a3a,color:#634d29
+class n0 entry
+class n3 error
+class n4 error
+class n5 store
+class n7 store
+```
+
+| 边 ID | 关系 | 源码定位 | 断言关系 | case / 缺口 | 相关旅程步骤 |
+| --- | --- | --- | --- | --- | --- |
+| <a id="e-markdown-identity--FILE-01"></a>FILE-01 | 候选与正式目录分开 | `src/service/knowledge/KnowledgeFileWriter.ts#KnowledgeFileWriter` | none | 图中只说明目录选择。 |  |
+| <a id="e-markdown-identity--FILE-02"></a>FILE-02 | 优先用规范化的触发词 | `src/service/knowledge/KnowledgeFileWriter.ts#_slugFilename` | indirect | rejects a second owner of the same markdown slug |  |
+| <a id="e-markdown-identity--FILE-03"></a>FILE-03 | 存在且无法确认同一身份 | `src/service/knowledge/KnowledgeFileWriter.ts#KnowledgeFileWriter` | indirect | rejects a second owner of the same markdown slug |  |
+| <a id="e-markdown-identity--FILE-04"></a>FILE-04 | 写入器返回空值 | `src/service/knowledge/commitKnowledgeWrite.ts#commitKnowledgeWrite` | none | 碰撞实验止于文件端口，协调器错误另由既有服务用例覆盖。 |  |
+| <a id="e-markdown-identity--FILE-05"></a>FILE-05 | 新路径或同一条目 | `src/service/knowledge/KnowledgeFileWriter.ts#KnowledgeFileWriter` | none | 正常持久化分支，碰撞实验只用于拒写。 |  |
+| <a id="e-markdown-identity--FILE-06"></a>FILE-06 | 新文件已写入 | `src/service/knowledge/KnowledgeFileWriter.ts#KnowledgeFileWriter` | none | 旧路径清理发生在新文件替换之后。 |  |
+| <a id="e-markdown-identity--FILE-07"></a>FILE-07 | 文件端口成功返回 | `src/service/knowledge/commitKnowledgeWrite.ts#commitKnowledgeWrite` | none | 数据库动作属于上层协调器。 |  |
+
 <a id="graph-dependencies-10"></a>
 
 ### 文件依赖精选 · 静态关系
@@ -2262,15 +2491,15 @@ n5["src/knowledge.ts"]
 n6["evidence-ledger/index.ts"]
 n7["knowledge/FieldSpec.ts"]
 n8["knowledge/index.ts"]
-n5 e0@-->|"mixed-re-export"| n6
-n5 e1@-->|"re-export"| n7
-n5 e2@-->|"re-export"| n8
-n5 e3@-->|"type-re-export"| n4
-n2 e4@-->|"type"| n4
-n0 e5@-->|"type"| n4
-n0 e6@-->|"value"| n1
-n3 e7@-->|"value"| n2
-n1 e8@-->|"type"| n4
+n5 e0@-->|"混合转导出"| n6
+n5 e1@-->|"转导出"| n7
+n5 e2@-->|"转导出"| n8
+n5 e3@-->|"类型转导出"| n4
+n2 e4@-->|"类型导入"| n4
+n0 e5@-->|"类型导入"| n4
+n0 e6@-->|"普通导入"| n1
+n3 e7@-->|"普通导入"| n2
+n1 e8@-->|"类型导入"| n4
 classDef entry fill:#e1f1ed,stroke:#44796b,color:#173d33
 classDef host fill:#eef0f8,stroke:#7a85a3,color:#303c5c
 classDef store fill:#e5eff7,stroke:#7596b2,color:#243e54
@@ -2288,15 +2517,19 @@ class n8 store
 
 | 边 ID | 关系 | 源码定位 | 断言关系 | case / 缺口 | 相关旅程步骤 |
 | --- | --- | --- | --- | --- | --- |
-| <a id="e-dependencies-10--dep-10-0"></a>dep-10-0 | mixed-re-export | `src/knowledge.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-10--dep-10-1"></a>dep-10-1 | re-export | `src/knowledge.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-10--dep-10-2"></a>dep-10-2 | re-export | `src/knowledge.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-10--dep-10-3"></a>dep-10-3 | type-re-export | `src/knowledge.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-10--dep-10-4"></a>dep-10-4 | type | `src/service/knowledge/KnowledgeFileWriter.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-10--dep-10-5"></a>dep-10-5 | type | `src/service/knowledge/KnowledgeService.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-10--dep-10-6"></a>dep-10-6 | value | `src/service/knowledge/KnowledgeService.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-10--dep-10-7"></a>dep-10-7 | value | `src/service/knowledge/KnowledgeSyncService.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-10--dep-10-8"></a>dep-10-8 | type | `src/service/knowledge/commitKnowledgeWrite.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-10--dep-10-0"></a>dep-10-0 | 混合转导出 | `src/knowledge.ts:4 → src/domain/knowledge/evidence-ledger/index.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-10--dep-10-1"></a>dep-10-1 | 转导出 | `src/knowledge.ts:17 → src/domain/knowledge/FieldSpec.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-10--dep-10-2"></a>dep-10-2 | 转导出 | `src/knowledge.ts:35 → src/domain/knowledge/index.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-10--dep-10-3"></a>dep-10-3 | 类型转导出 | `src/knowledge.ts:152 → src/repository/knowledge/KnowledgeFileStore.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-10--dep-10-4"></a>dep-10-4 | 类型导入 | `src/service/knowledge/KnowledgeFileWriter.ts:36 → src/repository/knowledge/KnowledgeFileStore.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-10--dep-10-5"></a>dep-10-5 | 类型导入 | `src/service/knowledge/KnowledgeService.ts:4 → src/repository/knowledge/KnowledgeFileStore.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-10--dep-10-6"></a>dep-10-6 | 普通导入 | `src/service/knowledge/KnowledgeService.ts:6 → src/service/knowledge/commitKnowledgeWrite.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-10--dep-10-7"></a>dep-10-7 | 普通导入 | `src/service/knowledge/KnowledgeSyncService.ts:25 → src/service/knowledge/KnowledgeFileWriter.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-10--dep-10-8"></a>dep-10-8 | 类型导入 | `src/service/knowledge/commitKnowledgeWrite.ts:4 → src/repository/knowledge/KnowledgeFileStore.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+
+### 导入与业务判断
+
+**一次创建分两处确认**　注入文件写入器时先保存正文，再调用数据库闭包并确认回读身份。文件已成功而数据库失败时报告分歧。 [导入位置](#e-dependencies-10--dep-10-6) · [业务分支](#e-knowledge-create--KW-03)
 
 ## 失败后的状态与恢复责任
 
@@ -2484,7 +2717,7 @@ report.skipped++;
 
 返回业务旅程：[一条约定怎样从候选变成搜索结果？ · 需要修复或手改同步时，显式扫描 Markdown](../../journeys/j01.md#J01-05)
 
-逐case运行依据（快照）：
+相关运行证据
 
 - [V07-S3 · 受控短暂读取失败可把仍存在的文件判作orphan；排故重扫恢复文件中的lifecycle。](../../evidence/README.md#case-V07-S3) — 风险观察；所列断言已核验
 
@@ -2533,7 +2766,7 @@ report.vectorMaintenanceReport = await this.#vectorMaintenance.reconcileAuthorit
 
 返回业务旅程：[一条约定怎样从候选变成搜索结果？ · 需要修复或手改同步时，显式扫描 Markdown](../../journeys/j01.md#J01-05) · [一条约定怎样从候选变成搜索结果？ · 需要 dense 检索时单独确认向量路由可见](../../journeys/j01.md#J01-07)
 
-逐case运行依据（快照）：
+相关运行证据
 
 - [V07-S1 · 维护端口拒绝时DB已deprecated且region仍在；显式重试后真实HNSW新adapter重开无遗留向量。](../../evidence/README.md#case-V07-S1) — 恢复验证；所列断言已核验
 
@@ -2582,7 +2815,7 @@ throw new FileWriteError(fileFailureMessage, { cause: error });
 
 返回业务旅程：[删除失败后，还能直接重试吗？ · 确认目标存在、文件归属和删除入口](../../journeys/j05.md#J05-01) · [删除失败后，还能直接重试吗？ · 读回状态后选择显式重试或停止](../../journeys/j05.md#J05-04)
 
-逐case运行依据（快照）：
+相关运行证据
 
 - [V06-D1 · unlink拒绝后文件和主行仍在，未发删除事件。](../../evidence/README.md#case-V06-D1) — 拒绝验证；所列断言已核验
 - [V06-D2 · 文件ID归属歧义阻断删除，DB未改变。](../../evidence/README.md#case-V06-D2) — 拒绝验证；所列断言已核验
@@ -2632,7 +2865,7 @@ throw new DivergenceError(dbFailureMessage, details, { cause: error });
 
 返回业务旅程：[删除失败后，还能直接重试吗？ · 文件先移除，再更新referrer与删除目标事务](../../journeys/j05.md#J05-02) · [删除失败后，还能直接重试吗？ · 读回状态后选择显式重试或停止](../../journeys/j05.md#J05-04)
 
-逐case运行依据（快照）：
+相关运行证据
 
 - [V06-D4 · 目标/FK事务拒绝时保留从表；排故后service.delete清理主行与所列从表。](../../evidence/README.md#case-V06-D4) — 恢复验证；所列断言已核验
 - [V06-D5 · ABORT后目标文件已无、主行仍在；同ID再次delete完成清理。](../../evidence/README.md#case-V06-D5) — 恢复验证；所列断言已核验
@@ -2684,7 +2917,7 @@ this._eventBus.emit('knowledge:deleted', { entryId: id });
 
 返回业务旅程：[删除失败后，还能直接重试吗？ · 独立观察兼容清理、审计和事件](../../journeys/j05.md#J05-03) · [删除失败后，还能直接重试吗？ · 读回状态后选择显式重试或停止](../../journeys/j05.md#J05-04)
 
-逐case运行依据（快照）：
+相关运行证据
 
 - [V06-D8 · 审计拒绝不阻断；同步事件报错发生在删除后，再delete得到NotFound。](../../evidence/README.md#case-V06-D8) — 边界观察；所列断言已核验
 
@@ -2731,7 +2964,7 @@ report.vectorMaintenanceStatus = 'completed';
 
 返回业务旅程：[一条约定怎样从候选变成搜索结果？ · 需要修复或手改同步时，显式扫描 Markdown](../../journeys/j01.md#J01-05)
 
-逐case运行依据（快照）：
+相关运行证据
 
 - [V07-S2 · completed只说明端口resolve；嵌套业务报告仍可failed。](../../evidence/README.md#case-V07-S2) — 边界观察；所列断言已核验
 
@@ -2741,6 +2974,37 @@ completed只说明端口resolve；嵌套业务报告仍可failed。（observed-b
 
 ```ts
 expect(report.vectorMaintenanceStatus).toBe('completed');
+```
+
+<a id="f-F10-FILE-COLLISION" class="stable-anchor"></a>
+
+
+### F10-FILE-COLLISION · 另一条知识占用了相同目录下的目标文件名
+
+| 检查项 | 当前代码语义 |
+| --- | --- |
+| 已留下什么 | 已存在文件的字节保持不变，第二个实体恢复原 sourceFile。 |
+| Core自动做什么 | 文件写入器校验文件归属，返回 null。经协调器提交时转为 FileWriteError，不继续提交数据库。 |
+| 谁显式恢复 | 先读已有文件的 ID，再核对分类、候选或正式目录和规范化后的触发词。为不同条目选取不同路径。 |
+| 必须停止的条件 | 文件名一样不能证明可以覆盖。无法核实归属时停止写入。 |
+| 源码定位 | `src/service/knowledge/KnowledgeFileWriter.ts#KnowledgeFileWriter` |
+
+```ts
+if (fs.existsSync(filePath) && !this.#isOwnedFile(filePath, entry.id, 'persist')) {
+```
+
+关联：[服务提交Hook与路由](README.md#m-M10-03) · [文件同名，能直接覆盖吗？](README.md#graph-markdown-identity) · 包入口 [@alembic/core/knowledge](../../data/public-api.json)
+
+相关运行证据
+
+- [V10-D · 同目录两条知识的触发词生成同一文件名时，第二个身份不能覆盖原文件。](../../evidence/README.md#case-V10-D) — 拒绝验证；所列断言已核验
+
+断言关系：**indirect**。`alembic-core-architecture-atlas/probes/decision-paths.test.ts` · `rejects a second owner of the same markdown slug`
+
+同目录两条知识的触发词生成同一文件名时，第二个身份不能覆盖原文件。（rejected）。这里只定位断言；实际运行范围见独立运行证据。
+
+```ts
+expect(observed).toEqual({ refused: true, unchanged: true, sourceRestored: true });
 ```
 
 

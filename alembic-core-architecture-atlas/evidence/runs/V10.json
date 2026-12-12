@@ -1,0 +1,182 @@
+{
+  "schemaVersion": 1,
+  "observationsRef": "local-runs/2026-12-12/v10-2026-12-12T14-12-43-242Z/observations.json",
+  "observationsSha256": "d7909b959a55a72b48371520acb06843135be274700e8a4d2bc082f925ad788f",
+  "id": "V10",
+  "title": "融合比较的范围、上限与读取异常",
+  "status": "passed",
+  "observedAt": "2026-12-12T14:12:45.774Z",
+  "exitCode": 0,
+  "sourceDigest": "de1c019f0793622d4b7b3e00b83f8b956a510b1231efadbe334bc32f604f471d",
+  "sourceScope": "完整Core产品库存，变化时保守要求重验",
+  "environment": {
+    "node": "v26.13.1",
+    "platform": "darwin",
+    "arch": "arm64",
+    "vitest": "4.1.6"
+  },
+  "harnessFiles": [
+    {
+      "path": "scripts/run-evidence.mjs",
+      "sha256": "cb10b7de84103aa64103f952cd01b49bc14226ae74eff87686a8cae4de0559e5"
+    },
+    {
+      "path": "scripts/run-contracts.mjs",
+      "sha256": "dc15b6fe66975d549211a578e111aba83d29257e569294324bd96d12bea8abb8"
+    },
+    {
+      "path": "scripts/run-records.mjs",
+      "sha256": "227d99867546faffbd9662273c4e8b8c5edec9437a2b61feab8315cfb29d51b1"
+    },
+    {
+      "path": "scripts/book.mjs",
+      "sha256": "44e9a69363c1cbdce438fc829060e93ec95a03c2b73adc59076d5529dc87c43c"
+    },
+    {
+      "path": "scripts/atlas.mjs",
+      "sha256": "85f9d097160effc11ef31eb87e27861d43bbdb22a037d1a3b6790d4db8bbf8a5"
+    },
+    {
+      "path": "scripts/analysis.mjs",
+      "sha256": "4e2c42bece60a11dac9ba60c11c19eb40140cf2387a796f64bf471beaf204275"
+    },
+    {
+      "path": "scripts/review-archive.mjs",
+      "sha256": "1dcf02d629d396678ef869ae26a7d51300b26711c788063a53cd3e9e55e08845"
+    },
+    {
+      "path": "scripts/contracts.mjs",
+      "sha256": "ff45f7920b092335025458e539692e9f4bce800d1e4a5c6ef988e3f3c73f5cfe"
+    },
+    {
+      "path": "probes/vitest.config.ts",
+      "sha256": "bac689fe3c5e6ea4e903d7b2a613f47d0e87d0cfea92396b7b3892f5077bf2a0"
+    },
+    {
+      "path": "probes/recovery.test.ts",
+      "sha256": "dfebde7407365135671310124f0452717dca3afba6344863df4ea427106a879d"
+    },
+    {
+      "path": "probes/persistence-recovery.test.ts",
+      "sha256": "93fc9fc0b637247dff6c27182fc09d9d75876250eb83a221e4bd120ff1c53948"
+    },
+    {
+      "path": "probes/observation.ts",
+      "sha256": "9c8b0597005e17a6978eb43422c198e25e46c30648842c593b1396c76fa32ad8"
+    },
+    {
+      "path": "probes/decision-paths.test.ts",
+      "sha256": "d44332fa88c1d95d2216d8b5f18f0ac5acdd131ba92a170c10d64f4ceafed6fc"
+    },
+    {
+      "path": "evidence/scenarios.json",
+      "sha256": "c831ac465b9a4aefcfed022b7ab96ee91c4ba0e2264aa82b48621a36ca2d1c2a"
+    }
+  ],
+  "cases": [
+    {
+      "title": "Atlas corpus counts pending for ordinary comparison but excludes decaying",
+      "status": "passed",
+      "duration": 172.4436250000001,
+      "testFile": "alembic-core-architecture-atlas/probes/decision-paths.test.ts"
+    },
+    {
+      "title": "Atlas corpus bounds ordinary scoring after reading all rows and checks the full supplied corpus separately",
+      "status": "passed",
+      "duration": 41.759416999999985,
+      "testFile": "alembic-core-architecture-atlas/probes/decision-paths.test.ts"
+    },
+    {
+      "title": "Atlas corpus distinguishes failed ordinary lookup from invalid supplied corpus",
+      "status": "passed",
+      "duration": 35.410833999999795,
+      "testFile": "alembic-core-architecture-atlas/probes/decision-paths.test.ts"
+    },
+    {
+      "title": "Atlas corpus rejects a second owner of the same markdown slug",
+      "status": "passed",
+      "duration": 31.63479200000006,
+      "testFile": "alembic-core-architecture-atlas/probes/decision-paths.test.ts"
+    }
+  ],
+  "caseResults": [
+    {
+      "id": "V10-A",
+      "status": "supported",
+      "errors": []
+    },
+    {
+      "id": "V10-B",
+      "status": "supported",
+      "errors": []
+    },
+    {
+      "id": "V10-C",
+      "status": "supported",
+      "errors": []
+    },
+    {
+      "id": "V10-D",
+      "status": "supported",
+      "errors": []
+    }
+  ],
+  "probeObservations": [
+    {
+      "compared": [
+        "active",
+        "evolving",
+        "pending",
+        "staging"
+      ],
+      "scenario": "V10",
+      "caseId": "V10-A",
+      "observationId": "pool"
+    },
+    {
+      "loaded": 31,
+      "ordinary": 30,
+      "strict": 31,
+      "additionalReads": 0,
+      "scenario": "V10",
+      "caseId": "V10-B",
+      "observationId": "cap"
+    },
+    {
+      "ordinary": "create",
+      "reads": 1,
+      "scenario": "V10",
+      "caseId": "V10-C",
+      "observationId": "degradation"
+    },
+    {
+      "refused": true,
+      "unchanged": true,
+      "sourceRestored": true,
+      "scenario": "V10",
+      "caseId": "V10-D",
+      "observationId": "slug"
+    }
+  ],
+  "errors": [],
+  "rawRef": "local-runs/2026-12-12/v10-2026-12-12T14-12-43-242Z/report.json",
+  "rawSha256": "90c0767d1f79146b4f83444bfe351a99eaa49aef5f4686fa66980944d6e4b06a",
+  "consoleRef": "local-runs/2026-12-12/v10-2026-12-12T14-12-43-242Z/console.txt",
+  "consoleSha256": "d14c37e78d118e2c03eb25a8d24cd39e902bcb3d85331e4bda17e8d9c68bfe50",
+  "command": {
+    "executable": "node",
+    "args": [
+      "node_modules/vitest/vitest.mjs",
+      "run",
+      "alembic-core-architecture-atlas/probes/decision-paths.test.ts",
+      "--config",
+      "alembic-core-architecture-atlas/probes/vitest.config.ts",
+      "--testNamePattern",
+      "^Atlas corpus ",
+      "--reporter=json",
+      "--outputFile=<fixed-atlas-build-report>"
+    ]
+  },
+  "receiptRef": "local-runs/2026-12-12/v10-2026-12-12T14-12-43-242Z/receipt.json",
+  "receiptSha256": "9ff205622d3dc4a81ef822a07a6e76792583d035358ff6f60dd5d54cccdd691c"
+}

@@ -22,7 +22,13 @@ import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import YAML from 'yaml';
 import Ajv from 'ajv';
-import { analyze, inspectEvidence, inspectSourceAnchor } from './analysis.mjs';
+import {
+  addImportSites,
+  withExactLines,
+  analyze,
+  inspectEvidence,
+  inspectSourceAnchor,
+} from './analysis.mjs';
 import {
   snapshot,
   sha,
@@ -176,7 +182,7 @@ function symbolsFor(analysis) {
 
 export function allGraphs(docs, imports) {
   return docs.flatMap((d) => {
-    const dep = dependencyGraph(d.topicId, d.dependencySelection, imports);
+    const dep = dependencyGraph(d.topicId, d.dependencySelection, imports, d.dependencyNotes);
     return [...d.diagrams, ...(dep ? [dep] : [])].map((g) => ({
       ...g,
       document: d.path,
@@ -283,9 +289,13 @@ function publicAPI(analysis, paths) {
   };
 }
 function loadAnalysis(paths) {
-  return analyze(
+  const analysis = analyze(
     core,
     paths.filter((p) => /\.(ts|mjs)$/.test(p)),
+  );
+  return addImportSites(
+    analysis,
+    documents().map((d) => new Set(d.dependencySelection)),
   );
 }
 export function inventory(write = false) {
@@ -336,7 +346,7 @@ export function inventory(write = false) {
       ['import-graph', { edges: analysis.imports }],
       ['public-api', publicAPI(analysis, paths)],
       ['source-symbols', symbolsFor(analysis)],
-      ['documents', documents().map((d) => ({ ...d, freshness: observedDoc(d) }))],
+      ['documents', documents().map((d) => withExactLines(d, analysis, observedDoc(d)))],
       [
         'topic-index',
         ownership.topics.map((t) => ({
@@ -458,7 +468,7 @@ export function inventory(write = false) {
   writeReadingProjections(book.index, docs);
   writeData(
     'documents',
-    docs.map((d) => ({ ...d, freshness: observedDoc(d) })),
+    docs.map((d) => withExactLines(d, analysis, observedDoc(d))),
   );
   for (const d of docs) {
     const file = resolve(atlas, d.path);
@@ -560,6 +570,23 @@ export function structure() {
           errors.push(`${d.path}:missing-input:${path}`);
         }
     const archived = ['historical', 'target-design'].includes(d.truthKind);
+    // 自定义技术说明同时核对导入身份和同页业务边，防止代码重排后误连到相邻 import。
+    if (d.dependencyNotes?.length) {
+      const deps = dependencyGraph(
+        d.topicId,
+        d.dependencySelection,
+        analysis.imports,
+        d.dependencyNotes,
+      );
+      for (const note of d.dependencyNotes) {
+        const n = deps?.edges.filter((e) => e.explanation === note).length;
+        const endpoint = d.diagrams.some((g) =>
+          g.edges.some((e) => g.id + '/' + e.id === note.edge),
+        );
+        if (n !== 1 || !endpoint || !note.title || !note.text)
+          errors.push(d.path + ':invalid-dependency-note:' + note.binding);
+      }
+    }
     errors.push(...validateDeepContent(d).map((error) => `${d.path}:${error}`));
     if (!archived) {
       const anchors = [

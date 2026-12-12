@@ -41,13 +41,44 @@ compare:
         result: 检查已经保存的状态
         why: 前一步的状态变更不会随这次失败自动撤回。先读回状态，再处理缺失的发布信息。
         edge: r3-staging-two-phase-effects/L3-E7
+  - id: case-14-3
+    title: 比较池里有 31 条记录，顾问会看几条？
+    choices:
+      - when: 普通入口，未指定分类
+        result: 读取 31 条，比较 30 条
+        why: 仓储先返回四种可计数状态的全部记录，顾问在内存中截取前 30 条。此路径没有指定 SQL 排序。
+        edge: comparison-pool/POOL-06
+      - when: 严格入口，传入 31 条
+        result: 比较全部 31 条
+        why: 顾问使用调用方给出的集合，不再重新读取普通仓储。这个实验不单独证明语料来源合法。
+        edge: comparison-pool/POOL-09
+      - when: 普通查询失败
+        result: 不等于库中没有相似记录
+        why: 告警后数据库比较集合为空。没有会话补充且内容分足够时，仍可能建议新建。
+        edge: comparison-pool/POOL-10
+  - id: case-14-4
+    title: 待定提案已放了 15 天，为什么还没过期？
+    choices:
+      - when: 名额为 1
+        result: 待定项本轮没有被处理
+        why: 一条尚未到期的观察记录占满名额。执行器跳过它，待定清理只能取零条。
+        edge: proposal-budget/SWEEP-05
+      - when: 名额为 2
+        result: 本例的待定项被标为过期
+        why: 同一时刻仍有一条观察记录。多出来的一个名额让待定清理读到了这条超过 14 天的记录。
+        edge: proposal-budget/SWEEP-07
 sourcePaths:
   - src/domain/evolution/EvolutionPolicy.ts
+  - src/domain/knowledge/Lifecycle.ts
+  - src/domain/similarity/RecipeSimilarity.ts
   - src/repository/evolution/GitDiffCheckpointRepository.ts
   - src/repository/evolution/LifecycleEventRepository.ts
   - src/repository/evolution/ProposalRepository.ts
   - src/repository/evolution/WarningRepository.ts
   - src/repository/evolution/index.ts
+  - src/repository/knowledge/KnowledgeRepositoryImpl.ts
+  - src/service/knowledge/RecipeProductionGateway.ts
+  - src/service/knowledge/persistKnowledgeUpdate.ts
   - src/service/sustain/ConsolidationAdvisor.ts
   - src/service/sustain/ContentImpactAnalyzer.ts
   - src/service/sustain/ContentPatcher.ts
@@ -64,16 +95,30 @@ sourcePaths:
   - src/shared/diffParser.ts
   - src/shared/gitBlob.ts
 testPaths:
+  - alembic-core-architecture-atlas/probes/decision-paths.test.ts
   - test/KnowledgeProductizationLifecycle.test.ts
   - test/LifecycleStateMachineTimeouts.test.ts
   - test/ProposalExecutorBounding.test.ts
   - test/StagingManager.test.ts
+  - test/support/knowledge-runtime.ts
   - test/unit/ContentPatcher.test.ts
 consumerRefs:
   - repository: Alembic
     path: lib/injection/modules/KnowledgeEvolutionModule.ts
     excerpt: return new ProposalExecutor(knowledgeRepo, proposalRepo, lifecycle, contentPatcher, edgeRepo);
     meaning: 真实宿主连接proposal仓储、生命周期、补丁执行和知识边仓储
+  - repository: Alembic
+    path: lib/recipe-pipeline/sustain/evolution/EvolutionMaintenanceSweep.ts
+    excerpt: const staging = await stagingManager.checkAndPromote(this.#cap);
+    meaning: 主应用一轮按暂存、超时、提案、衰退的次序驱动，各自传入同一个数值上限。每个驱动有独立错误记录。
+  - repository: AlembicPlugin
+    path: lib/host-runtime/mcp/host/staging-access-sweep.ts
+    excerpt: const executionResult = await proposalExecutor.checkAndExecute(cap);
+    meaning: 插件依次驱动四项维护，前四项在同一 try 内。前项抛出时不会接着调用后项，已完成的写入也不会因此自动撤回。
+  - repository: AlembicPlugin
+    path: lib/injection/modules/KnowledgeModule.ts
+    excerpt: proposalExecutor.subscribeToSignals(signalBus);
+    meaning: 插件装配时另行订阅信号。观察中的更新可由信号触发评估，无须等待下一次例行扫描。
 risks:
   - R09：ContentPatcher/FileWriteError被#tryApplyPatch吞成null，普通update最终executed但正文没有成功更新。
   - 正文提交和source-ref桥表重建是先后两段；桥失败可能留下已更新正文。
@@ -164,8 +209,21 @@ diagrams:
           symbol: ProposalExecutor
           excerpt: "`[ProposalExecutor] ContentPatcher failed for proposal ${proposal.id}: ${err instanceof Error ? err.message : String(err)}`"
         test:
-          relation: none
-          reason: R09的文件持久化异常被吞掉是已复现缺陷；既有产品case未覆盖此路径，不能用普通no-op测试当作异常成功证据。
+          relation: indirect
+          path: alembic-core-architecture-atlas/probes/decision-paths.test.ts
+          caseTitle: records executed for a failed ordinary content write while the old clause survives
+          anchorSymbol: executor
+          assertionExcerpt: |-
+            expect(observed).toEqual({
+                    refused: 1,
+                    executed: 1,
+                    decision: 'executed',
+                    actualState: 'active',
+                    dbKeptOld: true,
+                    fileKeptOld: true,
+                  });
+          assertedBehavior: 普通提案的正文写入被拒绝后仍显示已执行，文件和数据库都保留旧条款。
+          scenarioKind: risk-observed
       - id: PR-05
         from: "null"
         to: active
@@ -176,8 +234,21 @@ diagrams:
           symbol: ProposalExecutor
           excerpt: "const nextState = patchResult?.success ? 'staging' : 'active';"
         test:
-          relation: none
-          reason: R09的文件持久化异常被吞掉是已复现缺陷；既有产品case未覆盖此路径，不能用普通no-op测试当作异常成功证据。
+          relation: indirect
+          path: alembic-core-architecture-atlas/probes/decision-paths.test.ts
+          caseTitle: records executed for a failed ordinary content write while the old clause survives
+          anchorSymbol: executor
+          assertionExcerpt: |-
+            expect(observed).toEqual({
+                    refused: 1,
+                    executed: 1,
+                    decision: 'executed',
+                    actualState: 'active',
+                    dbKeptOld: true,
+                    fileKeptOld: true,
+                  });
+          assertedBehavior: 普通提案的正文写入被拒绝后仍显示已执行，文件和数据库都保留旧条款。
+          scenarioKind: risk-observed
       - id: PR-06
         from: active
         to: done
@@ -188,8 +259,21 @@ diagrams:
           symbol: ProposalExecutor
           excerpt: this.#repo.markExecuted(proposal.id, 'patch skipped, reverted to active');
         test:
-          relation: none
-          reason: R09的文件持久化异常被吞掉是已复现缺陷；既有产品case未覆盖此路径，不能用普通no-op测试当作异常成功证据。
+          relation: indirect
+          path: alembic-core-architecture-atlas/probes/decision-paths.test.ts
+          caseTitle: records executed for a failed ordinary content write while the old clause survives
+          anchorSymbol: executor
+          assertionExcerpt: |-
+            expect(observed).toEqual({
+                    refused: 1,
+                    executed: 1,
+                    decision: 'executed',
+                    actualState: 'active',
+                    dbKeptOld: true,
+                    fileKeptOld: true,
+                  });
+          assertedBehavior: 普通提案的正文写入被拒绝后仍显示已执行，文件和数据库都保留旧条款。
+          scenarioKind: risk-observed
       - id: PR-07
         from: patcher
         to: active
@@ -199,7 +283,7 @@ diagrams:
           path: src/service/sustain/ProposalExecutor.ts
           symbol: ProposalExecutor
           excerpt: "const nextState = patchResult?.success ? 'staging' : 'active';"
-        test: &a1
+        test:
           relation: indirect
           path: test/ProposalExecutorBounding.test.ts
           caseTitle: "U5 #3 退伪成功：consolidation 提案空 suggestedChanges → rejected（非 executed+reverted）"
@@ -216,7 +300,14 @@ diagrams:
           path: src/service/sustain/ProposalExecutor.ts
           symbol: ProposalExecutor
           excerpt: "'no applicable merge patch (empty/unstructured suggestedChanges)'"
-        test: *a1
+        test:
+          relation: indirect
+          path: test/ProposalExecutorBounding.test.ts
+          caseTitle: "U5 #3 退伪成功：consolidation 提案空 suggestedChanges → rejected（非 executed+reverted）"
+          anchorSymbol: executor
+          assertedBehavior: 没有可用补丁时，合并提案被拒绝，目标条目回到已发布状态。
+          assertionExcerpt: expect(proposalRepo.findById('ep-merge-empty')?.status).toBe('rejected');
+          scenarioKind: negative
       - id: PR-09
         from: staging
         to: done
@@ -371,12 +462,25 @@ diagrams:
           symbol: StagingManager
           excerpt: "'staging-publish-metadata'"
         test:
-          relation: none
-          reason: 无同case失败注入；根据await后无catch/rollback的调用链声明边界。
+          relation: indirect
+          path: alembic-core-architecture-atlas/probes/decision-paths.test.ts
+          caseTitle: keeps active after a rejected metadata write and the next staging pass cannot repair it
+          anchorSymbol: staging
+          assertionExcerpt: |-
+            expect(observed).toEqual({
+                    refused: 1,
+                    state: 'active',
+                    publisher: null,
+                    events: 1,
+                    nextPromoted: 0,
+                    nextWaiting: 0,
+                  });
+          assertedBehavior: 状态已写为 active 后，发布信息写入遭拒。下一次暂存扫描不再选中该条目。
+          scenarioKind: risk-observed
       - id: L3-E8
         from: fail
         to: transition
-        label: "没有完成回退"
+        label: 没有完成回退
         kind: call
         source:
           path: src/service/sustain/StagingManager.ts
@@ -385,6 +489,441 @@ diagrams:
         test:
           relation: none
           reason: 回退若返回 false 而非抛错，循环仍会尝试晋级，最终结果由当前状态与发布条件决定。
+  - id: comparison-pool
+    title: 一条新约定究竟和谁比较？
+    description: 普通分析会从仓储取样。严格准入由调用方交给顾问已核对的完整集合。两条路线共用评分逻辑，但查询失败与集合不合法会产生不同结果。
+    viewType: F1
+    nodes:
+      - id: comparison-pool-n0
+        label: 普通候选
+        role: entry
+      - id: comparison-pool-n1
+        label: 加载可比较的条目
+        role: service
+      - id: comparison-pool-n2
+        label: 按分类查询
+        role: store
+      - id: comparison-pool-n3
+        label: 从四种状态补充
+        role: store
+      - id: comparison-pool-n4
+        label: 最多比较30条
+        role: state
+      - id: comparison-pool-n5
+        label: 已检查的完整集合
+        role: boundary
+      - id: comparison-pool-n6
+        label: 校验条目身份
+        role: service
+      - id: comparison-pool-n7
+        label: 评估价值与重叠
+        role: coordinator
+      - id: comparison-pool-n8
+        label: 记录告警并返回空集合
+        role: failure
+      - id: comparison-pool-n9
+        label: 拒绝本次准入
+        role: failure
+    edges:
+      - id: POOL-01
+        from: comparison-pool-n0
+        to: comparison-pool-n1
+        label: 先读已有知识
+        kind: call
+        source:
+          path: src/service/sustain/ConsolidationAdvisor.ts
+          symbol: ConsolidationAdvisor
+          excerpt: const dbRelated = await this.#loadRelatedRecipes(candidate);
+        test:
+          relation: indirect
+          path: alembic-core-architecture-atlas/probes/decision-paths.test.ts
+          caseTitle: counts pending for ordinary comparison but excludes decaying
+          anchorSymbol: advisor
+          assertionExcerpt: expect(compared).toEqual(['active', 'evolving', 'pending', 'staging']);
+          assertedBehavior: 普通比较能看见待审核、暂存、已发布和演化中条目。
+          scenarioKind: observed-boundary
+      - id: POOL-02
+        from: comparison-pool-n1
+        to: comparison-pool-n2
+        label: 指定分类
+        kind: call
+        source:
+          path: src/service/sustain/ConsolidationAdvisor.ts
+          symbol: ConsolidationAdvisor
+          excerpt: const entries = await this.#knowledgeRepo.findAllByLifecyclesAndCategory(
+        test:
+          relation: indirect
+          path: alembic-core-architecture-atlas/probes/decision-paths.test.ts
+          caseTitle: counts pending for ordinary comparison but excludes decaying
+          anchorSymbol: advisor
+          assertionExcerpt: expect(compared).toEqual(['active', 'evolving', 'pending', 'staging']);
+          assertedBehavior: 普通比较能看见待审核、暂存、已发布和演化中条目。
+          scenarioKind: observed-boundary
+      - id: POOL-03
+        from: comparison-pool-n2
+        to: comparison-pool-n3
+        label: 前缀补充后仍不足20条
+        kind: call
+        source:
+          path: src/service/sustain/ConsolidationAdvisor.ts
+          symbol: ConsolidationAdvisor
+          excerpt: if (results.length < CROSS_DOMAIN_THRESHOLD)
+        test:
+          relation: none
+          reason: 阈值为代码分支，六状态实验只验证比较范围。
+      - id: POOL-04
+        from: comparison-pool-n1
+        to: comparison-pool-n3
+        label: 未指定分类
+        kind: call
+        source:
+          path: src/service/sustain/ConsolidationAdvisor.ts
+          symbol: ConsolidationAdvisor
+          excerpt: const entries = await this.#knowledgeRepo.findAllByLifecycles(COUNTABLE_LIFECYCLES);
+        test:
+          relation: indirect
+          path: alembic-core-architecture-atlas/probes/decision-paths.test.ts
+          caseTitle: bounds ordinary scoring after reading all rows and checks the full supplied corpus separately
+          anchorSymbol: advisor
+          assertionExcerpt: |-
+            expect({ loaded, ordinary, strict, additionalReads }).toEqual({
+                    loaded: 31,
+                    ordinary: 30,
+                    strict: 31,
+                    additionalReads: 0,
+                  });
+          assertedBehavior: 无分类时数据库返回 31 条，普通路径比较 30 条，完整集合比较 31 条且不再查询仓储。
+          scenarioKind: observed-boundary
+      - id: POOL-05
+        from: comparison-pool-n2
+        to: comparison-pool-n4
+        label: 已有足够候选
+        kind: data
+        source:
+          path: src/service/sustain/ConsolidationAdvisor.ts
+          symbol: ConsolidationAdvisor
+          excerpt: const results = entries.map(toSummary);
+        test:
+          relation: none
+          reason: 此箭头描述分类查询路径，前缀补充也受剩余名额限制。
+      - id: POOL-06
+        from: comparison-pool-n3
+        to: comparison-pool-n4
+        label: 截取或补足
+        kind: data
+        source:
+          path: src/service/sustain/ConsolidationAdvisor.ts
+          symbol: ConsolidationAdvisor
+          excerpt: return entries.slice(0, MAX_CANDIDATES_PER_ANALYSIS).map(toSummary);
+        test:
+          relation: indirect
+          path: alembic-core-architecture-atlas/probes/decision-paths.test.ts
+          caseTitle: bounds ordinary scoring after reading all rows and checks the full supplied corpus separately
+          anchorSymbol: advisor
+          assertionExcerpt: |-
+            expect({ loaded, ordinary, strict, additionalReads }).toEqual({
+                    loaded: 31,
+                    ordinary: 30,
+                    strict: 31,
+                    additionalReads: 0,
+                  });
+          assertedBehavior: 无分类时数据库返回 31 条，普通路径比较 30 条，完整集合比较 31 条且不再查询仓储。
+          scenarioKind: observed-boundary
+      - id: POOL-07
+        from: comparison-pool-n4
+        to: comparison-pool-n7
+        label: 送入普通比较集
+        kind: call
+        source:
+          path: src/service/sustain/ConsolidationAdvisor.ts
+          symbol: ConsolidationAdvisor
+          excerpt: return this.#analyzeAgainstRelated(candidate, substanceScore, related);
+        test:
+          relation: indirect
+          path: alembic-core-architecture-atlas/probes/decision-paths.test.ts
+          caseTitle: bounds ordinary scoring after reading all rows and checks the full supplied corpus separately
+          anchorSymbol: advisor
+          assertionExcerpt: |-
+            expect({ loaded, ordinary, strict, additionalReads }).toEqual({
+                    loaded: 31,
+                    ordinary: 30,
+                    strict: 31,
+                    additionalReads: 0,
+                  });
+          assertedBehavior: 无分类时数据库返回 31 条，普通路径比较 30 条，完整集合比较 31 条且不再查询仓储。
+          scenarioKind: observed-boundary
+      - id: POOL-08
+        from: comparison-pool-n5
+        to: comparison-pool-n6
+        label: 按已接受集合逐项映射
+        kind: binding
+        source:
+          path: src/service/knowledge/RecipeProductionGateway.ts
+          symbol: resolveStrictAdmissionAdvice
+          excerpt: corpus.entries.map(strictAcceptedEntryForAdvisor)
+        test:
+          relation: none
+          reason: 对应严格准入流程的真实网关分支。
+      - id: POOL-09
+        from: comparison-pool-n6
+        to: comparison-pool-n7
+        label: 直接比较全部输入
+        kind: call
+        source:
+          path: src/service/sustain/ConsolidationAdvisor.ts
+          symbol: ConsolidationAdvisor
+          excerpt: return this.#analyzeAgainstRelated(candidate, this.#assessSubstance(candidate), [
+        test:
+          relation: indirect
+          path: alembic-core-architecture-atlas/probes/decision-paths.test.ts
+          caseTitle: bounds ordinary scoring after reading all rows and checks the full supplied corpus separately
+          anchorSymbol: advisor
+          assertionExcerpt: |-
+            expect({ loaded, ordinary, strict, additionalReads }).toEqual({
+                    loaded: 31,
+                    ordinary: 30,
+                    strict: 31,
+                    additionalReads: 0,
+                  });
+          assertedBehavior: 无分类时数据库返回 31 条，普通路径比较 30 条，完整集合比较 31 条且不再查询仓储。
+          scenarioKind: observed-boundary
+      - id: POOL-10
+        from: comparison-pool-n1
+        to: comparison-pool-n8
+        label: 仓储读取抛错
+        kind: recovery
+        source:
+          path: src/service/sustain/ConsolidationAdvisor.ts
+          symbol: ConsolidationAdvisor
+          excerpt: "ConsolidationAdvisor: failed to load recipes:"
+        test:
+          relation: indirect
+          path: alembic-core-architecture-atlas/probes/decision-paths.test.ts
+          caseTitle: distinguishes failed ordinary lookup from invalid supplied corpus
+          anchorSymbol: advisor
+          assertionExcerpt: expect(outcome.action).toBe('create');
+          assertedBehavior: 普通读取出错时仍可能建议新建，传入重复身份的完整集合则被拒绝。
+          scenarioKind: risk-observed
+      - id: POOL-11
+        from: comparison-pool-n8
+        to: comparison-pool-n7
+        label: 仍评估候选本身
+        kind: data
+        source:
+          path: src/service/sustain/ConsolidationAdvisor.ts
+          symbol: ConsolidationAdvisor
+          excerpt: if (related.length === 0) {
+        test:
+          relation: indirect
+          path: alembic-core-architecture-atlas/probes/decision-paths.test.ts
+          caseTitle: distinguishes failed ordinary lookup from invalid supplied corpus
+          anchorSymbol: advisor
+          assertionExcerpt: expect(outcome.action).toBe('create');
+          assertedBehavior: 普通读取出错时仍可能建议新建，传入重复身份的完整集合则被拒绝。
+          scenarioKind: risk-observed
+      - id: POOL-12
+        from: comparison-pool-n6
+        to: comparison-pool-n9
+        label: 空身份或重复ID
+        kind: boundary
+        source:
+          path: src/service/sustain/ConsolidationAdvisor.ts
+          symbol: ConsolidationAdvisor
+          excerpt: throw new Error('STRICT_CONSOLIDATION_CORPUS_INVALID');
+        test:
+          relation: indirect
+          path: alembic-core-architecture-atlas/probes/decision-paths.test.ts
+          caseTitle: distinguishes failed ordinary lookup from invalid supplied corpus
+          anchorSymbol: advisor
+          assertionExcerpt: expect(outcome.action).toBe('create');
+          assertedBehavior: 普通读取出错时仍可能建议新建，传入重复身份的完整集合则被拒绝。
+          scenarioKind: risk-observed
+  - id: proposal-budget
+    title: 为什么待定提案没有被清理？
+    description: 给 checkAndExecute 传入上限时，观察中的提案先占用扫描名额。剩下的名额才用于检查待定提案。读到一条和执行一条是两个计数。
+    viewType: F1
+    nodes:
+      - id: proposal-budget-n0
+        label: 本轮扫描上限
+        role: entry
+      - id: proposal-budget-n1
+        label: 先取观察中的提案
+        role: store
+      - id: proposal-budget-n2
+        label: 检查是否可评估
+        role: service
+      - id: proposal-budget-n3
+        label: 跳过或继续等待
+        role: state
+      - id: proposal-budget-n4
+        label: 评估提案
+        role: service
+      - id: proposal-budget-n5
+        label: 按读回行数扣减
+        role: coordinator
+      - id: proposal-budget-n6
+        label: 查询待定提案
+        role: store
+      - id: proposal-budget-n7
+        label: 标记过期
+        role: state
+    edges:
+      - id: SWEEP-01
+        from: proposal-budget-n0
+        to: proposal-budget-n1
+        label: 按提案时间从早到晚
+        kind: call
+        source:
+          path: src/service/sustain/ProposalExecutor.ts
+          symbol: ProposalExecutor
+          excerpt: "this.#repo.find({ status: 'observing', limit: remaining, oldestFirst: true });"
+        test:
+          relation: indirect
+          path: alembic-core-architecture-atlas/probes/decision-paths.test.ts
+          caseTitle: charges an unripe observing row against the pending expiry budget
+          anchorSymbol: executor
+          assertionExcerpt: |-
+            expect(observed).toEqual({
+                    skipped: 1,
+                    firstExpired: 0,
+                    afterOne: 'pending',
+                    secondExpired: 1,
+                    afterTwo: 'expired',
+                  });
+          assertedBehavior: 未到观察期的提案也会耗用扫描额度，额度扩大后才处理旧待定提案。
+          scenarioKind: observed-boundary
+      - id: SWEEP-02
+        from: proposal-budget-n1
+        to: proposal-budget-n2
+        label: 逐条检查
+        kind: call
+        source:
+          path: src/service/sustain/ProposalExecutor.ts
+          symbol: ProposalExecutor
+          excerpt: for (const proposal of observing) {
+        test:
+          relation: indirect
+          path: alembic-core-architecture-atlas/probes/decision-paths.test.ts
+          caseTitle: charges an unripe observing row against the pending expiry budget
+          anchorSymbol: executor
+          assertionExcerpt: |-
+            expect(observed).toEqual({
+                    skipped: 1,
+                    firstExpired: 0,
+                    afterOne: 'pending',
+                    secondExpired: 1,
+                    afterTwo: 'expired',
+                  });
+          assertedBehavior: 未到观察期的提案也会耗用扫描额度，额度扩大后才处理旧待定提案。
+          scenarioKind: observed-boundary
+      - id: SWEEP-03
+        from: proposal-budget-n2
+        to: proposal-budget-n3
+        label: 观察期还没结束
+        kind: state
+        source:
+          path: src/service/sustain/ProposalExecutor.ts
+          symbol: ProposalExecutor
+          excerpt: if (Date.now() - proposal.proposedAt < windowMs) {
+        test:
+          relation: indirect
+          path: alembic-core-architecture-atlas/probes/decision-paths.test.ts
+          caseTitle: charges an unripe observing row against the pending expiry budget
+          anchorSymbol: executor
+          assertionExcerpt: |-
+            expect(observed).toEqual({
+                    skipped: 1,
+                    firstExpired: 0,
+                    afterOne: 'pending',
+                    secondExpired: 1,
+                    afterTwo: 'expired',
+                  });
+          assertedBehavior: 未到观察期的提案也会耗用扫描额度，额度扩大后才处理旧待定提案。
+          scenarioKind: observed-boundary
+      - id: SWEEP-04
+        from: proposal-budget-n2
+        to: proposal-budget-n4
+        label: 通过时间检查
+        kind: call
+        source:
+          path: src/service/sustain/ProposalExecutor.ts
+          symbol: ProposalExecutor
+          excerpt: await this.#processExpiredProposal(proposal, result);
+        test:
+          relation: none
+          reason: 观察期结束后继续评估，尚未承诺执行。
+      - id: SWEEP-05
+        from: proposal-budget-n1
+        to: proposal-budget-n5
+        label: 整批返回数含跳过项
+        kind: data
+        source:
+          path: src/service/sustain/ProposalExecutor.ts
+          symbol: ProposalExecutor
+          excerpt: remaining -= observing.length;
+        test:
+          relation: indirect
+          path: alembic-core-architecture-atlas/probes/decision-paths.test.ts
+          caseTitle: charges an unripe observing row against the pending expiry budget
+          anchorSymbol: executor
+          assertionExcerpt: |-
+            expect(observed).toEqual({
+                    skipped: 1,
+                    firstExpired: 0,
+                    afterOne: 'pending',
+                    secondExpired: 1,
+                    afterTwo: 'expired',
+                  });
+          assertedBehavior: 未到观察期的提案也会耗用扫描额度，额度扩大后才处理旧待定提案。
+          scenarioKind: observed-boundary
+      - id: SWEEP-06
+        from: proposal-budget-n5
+        to: proposal-budget-n6
+        label: 用剩余名额扫描
+        kind: call
+        source:
+          path: src/service/sustain/ProposalExecutor.ts
+          symbol: ProposalExecutor
+          excerpt: "this.#repo.find({ status: 'pending', limit, oldestFirst: true });"
+        test:
+          relation: indirect
+          path: alembic-core-architecture-atlas/probes/decision-paths.test.ts
+          caseTitle: charges an unripe observing row against the pending expiry budget
+          anchorSymbol: executor
+          assertionExcerpt: |-
+            expect(observed).toEqual({
+                    skipped: 1,
+                    firstExpired: 0,
+                    afterOne: 'pending',
+                    secondExpired: 1,
+                    afterTwo: 'expired',
+                  });
+          assertedBehavior: 未到观察期的提案也会耗用扫描额度，额度扩大后才处理旧待定提案。
+          scenarioKind: observed-boundary
+      - id: SWEEP-07
+        from: proposal-budget-n6
+        to: proposal-budget-n7
+        label: 超过14天
+        kind: transition
+        source:
+          path: src/domain/evolution/EvolutionPolicy.ts
+          symbol: EvolutionPolicy
+          excerpt: return now - proposedAt > PENDING_EXPIRY_DAYS * 24 * 60 * 60 * 1000;
+        test:
+          relation: indirect
+          path: alembic-core-architecture-atlas/probes/decision-paths.test.ts
+          caseTitle: charges an unripe observing row against the pending expiry budget
+          anchorSymbol: executor
+          assertionExcerpt: |-
+            expect(observed).toEqual({
+                    skipped: 1,
+                    firstExpired: 0,
+                    afterOne: 'pending',
+                    secondExpired: 1,
+                    afterTwo: 'expired',
+                  });
+          assertedBehavior: 未到观察期的提案也会耗用扫描额度，额度扩大后才处理旧待定提案。
+          scenarioKind: observed-boundary
 configPaths:
   - package.json
   - tsconfig.json
@@ -394,7 +933,7 @@ truthKind: current-code
 baselineCommit: 84fa5b47a656e1fc4b0f93a069fc6ecd964f8cc5
 reviewDepth: L3
 reviewedAt: 2026-12-12
-reviewOrigin: plans/review-2026-12-12/ledger.md
+reviewOrigin: plans/review-2026-12-12/depth.md
 dependencySelection:
   - src/service/sustain/ProposalExecutor.ts
   - src/service/sustain/LifecycleStateMachine.ts
@@ -406,8 +945,8 @@ dependencySelection:
   - src/domain/knowledge/Lifecycle.ts
   - src/domain/similarity/RecipeSimilarity.ts
   - src/infrastructure/logging/Logger.ts
-sourceFingerprint: b262c03ab3f50b53fca07f4e5188422fd055031677aebd84e0d5b031af27df0b
-contextFingerprint: 17466bf0d6ca15c896d61dbc15cb9b1732c58d09021e91e983f54d004d175d58
+sourceFingerprint: d0c716ef307f0066f1375848622142b9da1ef2611d14d9b1155c6b823cc6b494
+contextFingerprint: 9a71474aad58e128e2cbf3a8064f657760f3d58a998581a9c01655ab8494e26f
 moduleDetails:
   - name: 生命周期合法转移与readiness
     entry:
@@ -487,7 +1026,8 @@ moduleDetails:
     id: M14-04
     aliases:
       - 中间态timeout扫描
-    graphRefs: []
+    graphRefs:
+      - proposal-budget
     failureRefs:
       - L3-CAP
     apiRefs:
@@ -507,12 +1047,50 @@ moduleDetails:
     id: M14-05
     aliases:
       - 提案补丁与维护恢复边界
-    graphRefs: []
-    failureRefs: []
+    graphRefs:
+      - proposal-update-and-failure
+    failureRefs:
+      - F14-PATCH-REFUSED
     apiRefs:
       - .
       - ./evolution
       - ./sustain
+  - id: M14-06
+    name: 比较集与融合建议
+    entry:
+      path: src/service/sustain/ConsolidationAdvisor.ts
+      symbol: ConsolidationAdvisor
+      excerpt: const dbRelated = await this.#loadRelatedRecipes(candidate);
+    input: 普通候选、可选会话条目，或调用方已经检查的完整集合
+    output: 新建、合并、重组或内容不足的建议，可能要求语义复核
+    calls: 普通入口读取仓储并按 ID 合并。严格入口校验输入。两者共用内容评估和相似度计算。
+    sideEffects: 普通入口读取已有条目。顾问本身不落库，也不执行合并。
+    limits: 30 是普通路径的比较规模。无分类时先读库再截取。严格集合不套用这个限制。
+    graphRefs:
+      - comparison-pool
+    failureRefs:
+      - F14-POOL-READ
+    apiRefs:
+      - ./evolution
+    aliases: []
+  - id: M14-07
+    name: 观察期与过期清理共享预算
+    entry:
+      path: src/service/sustain/ProposalExecutor.ts
+      symbol: ProposalExecutor
+      excerpt: "this.#repo.find({ status: 'observing', limit: remaining, oldestFirst: true });"
+    input: 可选 cap、提案状态、提案创建时间与风险等级
+    output: 分别返回已执行、拒绝、过期以及跳过的提案
+    calls: 先读取观察中记录，再把本轮剩余名额传给待定清理。
+    sideEffects: 可能调用知识状态机、修改正文、记录提案结局或标记过期。
+    limits: 本轮扫描名额不是保证完成的任务数。人工入口和订阅信号另有执行条件。
+    graphRefs:
+      - proposal-budget
+    failureRefs:
+      - F14-PROPOSAL-BUDGET
+    apiRefs:
+      - ./evolution
+    aliases: []
 failureModes:
   - id: L3-ILLEGAL
     trigger: 实体不存在或from→to不在六态表
@@ -612,18 +1190,31 @@ failureModes:
       - ./evolution
       - ./sustain
   - id: L3-PUBLISH-METADATA
-    trigger: active转移已成功，后续staging-publish-metadata写失败
-    remainingState: lifecycle可能已active且审计/signal已发，publish metadata未完成或发生文件/DB分歧
+    trigger: 状态已转为 active，第二次保存发布人、时间与暂存期限时被拒绝
+    remainingState: 第一次状态写入和已记录的事件仍在。探针中 publishedBy 仍为空，下一轮暂存扫描已找不到这条记录。
     automaticAction: 错误上抛，无反向rollback到staging
-    explicitRecovery: 宿主重读lifecycle与文件/DB，按失败类型sync/补写元数据；单纯再次扫staging可能不再选中此条目
-    stopCondition: 不得把promoted列表缺项解释为active从未发生
+    explicitRecovery: 按原条目 ID 比对 Markdown 与数据库，分开检查 lifecycle、publishedBy、publishedAt 和 stagingDeadline。交给调用方决定怎样补齐发布信息。
+    stopCondition: 不能把重跑暂存扫描当作修复。若第二次文件操作已经完成而数据库失败，还需先按分歧详情处理索引。
     source:
       path: src/service/sustain/StagingManager.ts
       symbol: StagingManager
       excerpt: "'staging-publish-metadata'"
     test:
-      relation: none
-      reason: 未见该第二段失败的精确集成case；正常promotion测试不能证明两段原子。
+      relation: indirect
+      path: alembic-core-architecture-atlas/probes/decision-paths.test.ts
+      caseTitle: keeps active after a rejected metadata write and the next staging pass cannot repair it
+      anchorSymbol: staging
+      assertionExcerpt: |-
+        expect(observed).toEqual({
+                refused: 1,
+                state: 'active',
+                publisher: null,
+                events: 1,
+                nextPromoted: 0,
+                nextWaiting: 0,
+              });
+      assertedBehavior: 状态已写为 active 后，发布信息写入遭拒。下一次暂存扫描不再选中该条目。
+      scenarioKind: risk-observed
     aliases:
       - l3-publish-metadata--active转移已成功后续staging-publish-metadata写失败
     moduleRefs:
@@ -683,11 +1274,182 @@ failureModes:
       - .
       - ./evolution
       - ./sustain
+  - id: F14-POOL-READ
+    trigger: 普通融合比较时，仓储查询抛出异常
+    remainingState: 没有得到本次数据库的比较集合。现有知识仍在。
+    automaticAction: 记录告警并返回空集合。可选会话条目仍能补入。内容足够且没有其他条目时，仍可能给出新建建议。
+    explicitRecovery: 核对仓储读取日志，恢复读取后用相同候选再次比较。另查网关是否已经受理过候选。
+    stopCondition: 不能把空比较集合当作库中没有相似知识的证明。
+    source:
+      path: src/service/sustain/ConsolidationAdvisor.ts
+      symbol: ConsolidationAdvisor
+      excerpt: "ConsolidationAdvisor: failed to load recipes:"
+    test:
+      relation: indirect
+      path: alembic-core-architecture-atlas/probes/decision-paths.test.ts
+      caseTitle: distinguishes failed ordinary lookup from invalid supplied corpus
+      anchorSymbol: advisor
+      assertionExcerpt: expect(outcome.action).toBe('create');
+      assertedBehavior: 普通读取出错时仍可能建议新建，传入重复身份的完整集合则被拒绝。
+      scenarioKind: risk-observed
+    moduleRefs:
+      - M14-06
+    graphRefs:
+      - comparison-pool
+    apiRefs:
+      - ./evolution
+    aliases: []
+  - id: F14-PROPOSAL-BUDGET
+    trigger: 观察中的记录填满本轮名额，但都未满足执行条件
+    remainingState: 待定提案仍在库中，甚至可能已超过过期期限。
+    automaticAction: 按观察记录的返回行数扣减，待定清理只读取剩余名额。
+    explicitRecovery: 查看跳过原因和本轮 cap，再对照待定状态与 proposedAt。后续扫描必须实际获得剩余名额。
+    stopCondition: 不能由 expired 为空推断没有到期项，也不能保证相同名额下下一轮就能处理。
+    source:
+      path: src/service/sustain/ProposalExecutor.ts
+      symbol: ProposalExecutor
+      excerpt: remaining -= observing.length;
+    test:
+      relation: indirect
+      path: alembic-core-architecture-atlas/probes/decision-paths.test.ts
+      caseTitle: charges an unripe observing row against the pending expiry budget
+      anchorSymbol: executor
+      assertionExcerpt: |-
+        expect(observed).toEqual({
+                skipped: 1,
+                firstExpired: 0,
+                afterOne: 'pending',
+                secondExpired: 1,
+                afterTwo: 'expired',
+              });
+      assertedBehavior: 未到观察期的提案也会耗用扫描额度，额度扩大后才处理旧待定提案。
+      scenarioKind: observed-boundary
+    moduleRefs:
+      - M14-07
+    graphRefs:
+      - proposal-budget
+    apiRefs:
+      - ./evolution
+    aliases: []
+  - id: F14-PATCH-REFUSED
+    trigger: 普通更新写入新条款时被文件端口拒绝
+    remainingState: 受控实验中旧文件、旧条款与数据库保持一致，条目回到 active，提案却显示 executed。
+    automaticAction: 补丁异常被捕获并返回 null。恢复 active 成功后，普通更新按跳过补丁记为已执行。
+    explicitRecovery: 按提案 ID 查处理原因，再按条目 ID 对照文件、数据库和目标字段。先确认哪些写入已发生，不能仅依赖 executed。
+    stopCondition: 不要把捕获所有补丁异常都理解为完全没有副作用。数据库失败、引用维护失败与本例的文件拒绝不同。
+    source:
+      path: src/service/sustain/ProposalExecutor.ts
+      symbol: ProposalExecutor
+      excerpt: "`[ProposalExecutor] ContentPatcher failed for proposal ${proposal.id}: ${err instanceof Error ? err.message : String(err)}`"
+    test:
+      relation: indirect
+      path: alembic-core-architecture-atlas/probes/decision-paths.test.ts
+      caseTitle: records executed for a failed ordinary content write while the old clause survives
+      anchorSymbol: executor
+      assertionExcerpt: |-
+        expect(observed).toEqual({
+                refused: 1,
+                executed: 1,
+                decision: 'executed',
+                actualState: 'active',
+                dbKeptOld: true,
+                fileKeptOld: true,
+              });
+      assertedBehavior: 普通提案的正文写入被拒绝后仍显示已执行，文件和数据库都保留旧条款。
+      scenarioKind: risk-observed
+    moduleRefs:
+      - M14-05
+    graphRefs:
+      - proposal-update-and-failure
+    apiRefs:
+      - ./evolution
+    aliases: []
+dependencyNotes:
+  - from: src/service/sustain/ConsolidationAdvisor.ts
+    to: src/domain/knowledge/Lifecycle.ts
+    binding: COUNTABLE_LIFECYCLES
+    title: 为什么尚未发布的约定也可能挡住新建？
+    text: 普通融合顾问用这个常量限定仓储查询。范围包含 pending、staging、active、evolving。待审核条目可以参与相似度判断，衰退和弃用条目不在这次数据库取样中。严格入口另用传入的完整集合。
+    edge: comparison-pool/POOL-02
+  - from: src/service/sustain/ConsolidationAdvisor.ts
+    to: src/domain/similarity/RecipeSimilarity.ts
+    binding: RecipeSimilarity
+    title: 哪部分会参与评分？
+    text: 同一行声明中，RecipeSimilarity 是普通导入，另外三项显式标为类型。已有条目的评分调用 compute，批内两两比较则另走候选相似度函数。两处阈值的含义不同。
+    edge: comparison-pool/POOL-07
+  - from: src/service/sustain/LifecycleStateMachine.ts
+    to: src/domain/knowledge/Lifecycle.ts
+    binding: isValidTransition
+    title: 允许从演化中回到已发布，就一定能恢复吗？
+    text: 转换表只核对方向。目标是 active 时，普通条目还要通过检索就绪检查，随后还要成功持久化。
+    edge: r3-staging-two-phase-effects/L3-E5
+  - from: src/service/sustain/ProposalExecutor.ts
+    to: src/service/sustain/ContentPatcher.ts
+    binding: ContentPatcher
+    title: 为什么类型导入旁边仍有真实调用？
+    text: 执行器通过构造参数取得补丁服务。这个 import 只说明类型，运行时由宿主装配实例，真实调用发生在 this.#contentPatcher.applyProposal。
+    edge: proposal-update-and-failure/PR-02
+  - from: src/service/sustain/ProposalExecutor.ts
+    to: src/service/sustain/LifecycleStateMachine.ts
+    binding: LifecycleStateMachine
+    title: 状态变化发生在哪里？
+    text: 状态机由宿主传入。更新提案先请求演化，再根据补丁结果申请暂存或恢复。仅看文件依赖无法判断转换是否成功。
+    edge: proposal-update-and-failure/PR-01
 ---
 
 不一定。比如有人提议把“设置超时”改成“设置 5 秒超时”。提案的处理结果、知识条目的状态和文件里的文字分别保存。即使提案已执行，正文仍可能是旧版本。
 
 先看实际保存的文字，再看条目当前状态，最后核对提案的处理记录。普通更新允许没有内容变化，合并提案却必须真的产生修改。
+
+<!-- atlas:decision -->
+
+## 为什么“可计数”“可检查”和“已发布”是三件事？
+
+你从 [COUNTABLE_LIFECYCLES 的导入](#e-dependencies-14--dep-14-0) 看到的是普通融合顾问的选取范围。表中四列依次对应这个常量、规则加载使用的 `GUARD_LIFECYCLES`、条目方法 `isCandidate` 和 `PUBLISHED_LIFECYCLES`。每列回答不同的问题。
+
+| 状态 | 融合取样 | 规则范围 | 候选 | 发布集合 |
+| --- | --- | --- | --- | --- |
+| pending 待审核 | 是 | 否 | 是 | 否 |
+| staging 暂存 | 是 | 是 | 是 | 是 |
+| active 已发布 | 是 | 是 | 否 | 是 |
+| evolving 演化中 | 是 | 是 | 否 | 否 |
+| decaying 衰退观察 | 否 | 是 | 否 | 否 |
+| deprecated 已弃用 | 否 | 否 | 否 | 否 |
+
+暂存同时出现在候选集合和名为“已发布”的常量里。文件目录使用 `isCandidate`，判断正式状态则直接核对 `lifecycle === 'active'`。检索投影另按当前记录过滤。本轮实验中，待审核的 a 也参与排名。[比较池实验](../../evidence/README.md#case-V10-A) · [规则实验](../../evidence/README.md#case-V12-C) · [排名实验](../../evidence/README.md#case-V12-A)
+
+### 从一个导入追到四处读取
+
+有分类时先查同类，最多 30 条。若不足 5 条且触发词前缀长度至少为 3，再按前缀补入其他分类的条目。此时仍不足 20 条才查四种状态的全库，补到最多 30 条。没有分类时，先读出全部符合生命周期条件的条目，再取前 30 条。后者没有显式 SQL 排序，不能称为“最近 30 条”或“最相似 30 条”。
+
+普通入口收到会话记录时，数据库记录排在前面，再按 ID 合并并截取。若仓储查询报错，顾问记录告警并以空集合继续。严格入口则从调用方接收完整集合，检查 ID 非空、不重复且标题非空。受控实验中，31 条记录在普通入口只参与 30 次评分，在严格入口全部参与，后者没有追加仓储查询。[比较规模](../../evidence/README.md#case-V10-B) · [异常分支](../../evidence/README.md#case-V10-C)
+
+### 相似分数怎样影响提案
+
+内容实质分低于 0.30 时先给出内容不足建议。内容合格后，比较器按标题 15%、条款 25%、代码 15%、正文 30%、规则 15% 合并分数。正文可使用词项相似度与已提供向量相似度中的较大者。顾问自身不向模型请求向量。
+
+| 分数或数量 | 建议及分支 |
+| --- | --- |
+| 至少两条达到 0.65 | 建议重组，列出重叠目标 |
+| 恰好一条达到 0.65 | 建议合并。生成的补丁仍可能为空 |
+| 没有高重叠，最高分落在 [0.40, 0.65) | 没有新增维度时建议合并。有新增维度时再看字段证据，可能同时返回新建和待语义复核 |
+| 最高分低于 0.40，或没有相关条目 | 在内容合格前提下建议新建 |
+
+普通网关先记录待复核信息，再依据 action 选路。严格准入收到待语义复核的非终态建议时拒绝继续。即便建议合并，真正改动也取决于提案执行结果。[补丁写入被拒但提案已执行](../../evidence/README.md#case-V11-C)
+
+### 三种扫描分别消耗什么
+
+| 入口 | 时间和次序 | 计数时的陷阱 |
+| --- | --- | --- |
+| `checkAndPromote` | 按暂存截止时间和自动晋级标记判断。有上限时，仓储按创建时间升序取前 N 条 | 截止时间和取数顺序是两个字段。没有截止时间的条目也可能占位 |
+| `checkTimeouts` | 依次检查 evolving、decaying、pending。前者超过 7 天回 active，后两者超过 30 天转 deprecated | 按各状态返回的行数扣减，使用严格大于。staging 没有超时目标，交给上一行处理 |
+| `checkAndExecute` | 有上限时先按 proposedAt 升序读 observing，再用剩余名额处理 pending。待定提案要超过 14 天才过期 | 提案 pending 和知识 pending 是不同对象。前一组只要被读到，就占用本轮名额 |
+
+状态年龄优先用专属时钟。缺少时回退到 `updatedAt`，小于 10¹² 的值按秒换算，缺失时年龄为零。手工执行提案不经过例行扫描的观察期检查，信号评估也有独立入口。普通自动更新要求误报率低于 0.4 且有使用记录。合并和漂移修复免使用量要求，仍检查误报率。人工更新仍要经过状态转换与补丁逻辑。
+
+主应用和插件都按暂存、超时、提案、衰退的顺序驱动，各自传入同一数值上限。各驱动之间没有共用一个递减计数器。主应用分段记录错误，插件前四步共用一个异常处理范围。参见[提案扫描](#m-M14-07)、[观察名额](../../evidence/README.md#case-V11-A)、[7 天临界点](../../evidence/README.md#case-V11-D)和[发布信息写入失败](../../evidence/README.md#case-V11-B)。
+
+<!-- atlas:detail -->
 
 ## 一项维护工作，三类记录
 
@@ -728,6 +1490,25 @@ failureModes:
 | 复核失败且已到期 | 尝试回退 | 按明确的复核失败结果走回退流程。要以实际状态转换结果为准。 | [L3-E3](#e-r3-staging-two-phase-effects--L3-E3) |
 | 没有复核结论 | 符合条件时仍可尝试晋级 | 已到期且允许自动处理时，只有明确的失败结论才会触发回退。没有结论的条目仍需通过状态转换和检索检查。 | [L3-E4](#e-r3-staging-two-phase-effects--L3-E4) |
 | 发布信息写入失败 | 检查已经保存的状态 | 前一步的状态变更不会随这次失败自动撤回。先读回状态，再处理缺失的发布信息。 | [L3-E7](#e-r3-staging-two-phase-effects--L3-E7) |
+
+<a id="case-14-3"></a>
+
+## 情境对照 · 比较池里有 31 条记录，顾问会看几条？
+
+| 条件 | 结果 | 如何理解 | 依据 |
+| --- | --- | --- | --- |
+| 普通入口，未指定分类 | 读取 31 条，比较 30 条 | 仓储先返回四种可计数状态的全部记录，顾问在内存中截取前 30 条。此路径没有指定 SQL 排序。 | [POOL-06](#e-comparison-pool--POOL-06) |
+| 严格入口，传入 31 条 | 比较全部 31 条 | 顾问使用调用方给出的集合，不再重新读取普通仓储。这个实验不单独证明语料来源合法。 | [POOL-09](#e-comparison-pool--POOL-09) |
+| 普通查询失败 | 不等于库中没有相似记录 | 告警后数据库比较集合为空。没有会话补充且内容分足够时，仍可能建议新建。 | [POOL-10](#e-comparison-pool--POOL-10) |
+
+<a id="case-14-4"></a>
+
+## 情境对照 · 待定提案已放了 15 天，为什么还没过期？
+
+| 条件 | 结果 | 如何理解 | 依据 |
+| --- | --- | --- | --- |
+| 名额为 1 | 待定项本轮没有被处理 | 一条尚未到期的观察记录占满名额。执行器跳过它，待定清理只能取零条。 | [SWEEP-05](#e-proposal-budget--SWEEP-05) |
+| 名额为 2 | 本例的待定项被标为过期 | 同一时刻仍有一条观察记录。多出来的一个名额让待定清理读到了这条超过 14 天的记录。 | [SWEEP-07](#e-proposal-budget--SWEEP-07) |
 
 ## 功能单元与调用接缝
 
@@ -784,9 +1565,13 @@ failureModes:
 | 状态与副作用 | 先转active，再单独写publishedAt/publishedBy/清deadline |
 | 能力边界 | 两段写入非原子；未配置状态机只能waiting；缺复核仍遵循既有自动晋级兼容语义。 |
 
-关联：[暂存期结束后，发布还差哪一步？](README.md#graph-r3-staging-two-phase-effects) · [L3-REVIEW-FAIL · 到期autoApprovable条目有fail复核](README.md#f-L3-REVIEW-FAIL) · [L3-NO-EXECUTOR · 到期候选但未注入lifecycle，或transition返回success=false](README.md#f-L3-NO-EXECUTOR) · [L3-PUBLISH-METADATA · active转移已成功，后续staging-publish-metadata写失败](README.md#f-L3-PUBLISH-METADATA) · 包入口 [@alembic/core](../../data/public-api.json)、[@alembic/core/evolution](../../data/public-api.json)、[@alembic/core/sustain](../../data/public-api.json)
+关联：[暂存期结束后，发布还差哪一步？](README.md#graph-r3-staging-two-phase-effects) · [L3-REVIEW-FAIL · 到期autoApprovable条目有fail复核](README.md#f-L3-REVIEW-FAIL) · [L3-NO-EXECUTOR · 到期候选但未注入lifecycle，或transition返回success=false](README.md#f-L3-NO-EXECUTOR) · [L3-PUBLISH-METADATA · 状态已转为 active，第二次保存发布人、时间与暂存期限时被拒绝](README.md#f-L3-PUBLISH-METADATA) · 包入口 [@alembic/core](../../data/public-api.json)、[@alembic/core/evolution](../../data/public-api.json)、[@alembic/core/sustain](../../data/public-api.json)
 
 返回业务旅程：[一条约定怎样从候选变成搜索结果？ · 显式检查 readiness 并执行合法发布/晋级](../../journeys/j01.md#J01-06)
+
+相关运行证据
+
+- [V11-B · 状态已写为 active 后，发布信息写入遭拒。下一次暂存扫描不再选中该条目。](../../evidence/README.md#case-V11-B) — 风险观察；所列断言已核验
 
 <a id="m-M14-04" class="stable-anchor"></a>
 <a id="中间态timeout扫描" class="stable-anchor"></a>
@@ -803,7 +1588,11 @@ failureModes:
 | 状态与副作用 | evolving超7天尝试active；pending/decaying超30天尝试deprecated |
 | 能力边界 | 按扫描行数而非成功转移数消耗共享cap；staging不在该路径；不会自行调度下一tick。 |
 
-关联：[L3-CAP · timeout的共享remaining预算耗尽](README.md#f-L3-CAP) · 包入口 [@alembic/core](../../data/public-api.json)、[@alembic/core/evolution](../../data/public-api.json)、[@alembic/core/sustain](../../data/public-api.json)
+关联：[为什么待定提案没有被清理？](README.md#graph-proposal-budget) · [L3-CAP · timeout的共享remaining预算耗尽](README.md#f-L3-CAP) · 包入口 [@alembic/core](../../data/public-api.json)、[@alembic/core/evolution](../../data/public-api.json)、[@alembic/core/sustain](../../data/public-api.json)
+
+相关运行证据
+
+- [V11-D · 恰好 7 天时演化中的条目未超时，但占用了名额。再过 1 毫秒并扩大预算后，两种状态都发生迁移。](../../evidence/README.md#case-V11-D) — 边界观察；所列断言已核验
 
 <a id="m-M14-05" class="stable-anchor"></a>
 <a id="提案补丁与维护恢复边界" class="stable-anchor"></a>
@@ -820,7 +1609,55 @@ failureModes:
 | 状态与副作用 | 修改知识、proposal状态与关系 |
 | 能力边界 | 保留R09：#tryApplyPatch吞异常返回null，普通update可能回active并executed；新生命周期图不能覆盖这个已知问题。 |
 
-关联：未声明跨项关联 · 包入口 [@alembic/core](../../data/public-api.json)、[@alembic/core/evolution](../../data/public-api.json)、[@alembic/core/sustain](../../data/public-api.json)
+关联：[一次更新会走向哪里？](README.md#graph-proposal-update-and-failure) · [F14-PATCH-REFUSED · 普通更新写入新条款时被文件端口拒绝](README.md#f-F14-PATCH-REFUSED) · 包入口 [@alembic/core](../../data/public-api.json)、[@alembic/core/evolution](../../data/public-api.json)、[@alembic/core/sustain](../../data/public-api.json)
+
+相关运行证据
+
+- [V11-C · 普通提案的正文写入被拒绝后仍显示已执行，文件和数据库都保留旧条款。](../../evidence/README.md#case-V11-C) — 风险观察；所列断言已核验
+
+<a id="m-M14-06" class="stable-anchor"></a>
+
+
+### 比较集与融合建议
+
+入口：`src/service/sustain/ConsolidationAdvisor.ts#ConsolidationAdvisor`
+
+| 检查项 | 功能与边界 |
+| --- | --- |
+| 输入 | 普通候选、可选会话条目，或调用方已经检查的完整集合 |
+| 输出 | 新建、合并、重组或内容不足的建议，可能要求语义复核 |
+| 后续调用 / 绑定 | 普通入口读取仓储并按 ID 合并。严格入口校验输入。两者共用内容评估和相似度计算。 |
+| 状态与副作用 | 普通入口读取已有条目。顾问本身不落库，也不执行合并。 |
+| 能力边界 | 30 是普通路径的比较规模。无分类时先读库再截取。严格集合不套用这个限制。 |
+
+关联：[一条新约定究竟和谁比较？](README.md#graph-comparison-pool) · [F14-POOL-READ · 普通融合比较时，仓储查询抛出异常](README.md#f-F14-POOL-READ) · 包入口 [@alembic/core/evolution](../../data/public-api.json)
+
+相关运行证据
+
+- [V10-A · 普通比较能看见待审核、暂存、已发布和演化中条目。](../../evidence/README.md#case-V10-A) — 边界观察；所列断言已核验
+- [V10-B · 无分类时数据库返回 31 条，普通路径比较 30 条，完整集合比较 31 条且不再查询仓储。](../../evidence/README.md#case-V10-B) — 边界观察；所列断言已核验
+- [V10-C · 普通读取出错时仍可能建议新建，传入重复身份的完整集合则被拒绝。](../../evidence/README.md#case-V10-C) — 风险观察；所列断言已核验
+
+<a id="m-M14-07" class="stable-anchor"></a>
+
+
+### 观察期与过期清理共享预算
+
+入口：`src/service/sustain/ProposalExecutor.ts#ProposalExecutor`
+
+| 检查项 | 功能与边界 |
+| --- | --- |
+| 输入 | 可选 cap、提案状态、提案创建时间与风险等级 |
+| 输出 | 分别返回已执行、拒绝、过期以及跳过的提案 |
+| 后续调用 / 绑定 | 先读取观察中记录，再把本轮剩余名额传给待定清理。 |
+| 状态与副作用 | 可能调用知识状态机、修改正文、记录提案结局或标记过期。 |
+| 能力边界 | 本轮扫描名额不是保证完成的任务数。人工入口和订阅信号另有执行条件。 |
+
+关联：[为什么待定提案没有被清理？](README.md#graph-proposal-budget) · [F14-PROPOSAL-BUDGET · 观察中的记录填满本轮名额，但都未满足执行条件](README.md#f-F14-PROPOSAL-BUDGET) · 包入口 [@alembic/core/evolution](../../data/public-api.json)
+
+相关运行证据
+
+- [V11-A · 未到观察期的提案也会耗用扫描额度，额度扩大后才处理旧待定提案。](../../evidence/README.md#case-V11-A) — 边界观察；所列断言已核验
 
 
 ## 生成的图与逐边依据
@@ -868,9 +1705,9 @@ class n7 error
 | <a id="e-proposal-update-and-failure--PR-01"></a>PR-01 | 允许更新 | `src/service/sustain/ProposalExecutor.ts#ProposalExecutor` | indirect | cap 模式不破坏正常流转：合格 update（有 usage）经 transition 执行 |  |
 | <a id="e-proposal-update-and-failure--PR-02"></a>PR-02 | 状态转换后 | `src/service/sustain/ProposalExecutor.ts#ProposalExecutor` | none | 边的调用由源码确认；当前选取的executor正例允许no-op，不能冒充已成功执行具体patch断言。 |  |
 | <a id="e-proposal-update-and-failure--PR-03"></a>PR-03 | 修改成功 | `src/service/sustain/ProposalExecutor.ts#ProposalExecutor` | none | 源码明确选择分支；本图未指定assert staging且核对内容的同一executor集成case。 |  |
-| <a id="e-proposal-update-and-failure--PR-04"></a>PR-04 | 修改抛错 | `src/service/sustain/ProposalExecutor.ts#ProposalExecutor` | none | R09的文件持久化异常被吞掉是已复现缺陷；既有产品case未覆盖此路径，不能用普通no-op测试当作异常成功证据。 |  |
-| <a id="e-proposal-update-and-failure--PR-05"></a>PR-05 | 未取得成功结果 | `src/service/sustain/ProposalExecutor.ts#ProposalExecutor` | none | R09的文件持久化异常被吞掉是已复现缺陷；既有产品case未覆盖此路径，不能用普通no-op测试当作异常成功证据。 |  |
-| <a id="e-proposal-update-and-failure--PR-06"></a>PR-06 | 普通更新允许跳过 | `src/service/sustain/ProposalExecutor.ts#ProposalExecutor` | none | R09的文件持久化异常被吞掉是已复现缺陷；既有产品case未覆盖此路径，不能用普通no-op测试当作异常成功证据。 |  |
+| <a id="e-proposal-update-and-failure--PR-04"></a>PR-04 | 修改抛错 | `src/service/sustain/ProposalExecutor.ts#ProposalExecutor` | indirect | records executed for a failed ordinary content write while the old clause survives |  |
+| <a id="e-proposal-update-and-failure--PR-05"></a>PR-05 | 未取得成功结果 | `src/service/sustain/ProposalExecutor.ts#ProposalExecutor` | indirect | records executed for a failed ordinary content write while the old clause survives |  |
+| <a id="e-proposal-update-and-failure--PR-06"></a>PR-06 | 普通更新允许跳过 | `src/service/sustain/ProposalExecutor.ts#ProposalExecutor` | indirect | records executed for a failed ordinary content write while the old clause survives |  |
 | <a id="e-proposal-update-and-failure--PR-07"></a>PR-07 | 没有可用的修改 | `src/service/sustain/ProposalExecutor.ts#ProposalExecutor` | indirect | U5 #3 退伪成功：consolidation 提案空 suggestedChanges → rejected（非 executed+reverted） |  |
 | <a id="e-proposal-update-and-failure--PR-08"></a>PR-08 | 合并必须有改动 | `src/service/sustain/ProposalExecutor.ts#ProposalExecutor` | indirect | U5 #3 退伪成功：consolidation 提案空 suggestedChanges → rejected（非 executed+reverted） |  |
 | <a id="e-proposal-update-and-failure--PR-09"></a>PR-09 | 记录已修改的字段 | `src/service/sustain/ProposalExecutor.ts#ProposalExecutor` | none | 此分支依据提案执行器中的具体写入语句，普通更新用例没有单独断言字段清单。 |  |
@@ -919,8 +1756,111 @@ class n7 error
 | <a id="e-r3-staging-two-phase-effects--L3-E4"></a>L3-E4 | 允许尝试晋级 | `src/service/sustain/StagingManager.ts#StagingManager` | indirect | promotes only due auto-approvable staging recipes through lifecycle events | [J01 · 显式检查 readiness 并执行合法发布/晋级](../../journeys/j01.md#J01-06) |
 | <a id="e-r3-staging-two-phase-effects--L3-E5"></a>L3-E5 | 状态转换成功 | `src/service/sustain/LifecycleStateMachine.ts#LifecycleStateMachine` | indirect | does not mutate the DB or emit a transition when the real durable write fails | [J01 · 显式检查 readiness 并执行合法发布/晋级](../../journeys/j01.md#J01-06) |
 | <a id="e-r3-staging-two-phase-effects--L3-E6"></a>L3-E6 | 另一次写入 | `src/service/sustain/StagingManager.ts#StagingManager` | indirect | promotes only due auto-approvable staging recipes through lifecycle events | [J01 · 显式检查 readiness 并执行合法发布/晋级](../../journeys/j01.md#J01-06) |
-| <a id="e-r3-staging-two-phase-effects--L3-E7"></a>L3-E7 | 写入失败 | `src/service/sustain/StagingManager.ts#StagingManager` | none | 无同case失败注入；根据await后无catch/rollback的调用链声明边界。 |  |
+| <a id="e-r3-staging-two-phase-effects--L3-E7"></a>L3-E7 | 写入失败 | `src/service/sustain/StagingManager.ts#StagingManager` | indirect | keeps active after a rejected metadata write and the next staging pass cannot repair it |  |
 | <a id="e-r3-staging-two-phase-effects--L3-E8"></a>L3-E8 | 没有完成回退 | `src/service/sustain/StagingManager.ts#StagingManager` | none | 回退若返回 false 而非抛错，循环仍会尝试晋级，最终结果由当前状态与发布条件决定。 |  |
+
+<a id="graph-comparison-pool"></a>
+
+### 一条新约定究竟和谁比较？
+
+图 ID：`comparison-pool` · F1 · 普通分析会从仓储取样。严格准入由调用方交给顾问已核对的完整集合。两条路线共用评分逻辑，但查询失败与集合不合法会产生不同结果。
+
+```mermaid
+flowchart TD
+accTitle: 一条新约定究竟和谁比较？
+accDescr: 普通分析会从仓储取样。严格准入由调用方交给顾问已核对的完整集合。两条路线共用评分逻辑，但查询失败与集合不合法会产生不同结果。
+n0["普通候选"]
+n1["加载可比较的条目"]
+n2["按分类查询"]
+n3["从四种状态补充"]
+n4["最多比较30条"]
+n5["已检查的完整集合"]
+n6["校验条目身份"]
+n7["评估价值与重叠"]
+n8["记录告警并返回空集合"]
+n9["拒绝本次准入"]
+n0 e0@-->|"先读已有知识"| n1
+n1 e1@-->|"指定分类"| n2
+n2 e2@-->|"前缀补充后仍不足20条"| n3
+n1 e3@-->|"未指定分类"| n3
+n2 e4@-->|"已有足够候选"| n4
+n3 e5@-->|"截取或补足"| n4
+n4 e6@-->|"送入普通比较集"| n7
+n5 e7@-->|"按已接受集合逐项映射"| n6
+n6 e8@-->|"直接比较全部输入"| n7
+n1 e9@-->|"仓储读取抛错"| n8
+n8 e10@-->|"仍评估候选本身"| n7
+n6 e11@-->|"空身份或重复ID"| n9
+classDef entry fill:#e1f1ed,stroke:#44796b,color:#173d33
+classDef host fill:#eef0f8,stroke:#7a85a3,color:#303c5c
+classDef store fill:#e5eff7,stroke:#7596b2,color:#243e54
+classDef error fill:#fff0d9,stroke:#b68a3a,color:#634d29
+class n0 entry
+class n2 store
+class n3 store
+class n5 host
+class n8 error
+class n9 error
+```
+
+| 边 ID | 关系 | 源码定位 | 断言关系 | case / 缺口 | 相关旅程步骤 |
+| --- | --- | --- | --- | --- | --- |
+| <a id="e-comparison-pool--POOL-01"></a>POOL-01 | 先读已有知识 | `src/service/sustain/ConsolidationAdvisor.ts#ConsolidationAdvisor` | indirect | counts pending for ordinary comparison but excludes decaying |  |
+| <a id="e-comparison-pool--POOL-02"></a>POOL-02 | 指定分类 | `src/service/sustain/ConsolidationAdvisor.ts#ConsolidationAdvisor` | indirect | counts pending for ordinary comparison but excludes decaying |  |
+| <a id="e-comparison-pool--POOL-03"></a>POOL-03 | 前缀补充后仍不足20条 | `src/service/sustain/ConsolidationAdvisor.ts#ConsolidationAdvisor` | none | 阈值为代码分支，六状态实验只验证比较范围。 |  |
+| <a id="e-comparison-pool--POOL-04"></a>POOL-04 | 未指定分类 | `src/service/sustain/ConsolidationAdvisor.ts#ConsolidationAdvisor` | indirect | bounds ordinary scoring after reading all rows and checks the full supplied corpus separately |  |
+| <a id="e-comparison-pool--POOL-05"></a>POOL-05 | 已有足够候选 | `src/service/sustain/ConsolidationAdvisor.ts#ConsolidationAdvisor` | none | 此箭头描述分类查询路径，前缀补充也受剩余名额限制。 |  |
+| <a id="e-comparison-pool--POOL-06"></a>POOL-06 | 截取或补足 | `src/service/sustain/ConsolidationAdvisor.ts#ConsolidationAdvisor` | indirect | bounds ordinary scoring after reading all rows and checks the full supplied corpus separately |  |
+| <a id="e-comparison-pool--POOL-07"></a>POOL-07 | 送入普通比较集 | `src/service/sustain/ConsolidationAdvisor.ts#ConsolidationAdvisor` | indirect | bounds ordinary scoring after reading all rows and checks the full supplied corpus separately |  |
+| <a id="e-comparison-pool--POOL-08"></a>POOL-08 | 按已接受集合逐项映射 | `src/service/knowledge/RecipeProductionGateway.ts#resolveStrictAdmissionAdvice` | none | 对应严格准入流程的真实网关分支。 |  |
+| <a id="e-comparison-pool--POOL-09"></a>POOL-09 | 直接比较全部输入 | `src/service/sustain/ConsolidationAdvisor.ts#ConsolidationAdvisor` | indirect | bounds ordinary scoring after reading all rows and checks the full supplied corpus separately |  |
+| <a id="e-comparison-pool--POOL-10"></a>POOL-10 | 仓储读取抛错 | `src/service/sustain/ConsolidationAdvisor.ts#ConsolidationAdvisor` | indirect | distinguishes failed ordinary lookup from invalid supplied corpus |  |
+| <a id="e-comparison-pool--POOL-11"></a>POOL-11 | 仍评估候选本身 | `src/service/sustain/ConsolidationAdvisor.ts#ConsolidationAdvisor` | indirect | distinguishes failed ordinary lookup from invalid supplied corpus |  |
+| <a id="e-comparison-pool--POOL-12"></a>POOL-12 | 空身份或重复ID | `src/service/sustain/ConsolidationAdvisor.ts#ConsolidationAdvisor` | indirect | distinguishes failed ordinary lookup from invalid supplied corpus |  |
+
+<a id="graph-proposal-budget"></a>
+
+### 为什么待定提案没有被清理？
+
+图 ID：`proposal-budget` · F1 · 给 checkAndExecute 传入上限时，观察中的提案先占用扫描名额。剩下的名额才用于检查待定提案。读到一条和执行一条是两个计数。
+
+```mermaid
+flowchart TD
+accTitle: 为什么待定提案没有被清理？
+accDescr: 给 checkAndExecute 传入上限时，观察中的提案先占用扫描名额。剩下的名额才用于检查待定提案。读到一条和执行一条是两个计数。
+n0["本轮扫描上限"]
+n1["先取观察中的提案"]
+n2["检查是否可评估"]
+n3["跳过或继续等待"]
+n4["评估提案"]
+n5["按读回行数扣减"]
+n6["查询待定提案"]
+n7["标记过期"]
+n0 e0@-->|"按提案时间从早到晚"| n1
+n1 e1@-->|"逐条检查"| n2
+n2 e2@-->|"观察期还没结束"| n3
+n2 e3@-->|"通过时间检查"| n4
+n1 e4@-->|"整批返回数含跳过项"| n5
+n5 e5@-->|"用剩余名额扫描"| n6
+n6 e6@-->|"超过14天"| n7
+classDef entry fill:#e1f1ed,stroke:#44796b,color:#173d33
+classDef host fill:#eef0f8,stroke:#7a85a3,color:#303c5c
+classDef store fill:#e5eff7,stroke:#7596b2,color:#243e54
+classDef error fill:#fff0d9,stroke:#b68a3a,color:#634d29
+class n0 entry
+class n1 store
+class n6 store
+```
+
+| 边 ID | 关系 | 源码定位 | 断言关系 | case / 缺口 | 相关旅程步骤 |
+| --- | --- | --- | --- | --- | --- |
+| <a id="e-proposal-budget--SWEEP-01"></a>SWEEP-01 | 按提案时间从早到晚 | `src/service/sustain/ProposalExecutor.ts#ProposalExecutor` | indirect | charges an unripe observing row against the pending expiry budget |  |
+| <a id="e-proposal-budget--SWEEP-02"></a>SWEEP-02 | 逐条检查 | `src/service/sustain/ProposalExecutor.ts#ProposalExecutor` | indirect | charges an unripe observing row against the pending expiry budget |  |
+| <a id="e-proposal-budget--SWEEP-03"></a>SWEEP-03 | 观察期还没结束 | `src/service/sustain/ProposalExecutor.ts#ProposalExecutor` | indirect | charges an unripe observing row against the pending expiry budget |  |
+| <a id="e-proposal-budget--SWEEP-04"></a>SWEEP-04 | 通过时间检查 | `src/service/sustain/ProposalExecutor.ts#ProposalExecutor` | none | 观察期结束后继续评估，尚未承诺执行。 |  |
+| <a id="e-proposal-budget--SWEEP-05"></a>SWEEP-05 | 整批返回数含跳过项 | `src/service/sustain/ProposalExecutor.ts#ProposalExecutor` | indirect | charges an unripe observing row against the pending expiry budget |  |
+| <a id="e-proposal-budget--SWEEP-06"></a>SWEEP-06 | 用剩余名额扫描 | `src/service/sustain/ProposalExecutor.ts#ProposalExecutor` | indirect | charges an unripe observing row against the pending expiry budget |  |
+| <a id="e-proposal-budget--SWEEP-07"></a>SWEEP-07 | 超过14天 | `src/domain/evolution/EvolutionPolicy.ts#EvolutionPolicy` | indirect | charges an unripe observing row against the pending expiry budget |  |
 
 <a id="graph-dependencies-14"></a>
 
@@ -942,22 +1882,22 @@ n6["sustain/ConsolidationAdvisor.ts"]
 n7["knowledge/Lifecycle.ts"]
 n8["similarity/RecipeSimilarity.ts"]
 n9["logging/Logger.ts"]
-n6 e0@-->|"value"| n7
-n6 e1@-->|"mixed"| n8
-n6 e2@-->|"value"| n9
-n2 e3@-->|"value"| n9
-n1 e4@-->|"value"| n7
-n1 e5@-->|"value"| n9
-n0 e6@-->|"mixed"| n8
-n0 e7@-->|"value"| n9
-n0 e8@-->|"type"| n2
-n0 e9@-->|"type"| n1
-n3 e10@-->|"value"| n9
-n3 e11@-->|"type"| n1
-n5 e12@-->|"value"| n7
-n5 e13@-->|"value"| n9
-n5 e14@-->|"type"| n3
-n4 e15@-->|"value"| n9
+n6 e0@-->|"普通导入"| n7
+n6 e1@-->|"混合导入"| n8
+n6 e2@-->|"普通导入"| n9
+n2 e3@-->|"普通导入"| n9
+n1 e4@-->|"普通导入"| n7
+n1 e5@-->|"普通导入"| n9
+n0 e6@-->|"混合导入"| n8
+n0 e7@-->|"普通导入"| n9
+n0 e8@-->|"类型导入"| n2
+n0 e9@-->|"类型导入"| n1
+n3 e10@-->|"普通导入"| n9
+n3 e11@-->|"类型导入"| n1
+n5 e12@-->|"普通导入"| n7
+n5 e13@-->|"普通导入"| n9
+n5 e14@-->|"类型导入"| n3
+n4 e15@-->|"普通导入"| n9
 classDef entry fill:#e1f1ed,stroke:#44796b,color:#173d33
 classDef host fill:#eef0f8,stroke:#7a85a3,color:#303c5c
 classDef store fill:#e5eff7,stroke:#7596b2,color:#243e54
@@ -976,22 +1916,34 @@ class n9 store
 
 | 边 ID | 关系 | 源码定位 | 断言关系 | case / 缺口 | 相关旅程步骤 |
 | --- | --- | --- | --- | --- | --- |
-| <a id="e-dependencies-14--dep-14-0"></a>dep-14-0 | value | `src/service/sustain/ConsolidationAdvisor.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-14--dep-14-1"></a>dep-14-1 | mixed | `src/service/sustain/ConsolidationAdvisor.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-14--dep-14-2"></a>dep-14-2 | value | `src/service/sustain/ConsolidationAdvisor.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-14--dep-14-3"></a>dep-14-3 | value | `src/service/sustain/ContentPatcher.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-14--dep-14-4"></a>dep-14-4 | value | `src/service/sustain/LifecycleStateMachine.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-14--dep-14-5"></a>dep-14-5 | value | `src/service/sustain/LifecycleStateMachine.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-14--dep-14-6"></a>dep-14-6 | mixed | `src/service/sustain/ProposalExecutor.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-14--dep-14-7"></a>dep-14-7 | value | `src/service/sustain/ProposalExecutor.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-14--dep-14-8"></a>dep-14-8 | type | `src/service/sustain/ProposalExecutor.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-14--dep-14-9"></a>dep-14-9 | type | `src/service/sustain/ProposalExecutor.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-14--dep-14-10"></a>dep-14-10 | value | `src/service/sustain/ProposalGateway.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-14--dep-14-11"></a>dep-14-11 | type | `src/service/sustain/ProposalGateway.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-14--dep-14-12"></a>dep-14-12 | value | `src/service/sustain/RecipeImpactPlanner.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-14--dep-14-13"></a>dep-14-13 | value | `src/service/sustain/RecipeImpactPlanner.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-14--dep-14-14"></a>dep-14-14 | type | `src/service/sustain/RecipeImpactPlanner.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-14--dep-14-15"></a>dep-14-15 | value | `src/service/sustain/StagingManager.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-14--dep-14-0"></a>dep-14-0 | 普通导入 | `src/service/sustain/ConsolidationAdvisor.ts:18 → src/domain/knowledge/Lifecycle.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-14--dep-14-1"></a>dep-14-1 | 混合导入 | `src/service/sustain/ConsolidationAdvisor.ts:19 → src/domain/similarity/RecipeSimilarity.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-14--dep-14-2"></a>dep-14-2 | 普通导入 | `src/service/sustain/ConsolidationAdvisor.ts:25 → src/infrastructure/logging/Logger.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-14--dep-14-3"></a>dep-14-3 | 普通导入 | `src/service/sustain/ContentPatcher.ts:22 → src/infrastructure/logging/Logger.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-14--dep-14-4"></a>dep-14-4 | 普通导入 | `src/service/sustain/LifecycleStateMachine.ts:23 → src/domain/knowledge/Lifecycle.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-14--dep-14-5"></a>dep-14-5 | 普通导入 | `src/service/sustain/LifecycleStateMachine.ts:24 → src/infrastructure/logging/Logger.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-14--dep-14-6"></a>dep-14-6 | 混合导入 | `src/service/sustain/ProposalExecutor.ts:21 → src/domain/similarity/RecipeSimilarity.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-14--dep-14-7"></a>dep-14-7 | 普通导入 | `src/service/sustain/ProposalExecutor.ts:26 → src/infrastructure/logging/Logger.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-14--dep-14-8"></a>dep-14-8 | 类型导入 | `src/service/sustain/ProposalExecutor.ts:35 → src/service/sustain/ContentPatcher.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-14--dep-14-9"></a>dep-14-9 | 类型导入 | `src/service/sustain/ProposalExecutor.ts:36 → src/service/sustain/LifecycleStateMachine.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-14--dep-14-10"></a>dep-14-10 | 普通导入 | `src/service/sustain/ProposalGateway.ts:17 → src/infrastructure/logging/Logger.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-14--dep-14-11"></a>dep-14-11 | 类型导入 | `src/service/sustain/ProposalGateway.ts:23 → src/service/sustain/LifecycleStateMachine.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-14--dep-14-12"></a>dep-14-12 | 普通导入 | `src/service/sustain/RecipeImpactPlanner.ts:16 → src/domain/knowledge/Lifecycle.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-14--dep-14-13"></a>dep-14-13 | 普通导入 | `src/service/sustain/RecipeImpactPlanner.ts:17 → src/infrastructure/logging/Logger.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-14--dep-14-14"></a>dep-14-14 | 类型导入 | `src/service/sustain/RecipeImpactPlanner.ts:27 → src/service/sustain/ProposalGateway.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-14--dep-14-15"></a>dep-14-15 | 普通导入 | `src/service/sustain/StagingManager.ts:15 → src/infrastructure/logging/Logger.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+
+### 导入与业务判断
+
+**为什么尚未发布的约定也可能挡住新建？**　普通融合顾问用这个常量限定仓储查询。范围包含 pending、staging、active、evolving。待审核条目可以参与相似度判断，衰退和弃用条目不在这次数据库取样中。严格入口另用传入的完整集合。 [导入位置](#e-dependencies-14--dep-14-0) · [业务分支](#e-comparison-pool--POOL-02)
+
+**哪部分会参与评分？**　同一行声明中，RecipeSimilarity 是普通导入，另外三项显式标为类型。已有条目的评分调用 compute，批内两两比较则另走候选相似度函数。两处阈值的含义不同。 [导入位置](#e-dependencies-14--dep-14-1) · [业务分支](#e-comparison-pool--POOL-07)
+
+**允许从演化中回到已发布，就一定能恢复吗？**　转换表只核对方向。目标是 active 时，普通条目还要通过检索就绪检查，随后还要成功持久化。 [导入位置](#e-dependencies-14--dep-14-4) · [业务分支](#e-r3-staging-two-phase-effects--L3-E5)
+
+**为什么类型导入旁边仍有真实调用？**　执行器通过构造参数取得补丁服务。这个 import 只说明类型，运行时由宿主装配实例，真实调用发生在 this.#contentPatcher.applyProposal。 [导入位置](#e-dependencies-14--dep-14-8) · [业务分支](#e-proposal-update-and-failure--PR-02)
+
+**状态变化发生在哪里？**　状态机由宿主传入。更新提案先请求演化，再根据补丁结果申请暂存或恢复。仅看文件依赖无法判断转换是否成功。 [导入位置](#e-dependencies-14--dep-14-9) · [业务分支](#e-proposal-update-and-failure--PR-01)
 
 ## 失败后的状态与恢复责任
 
@@ -1098,14 +2050,14 @@ if (!this.#lifecycle) {
 <a id="f-L3-PUBLISH-METADATA" class="stable-anchor"></a>
 <a id="l3-publish-metadata--active转移已成功后续staging-publish-metadata写失败" class="stable-anchor"></a>
 
-### L3-PUBLISH-METADATA · active转移已成功，后续staging-publish-metadata写失败
+### L3-PUBLISH-METADATA · 状态已转为 active，第二次保存发布人、时间与暂存期限时被拒绝
 
 | 检查项 | 当前代码语义 |
 | --- | --- |
-| 已留下什么 | lifecycle可能已active且审计/signal已发，publish metadata未完成或发生文件/DB分歧 |
+| 已留下什么 | 第一次状态写入和已记录的事件仍在。探针中 publishedBy 仍为空，下一轮暂存扫描已找不到这条记录。 |
 | Core自动做什么 | 错误上抛，无反向rollback到staging |
-| 谁显式恢复 | 宿主重读lifecycle与文件/DB，按失败类型sync/补写元数据；单纯再次扫staging可能不再选中此条目 |
-| 必须停止的条件 | 不得把promoted列表缺项解释为active从未发生 |
+| 谁显式恢复 | 按原条目 ID 比对 Markdown 与数据库，分开检查 lifecycle、publishedBy、publishedAt 和 stagingDeadline。交给调用方决定怎样补齐发布信息。 |
+| 必须停止的条件 | 不能把重跑暂存扫描当作修复。若第二次文件操作已经完成而数据库失败，还需先按分歧详情处理索引。 |
 | 源码定位 | `src/service/sustain/StagingManager.ts#StagingManager` |
 
 ```ts
@@ -1116,7 +2068,24 @@ if (!this.#lifecycle) {
 
 返回业务旅程：[一条约定怎样从候选变成搜索结果？ · 显式检查 readiness 并执行合法发布/晋级](../../journeys/j01.md#J01-06)
 
-断言关系：**none**。未见该第二段失败的精确集成case；正常promotion测试不能证明两段原子。
+相关运行证据
+
+- [V11-B · 状态已写为 active 后，发布信息写入遭拒。下一次暂存扫描不再选中该条目。](../../evidence/README.md#case-V11-B) — 风险观察；所列断言已核验
+
+断言关系：**indirect**。`alembic-core-architecture-atlas/probes/decision-paths.test.ts` · `keeps active after a rejected metadata write and the next staging pass cannot repair it`
+
+状态已写为 active 后，发布信息写入遭拒。下一次暂存扫描不再选中该条目。（risk-observed）。这里只定位断言；实际运行范围见独立运行证据。
+
+```ts
+expect(observed).toEqual({
+        refused: 1,
+        state: 'active',
+        publisher: null,
+        events: 1,
+        nextPromoted: 0,
+        nextWaiting: 0,
+      });
+```
 
 <a id="f-L3-AUDIT" class="stable-anchor"></a>
 <a id="l3-audit--状态持久化后eventreporecord失败" class="stable-anchor"></a>
@@ -1158,12 +2127,122 @@ if (remaining !== undefined && remaining <= 0) {
 
 关联：[中间态timeout扫描](README.md#m-M14-04) · 包入口 [@alembic/core](../../data/public-api.json)、[@alembic/core/evolution](../../data/public-api.json)、[@alembic/core/sustain](../../data/public-api.json)
 
+相关运行证据
+
+- [V11-D · 恰好 7 天时演化中的条目未超时，但占用了名额。再过 1 毫秒并扩大预算后，两种状态都发生迁移。](../../evidence/README.md#case-V11-D) — 边界观察；所列断言已核验
+
 断言关系：**indirect**。`test/LifecycleStateMachineTimeouts.test.ts` · `cap：预算跨 timeout 状态共享，总扫描+迁移 ≤cap（evolving 先、pending 后）`
 
 checkTimeouts(3)跨状态消费扫描预算，未处理pending继续保留（budget）。这里只定位断言；实际运行范围见独立运行证据。
 
 ```ts
 expect((await knowledgeRepo.findById(p2.id))?.lifecycle).toBe('pending');
+```
+
+<a id="f-F14-POOL-READ" class="stable-anchor"></a>
+
+
+### F14-POOL-READ · 普通融合比较时，仓储查询抛出异常
+
+| 检查项 | 当前代码语义 |
+| --- | --- |
+| 已留下什么 | 没有得到本次数据库的比较集合。现有知识仍在。 |
+| Core自动做什么 | 记录告警并返回空集合。可选会话条目仍能补入。内容足够且没有其他条目时，仍可能给出新建建议。 |
+| 谁显式恢复 | 核对仓储读取日志，恢复读取后用相同候选再次比较。另查网关是否已经受理过候选。 |
+| 必须停止的条件 | 不能把空比较集合当作库中没有相似知识的证明。 |
+| 源码定位 | `src/service/sustain/ConsolidationAdvisor.ts#ConsolidationAdvisor` |
+
+```ts
+ConsolidationAdvisor: failed to load recipes:
+```
+
+关联：[比较集与融合建议](README.md#m-M14-06) · [一条新约定究竟和谁比较？](README.md#graph-comparison-pool) · 包入口 [@alembic/core/evolution](../../data/public-api.json)
+
+相关运行证据
+
+- [V10-C · 普通读取出错时仍可能建议新建，传入重复身份的完整集合则被拒绝。](../../evidence/README.md#case-V10-C) — 风险观察；所列断言已核验
+
+断言关系：**indirect**。`alembic-core-architecture-atlas/probes/decision-paths.test.ts` · `distinguishes failed ordinary lookup from invalid supplied corpus`
+
+普通读取出错时仍可能建议新建，传入重复身份的完整集合则被拒绝。（risk-observed）。这里只定位断言；实际运行范围见独立运行证据。
+
+```ts
+expect(outcome.action).toBe('create');
+```
+
+<a id="f-F14-PROPOSAL-BUDGET" class="stable-anchor"></a>
+
+
+### F14-PROPOSAL-BUDGET · 观察中的记录填满本轮名额，但都未满足执行条件
+
+| 检查项 | 当前代码语义 |
+| --- | --- |
+| 已留下什么 | 待定提案仍在库中，甚至可能已超过过期期限。 |
+| Core自动做什么 | 按观察记录的返回行数扣减，待定清理只读取剩余名额。 |
+| 谁显式恢复 | 查看跳过原因和本轮 cap，再对照待定状态与 proposedAt。后续扫描必须实际获得剩余名额。 |
+| 必须停止的条件 | 不能由 expired 为空推断没有到期项，也不能保证相同名额下下一轮就能处理。 |
+| 源码定位 | `src/service/sustain/ProposalExecutor.ts#ProposalExecutor` |
+
+```ts
+remaining -= observing.length;
+```
+
+关联：[观察期与过期清理共享预算](README.md#m-M14-07) · [为什么待定提案没有被清理？](README.md#graph-proposal-budget) · 包入口 [@alembic/core/evolution](../../data/public-api.json)
+
+相关运行证据
+
+- [V11-A · 未到观察期的提案也会耗用扫描额度，额度扩大后才处理旧待定提案。](../../evidence/README.md#case-V11-A) — 边界观察；所列断言已核验
+
+断言关系：**indirect**。`alembic-core-architecture-atlas/probes/decision-paths.test.ts` · `charges an unripe observing row against the pending expiry budget`
+
+未到观察期的提案也会耗用扫描额度，额度扩大后才处理旧待定提案。（observed-boundary）。这里只定位断言；实际运行范围见独立运行证据。
+
+```ts
+expect(observed).toEqual({
+        skipped: 1,
+        firstExpired: 0,
+        afterOne: 'pending',
+        secondExpired: 1,
+        afterTwo: 'expired',
+      });
+```
+
+<a id="f-F14-PATCH-REFUSED" class="stable-anchor"></a>
+
+
+### F14-PATCH-REFUSED · 普通更新写入新条款时被文件端口拒绝
+
+| 检查项 | 当前代码语义 |
+| --- | --- |
+| 已留下什么 | 受控实验中旧文件、旧条款与数据库保持一致，条目回到 active，提案却显示 executed。 |
+| Core自动做什么 | 补丁异常被捕获并返回 null。恢复 active 成功后，普通更新按跳过补丁记为已执行。 |
+| 谁显式恢复 | 按提案 ID 查处理原因，再按条目 ID 对照文件、数据库和目标字段。先确认哪些写入已发生，不能仅依赖 executed。 |
+| 必须停止的条件 | 不要把捕获所有补丁异常都理解为完全没有副作用。数据库失败、引用维护失败与本例的文件拒绝不同。 |
+| 源码定位 | `src/service/sustain/ProposalExecutor.ts#ProposalExecutor` |
+
+```ts
+`[ProposalExecutor] ContentPatcher failed for proposal ${proposal.id}: ${err instanceof Error ? err.message : String(err)}`
+```
+
+关联：[提案补丁与维护恢复边界](README.md#m-M14-05) · [一次更新会走向哪里？](README.md#graph-proposal-update-and-failure) · 包入口 [@alembic/core/evolution](../../data/public-api.json)
+
+相关运行证据
+
+- [V11-C · 普通提案的正文写入被拒绝后仍显示已执行，文件和数据库都保留旧条款。](../../evidence/README.md#case-V11-C) — 风险观察；所列断言已核验
+
+断言关系：**indirect**。`alembic-core-architecture-atlas/probes/decision-paths.test.ts` · `records executed for a failed ordinary content write while the old clause survives`
+
+普通提案的正文写入被拒绝后仍显示已执行，文件和数据库都保留旧条款。（risk-observed）。这里只定位断言；实际运行范围见独立运行证据。
+
+```ts
+expect(observed).toEqual({
+        refused: 1,
+        executed: 1,
+        decision: 'executed',
+        actualState: 'active',
+        dbKeptOld: true,
+        fileKeptOld: true,
+      });
 ```
 
 

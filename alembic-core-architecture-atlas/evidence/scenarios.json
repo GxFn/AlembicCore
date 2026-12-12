@@ -1501,5 +1501,737 @@
       "validator只核对身份/回执，磁盘hash由probe独立读回。"
     ],
     "status": "not-run"
+  },
+  {
+    "id": "V10",
+    "title": "融合比较的范围、上限与读取异常",
+    "journeyRefs": [
+      "J01",
+      "J04"
+    ],
+    "failureRefs": [
+      "F14-POOL-READ",
+      "F10-FILE-COLLISION"
+    ],
+    "testFiles": [
+      "alembic-core-architecture-atlas/probes/decision-paths.test.ts"
+    ],
+    "supportFiles": [
+      "test/support/knowledge-runtime.ts",
+      "test/setup.ts"
+    ],
+    "testNamePattern": "^Atlas corpus ",
+    "expectedCaseTitles": [
+      "Atlas corpus counts pending for ordinary comparison but excludes decaying",
+      "Atlas corpus bounds ordinary scoring after reading all rows and checks the full supplied corpus separately",
+      "Atlas corpus distinguishes failed ordinary lookup from invalid supplied corpus",
+      "Atlas corpus rejects a second owner of the same markdown slug"
+    ],
+    "expectedCaseCount": 4,
+    "expectedProbeCount": 4,
+    "caseEvidence": [
+      {
+        "id": "V10-A",
+        "testFile": "alembic-core-architecture-atlas/probes/decision-paths.test.ts",
+        "caseTitle": "Atlas corpus counts pending for ordinary comparison but excludes decaying",
+        "outcome": "observed-boundary",
+        "fixture": "real-io",
+        "claim": "普通比较能看见待审核、暂存、已发布和演化中条目。",
+        "fault": "同类别各放入六种状态中的一条。",
+        "action": "用实际分析方法收集参与评分的身份。",
+        "failureRefs": [],
+        "moduleRefs": [
+          "M14-06"
+        ],
+        "stepRefs": [
+          "J01-01"
+        ],
+        "assertion": {
+          "relation": "indirect",
+          "path": "alembic-core-architecture-atlas/probes/decision-paths.test.ts",
+          "caseTitle": "counts pending for ordinary comparison but excludes decaying",
+          "anchorSymbol": "advisor",
+          "assertionExcerpt": "expect(compared).toEqual(['active', 'evolving', 'pending', 'staging']);",
+          "assertedBehavior": "普通比较能看见待审核、暂存、已发布和演化中条目。",
+          "scenarioKind": "observed-boundary"
+        },
+        "observationChecks": [
+          {
+            "observationId": "pool",
+            "field": "compared",
+            "equals": [
+              "active",
+              "evolving",
+              "pending",
+              "staging"
+            ]
+          }
+        ],
+        "limitations": [
+          "只核对普通比较范围，不推断搜索或规则可见性。"
+        ]
+      },
+      {
+        "id": "V10-B",
+        "testFile": "alembic-core-architecture-atlas/probes/decision-paths.test.ts",
+        "caseTitle": "Atlas corpus bounds ordinary scoring after reading all rows and checks the full supplied corpus separately",
+        "outcome": "observed-boundary",
+        "fixture": "real-io",
+        "claim": "无分类时数据库返回 31 条，普通路径比较 30 条，完整集合比较 31 条且不再查询仓储。",
+        "fault": "比较集比普通上限多一条。",
+        "action": "记录数据库读回数和两条路径各自的评分次数。",
+        "failureRefs": [],
+        "moduleRefs": [
+          "M14-06"
+        ],
+        "stepRefs": [
+          "J01-01",
+          "J04-S03"
+        ],
+        "assertion": {
+          "relation": "indirect",
+          "path": "alembic-core-architecture-atlas/probes/decision-paths.test.ts",
+          "caseTitle": "bounds ordinary scoring after reading all rows and checks the full supplied corpus separately",
+          "anchorSymbol": "advisor",
+          "assertionExcerpt": "expect({ loaded, ordinary, strict, additionalReads }).toEqual({\n        loaded: 31,\n        ordinary: 30,\n        strict: 31,\n        additionalReads: 0,\n      });",
+          "assertedBehavior": "无分类时数据库返回 31 条，普通路径比较 30 条，完整集合比较 31 条且不再查询仓储。",
+          "scenarioKind": "observed-boundary"
+        },
+        "observationChecks": [
+          {
+            "observationId": "cap",
+            "field": "loaded",
+            "equals": 31
+          },
+          {
+            "observationId": "cap",
+            "field": "ordinary",
+            "equals": 30
+          },
+          {
+            "observationId": "cap",
+            "field": "strict",
+            "equals": 31
+          },
+          {
+            "observationId": "cap",
+            "field": "additionalReads",
+            "equals": 0
+          }
+        ],
+        "limitations": [
+          "严格路径在此只调用顾问，不证明传入集合已经过生产准入校验。"
+        ]
+      },
+      {
+        "id": "V10-C",
+        "testFile": "alembic-core-architecture-atlas/probes/decision-paths.test.ts",
+        "caseTitle": "Atlas corpus distinguishes failed ordinary lookup from invalid supplied corpus",
+        "outcome": "risk-observed",
+        "fixture": "mixed",
+        "claim": "普通读取出错时仍可能建议新建，传入重复身份的完整集合则被拒绝。",
+        "fault": "一次分类读取失败，另向严格入口传入重复 ID。",
+        "action": "检查建议并断言完整集合校验失败。",
+        "failureRefs": [
+          "F14-POOL-READ"
+        ],
+        "moduleRefs": [
+          "M14-06"
+        ],
+        "stepRefs": [
+          "J01-01"
+        ],
+        "assertion": {
+          "relation": "indirect",
+          "path": "alembic-core-architecture-atlas/probes/decision-paths.test.ts",
+          "caseTitle": "distinguishes failed ordinary lookup from invalid supplied corpus",
+          "anchorSymbol": "advisor",
+          "assertionExcerpt": "expect(outcome.action).toBe('create');",
+          "assertedBehavior": "普通读取出错时仍可能建议新建，传入重复身份的完整集合则被拒绝。",
+          "scenarioKind": "risk-observed"
+        },
+        "observationChecks": [
+          {
+            "observationId": "degradation",
+            "field": "ordinary",
+            "equals": "create"
+          },
+          {
+            "observationId": "degradation",
+            "field": "reads",
+            "equals": 1
+          }
+        ],
+        "limitations": [
+          "注入一次读取错误，候选有足够内容且不带会话记录。没有执行写入。"
+        ]
+      },
+      {
+        "id": "V10-D",
+        "testFile": "alembic-core-architecture-atlas/probes/decision-paths.test.ts",
+        "caseTitle": "Atlas corpus rejects a second owner of the same markdown slug",
+        "outcome": "rejected",
+        "fixture": "real-io",
+        "claim": "同目录两条知识的触发词生成同一文件名时，第二个身份不能覆盖原文件。",
+        "fault": "保持分类和触发词相同，更换条目 ID 与标题。",
+        "action": "直接调用文件写入器，比较前后文件字节与第二个条目的来源路径。",
+        "failureRefs": [
+          "F10-FILE-COLLISION"
+        ],
+        "moduleRefs": [
+          "M10-03"
+        ],
+        "stepRefs": [
+          "J01-03"
+        ],
+        "assertion": {
+          "relation": "indirect",
+          "path": "alembic-core-architecture-atlas/probes/decision-paths.test.ts",
+          "caseTitle": "rejects a second owner of the same markdown slug",
+          "anchorSymbol": "contender",
+          "assertionExcerpt": "expect(observed).toEqual({ refused: true, unchanged: true, sourceRestored: true });",
+          "assertedBehavior": "同目录两条知识的触发词生成同一文件名时，第二个身份不能覆盖原文件。",
+          "scenarioKind": "rejected"
+        },
+        "observationChecks": [
+          {
+            "observationId": "slug",
+            "field": "refused",
+            "equals": true
+          },
+          {
+            "observationId": "slug",
+            "field": "unchanged",
+            "equals": true
+          },
+          {
+            "observationId": "slug",
+            "field": "sourceRestored",
+            "equals": true
+          }
+        ],
+        "limitations": [
+          "证明的是文件端口拒写与保留既有内容，未执行第二次数据库插入。"
+        ]
+      }
+    ],
+    "sourcePaths": [
+      "src/domain/knowledge/Lifecycle.ts",
+      "src/service/sustain/ConsolidationAdvisor.ts",
+      "src/repository/knowledge/KnowledgeRepositoryImpl.ts",
+      "src/service/knowledge/RecipeProductionGateway.ts",
+      "src/service/knowledge/KnowledgeFileWriter.ts"
+    ],
+    "fixtureDescription": "使用隔离的 SQLite 仓储，记录比较器实际收到的条目，再用同一顾问核对调用方传入的完整集合。",
+    "limitations": [
+      "只核对普通比较范围，不推断搜索或规则可见性。",
+      "严格路径在此只调用顾问，不证明传入集合已经过生产准入校验。",
+      "注入一次读取错误，候选有足够内容且不带会话记录。没有执行写入。",
+      "证明的是文件端口拒写与保留既有内容，未执行第二次数据库插入。"
+    ],
+    "status": "not-run"
+  },
+  {
+    "id": "V11",
+    "title": "维护扫描的预算、时间和部分写入",
+    "journeyRefs": [
+      "J01"
+    ],
+    "failureRefs": [
+      "F14-PROPOSAL-BUDGET",
+      "L3-PUBLISH-METADATA",
+      "F14-PATCH-REFUSED",
+      "L3-CAP"
+    ],
+    "testFiles": [
+      "alembic-core-architecture-atlas/probes/decision-paths.test.ts"
+    ],
+    "supportFiles": [
+      "test/support/knowledge-runtime.ts",
+      "test/setup.ts"
+    ],
+    "testNamePattern": "^Atlas maintenance ",
+    "expectedCaseTitles": [
+      "Atlas maintenance charges an unripe observing row against the pending expiry budget",
+      "Atlas maintenance keeps active after a rejected metadata write and the next staging pass cannot repair it",
+      "Atlas maintenance records executed for a failed ordinary content write while the old clause survives",
+      "Atlas maintenance counts scanned evolving rows before pending and uses a strict age comparison"
+    ],
+    "expectedCaseCount": 4,
+    "expectedProbeCount": 4,
+    "caseEvidence": [
+      {
+        "id": "V11-A",
+        "testFile": "alembic-core-architecture-atlas/probes/decision-paths.test.ts",
+        "caseTitle": "Atlas maintenance charges an unripe observing row against the pending expiry budget",
+        "outcome": "observed-boundary",
+        "fixture": "real-io",
+        "claim": "未到观察期的提案也会耗用扫描额度，额度扩大后才处理旧待定提案。",
+        "fault": "一条刚进入观察期的提案与一条 15 天前的待定提案。",
+        "action": "在同一时刻先给 1 个名额，再给 2 个。",
+        "failureRefs": [
+          "F14-PROPOSAL-BUDGET"
+        ],
+        "moduleRefs": [
+          "M14-07"
+        ],
+        "stepRefs": [],
+        "assertion": {
+          "relation": "indirect",
+          "path": "alembic-core-architecture-atlas/probes/decision-paths.test.ts",
+          "caseTitle": "charges an unripe observing row against the pending expiry budget",
+          "anchorSymbol": "executor",
+          "assertionExcerpt": "expect(observed).toEqual({\n        skipped: 1,\n        firstExpired: 0,\n        afterOne: 'pending',\n        secondExpired: 1,\n        afterTwo: 'expired',\n      });",
+          "assertedBehavior": "未到观察期的提案也会耗用扫描额度，额度扩大后才处理旧待定提案。",
+          "scenarioKind": "observed-boundary"
+        },
+        "observationChecks": [
+          {
+            "observationId": "budget",
+            "field": "skipped",
+            "equals": 1
+          },
+          {
+            "observationId": "budget",
+            "field": "firstExpired",
+            "equals": 0
+          },
+          {
+            "observationId": "budget",
+            "field": "afterOne",
+            "equals": "pending"
+          },
+          {
+            "observationId": "budget",
+            "field": "secondExpired",
+            "equals": 1
+          },
+          {
+            "observationId": "budget",
+            "field": "afterTwo",
+            "equals": "expired"
+          }
+        ],
+        "limitations": [
+          "本例只涉及定期扫描，不包含信号或人工执行。"
+        ]
+      },
+      {
+        "id": "V11-B",
+        "testFile": "alembic-core-architecture-atlas/probes/decision-paths.test.ts",
+        "caseTitle": "Atlas maintenance keeps active after a rejected metadata write and the next staging pass cannot repair it",
+        "outcome": "risk-observed",
+        "fixture": "mixed",
+        "claim": "状态已写为 active 后，发布信息写入遭拒。下一次暂存扫描不再选中该条目。",
+        "fault": "只让带发布人的文件写入返回 null。",
+        "action": "读回数据库和事件，恢复写入端口后再次扫描。",
+        "failureRefs": [
+          "L3-PUBLISH-METADATA"
+        ],
+        "moduleRefs": [
+          "M14-03"
+        ],
+        "stepRefs": [
+          "J01-06"
+        ],
+        "assertion": {
+          "relation": "indirect",
+          "path": "alembic-core-architecture-atlas/probes/decision-paths.test.ts",
+          "caseTitle": "keeps active after a rejected metadata write and the next staging pass cannot repair it",
+          "anchorSymbol": "staging",
+          "assertionExcerpt": "expect(observed).toEqual({\n        refused: 1,\n        state: 'active',\n        publisher: null,\n        events: 1,\n        nextPromoted: 0,\n        nextWaiting: 0,\n      });",
+          "assertedBehavior": "状态已写为 active 后，发布信息写入遭拒。下一次暂存扫描不再选中该条目。",
+          "scenarioKind": "risk-observed"
+        },
+        "observationChecks": [
+          {
+            "observationId": "metadata",
+            "field": "refused",
+            "equals": 1
+          },
+          {
+            "observationId": "metadata",
+            "field": "state",
+            "equals": "active"
+          },
+          {
+            "observationId": "metadata",
+            "field": "publisher",
+            "equals": null
+          },
+          {
+            "observationId": "metadata",
+            "field": "events",
+            "equals": 1
+          },
+          {
+            "observationId": "metadata",
+            "field": "nextPromoted",
+            "equals": 0
+          },
+          {
+            "observationId": "metadata",
+            "field": "nextWaiting",
+            "equals": 0
+          }
+        ],
+        "limitations": [
+          "使用 guard 分类，不触发普通知识的检索就绪检查。"
+        ]
+      },
+      {
+        "id": "V11-C",
+        "testFile": "alembic-core-architecture-atlas/probes/decision-paths.test.ts",
+        "caseTitle": "Atlas maintenance records executed for a failed ordinary content write while the old clause survives",
+        "outcome": "risk-observed",
+        "fixture": "mixed",
+        "claim": "普通提案的正文写入被拒绝后仍显示已执行，文件和数据库都保留旧条款。",
+        "fault": "注入一次新条款持久化失败。",
+        "action": "人工执行普通更新，核对拒写次数、提案状态、条目状态与文件内容。",
+        "failureRefs": [
+          "F14-PATCH-REFUSED"
+        ],
+        "moduleRefs": [
+          "M14-05"
+        ],
+        "stepRefs": [],
+        "assertion": {
+          "relation": "indirect",
+          "path": "alembic-core-architecture-atlas/probes/decision-paths.test.ts",
+          "caseTitle": "records executed for a failed ordinary content write while the old clause survives",
+          "anchorSymbol": "executor",
+          "assertionExcerpt": "expect(observed).toEqual({\n        refused: 1,\n        executed: 1,\n        decision: 'executed',\n        actualState: 'active',\n        dbKeptOld: true,\n        fileKeptOld: true,\n      });",
+          "assertedBehavior": "普通提案的正文写入被拒绝后仍显示已执行，文件和数据库都保留旧条款。",
+          "scenarioKind": "risk-observed"
+        },
+        "observationChecks": [
+          {
+            "observationId": "patch",
+            "field": "refused",
+            "equals": 1
+          },
+          {
+            "observationId": "patch",
+            "field": "executed",
+            "equals": 1
+          },
+          {
+            "observationId": "patch",
+            "field": "decision",
+            "equals": "executed"
+          },
+          {
+            "observationId": "patch",
+            "field": "actualState",
+            "equals": "active"
+          },
+          {
+            "observationId": "patch",
+            "field": "dbKeptOld",
+            "equals": true
+          },
+          {
+            "observationId": "patch",
+            "field": "fileKeptOld",
+            "equals": true
+          }
+        ],
+        "limitations": [
+          "观测的是文件拒绝、状态恢复成功的普通更新，不能套用到合并或数据库已经写入的情况。"
+        ]
+      },
+      {
+        "id": "V11-D",
+        "testFile": "alembic-core-architecture-atlas/probes/decision-paths.test.ts",
+        "caseTitle": "Atlas maintenance counts scanned evolving rows before pending and uses a strict age comparison",
+        "outcome": "observed-boundary",
+        "fixture": "real-io",
+        "claim": "恰好 7 天时演化中的条目未超时，但占用了名额。再过 1 毫秒并扩大预算后，两种状态都发生迁移。",
+        "fault": "同时存在更老的待审核条目。",
+        "action": "控制更新时间和扫描名额，核对实际迁移顺序。",
+        "failureRefs": [
+          "L3-CAP"
+        ],
+        "moduleRefs": [
+          "M14-04"
+        ],
+        "stepRefs": [],
+        "assertion": {
+          "relation": "indirect",
+          "path": "alembic-core-architecture-atlas/probes/decision-paths.test.ts",
+          "caseTitle": "counts scanned evolving rows before pending and uses a strict age comparison",
+          "anchorSymbol": "lifecycle",
+          "assertionExcerpt": "expect(observed).toEqual({\n        checked: 1,\n        changedAtSevenDays: 0,\n        before: 'pending',\n        after: ['evolving', 'pending'],\n      });",
+          "assertedBehavior": "恰好 7 天时演化中的条目未超时，但占用了名额。再过 1 毫秒并扩大预算后，两种状态都发生迁移。",
+          "scenarioKind": "observed-boundary"
+        },
+        "observationChecks": [
+          {
+            "observationId": "age",
+            "field": "checked",
+            "equals": 1
+          },
+          {
+            "observationId": "age",
+            "field": "changedAtSevenDays",
+            "equals": 0
+          },
+          {
+            "observationId": "age",
+            "field": "before",
+            "equals": "pending"
+          },
+          {
+            "observationId": "age",
+            "field": "after",
+            "equals": [
+              "evolving",
+              "pending"
+            ]
+          }
+        ],
+        "limitations": [
+          "本例使用没有状态专属时钟的更新时间回退路径，未模拟同时写入。"
+        ]
+      }
+    ],
+    "sourcePaths": [
+      "src/service/sustain/ProposalExecutor.ts",
+      "src/domain/evolution/EvolutionPolicy.ts",
+      "src/service/sustain/StagingManager.ts",
+      "src/service/sustain/LifecycleStateMachine.ts",
+      "src/service/sustain/ContentPatcher.ts",
+      "src/service/knowledge/persistKnowledgeUpdate.ts",
+      "src/repository/evolution/ProposalRepository.ts"
+    ],
+    "fixtureDescription": "真实文件、SQLite、状态机和提案执行器。时钟实验只冻结 Date。文件拒绝只针对指定写入，其他调用沿用真实写入器。",
+    "limitations": [
+      "本例只涉及定期扫描，不包含信号或人工执行。",
+      "使用 guard 分类，不触发普通知识的检索就绪检查。",
+      "观测的是文件拒绝、状态恢复成功的普通更新，不能套用到合并或数据库已经写入的情况。",
+      "本例使用没有状态专属时钟的更新时间回退路径，未模拟同时写入。"
+    ],
+    "status": "not-run"
+  },
+  {
+    "id": "V12",
+    "title": "读回、重新排名与规则可见性",
+    "journeyRefs": [
+      "J01"
+    ],
+    "failureRefs": [
+      "Q3-BUDGET"
+    ],
+    "testFiles": [
+      "alembic-core-architecture-atlas/probes/decision-paths.test.ts"
+    ],
+    "supportFiles": [
+      "test/support/knowledge-runtime.ts",
+      "test/setup.ts"
+    ],
+    "testNamePattern": "^Atlas reading ",
+    "expectedCaseTitles": [
+      "Atlas reading reassigns ranks after duplicate regions, missing rows and deprecated entries",
+      "Atlas reading stops on the raw candidate budget even if no live item survives",
+      "Atlas reading distinguishes repository and raw rule selection on the same database"
+    ],
+    "expectedCaseCount": 3,
+    "expectedProbeCount": 3,
+    "caseEvidence": [
+      {
+        "id": "V12-A",
+        "testFile": "alembic-core-architecture-atlas/probes/decision-paths.test.ts",
+        "caseTitle": "Atlas reading reassigns ranks after duplicate regions, missing rows and deprecated entries",
+        "outcome": "observed-boundary",
+        "fixture": "port-contract",
+        "claim": "去掉孤立和弃用命中后重排名次。同分时按条目 ID 排序。",
+        "fault": "重复向量、孤立记录、已弃用记录和相反的两路顺序。",
+        "action": "分别读取两路名次并核对融合分数。",
+        "failureRefs": [],
+        "moduleRefs": [
+          "M11-02"
+        ],
+        "stepRefs": [
+          "J01-08"
+        ],
+        "assertion": {
+          "relation": "indirect",
+          "path": "alembic-core-architecture-atlas/probes/decision-paths.test.ts",
+          "caseTitle": "reassigns ranks after duplicate regions, missing rows and deprecated entries",
+          "anchorSymbol": "projector",
+          "assertionExcerpt": "expect(observed).toEqual({\n      order: ['a', 'b'],\n      ranks: [\n        [1, 2],\n        [2, 1],\n      ],\n      orphan: 1,\n      retired: 1,\n      aggregated: 1,\n    });",
+          "assertedBehavior": "去掉孤立和弃用命中后重排名次。同分时按条目 ID 排序。",
+          "scenarioKind": "observed-boundary"
+        },
+        "observationChecks": [
+          {
+            "observationId": "ranks",
+            "field": "order",
+            "equals": [
+              "a",
+              "b"
+            ]
+          },
+          {
+            "observationId": "ranks",
+            "field": "ranks",
+            "equals": [
+              [
+                1,
+                2
+              ],
+              [
+                2,
+                1
+              ]
+            ]
+          },
+          {
+            "observationId": "ranks",
+            "field": "orphan",
+            "equals": 1
+          },
+          {
+            "observationId": "ranks",
+            "field": "retired",
+            "equals": 1
+          },
+          {
+            "observationId": "ranks",
+            "field": "aggregated",
+            "equals": 1
+          }
+        ],
+        "limitations": [
+          "只验证投影器，无实际嵌入服务或外部检索器。"
+        ]
+      },
+      {
+        "id": "V12-B",
+        "testFile": "alembic-core-architecture-atlas/probes/decision-paths.test.ts",
+        "caseTitle": "Atlas reading stops on the raw candidate budget even if no live item survives",
+        "outcome": "observed-boundary",
+        "fixture": "port-contract",
+        "claim": "查询窗口为 4、8、10。没有当前记录可供返回，最后一轮报告 10 个孤立 ID。",
+        "fault": "稀疏端口每轮取满，当前记录为空。",
+        "action": "查询 1 条，上限 10，检查最后一次诊断。",
+        "failureRefs": [
+          "Q3-BUDGET"
+        ],
+        "moduleRefs": [
+          "M11-03"
+        ],
+        "stepRefs": [
+          "J01-08"
+        ],
+        "assertion": {
+          "relation": "indirect",
+          "path": "alembic-core-architecture-atlas/probes/decision-paths.test.ts",
+          "caseTitle": "stops on the raw candidate budget even if no live item survives",
+          "anchorSymbol": "policy",
+          "assertionExcerpt": "expect(observed).toEqual({\n      windows: [4, 8, 10],\n      returned: 0,\n      orphans: 10,\n      limit: true,\n      rounds: 2,\n    });",
+          "assertedBehavior": "查询窗口为 4、8、10。没有当前记录可供返回，最后一轮报告 10 个孤立 ID。",
+          "scenarioKind": "observed-boundary"
+        },
+        "observationChecks": [
+          {
+            "observationId": "windows",
+            "field": "windows",
+            "equals": [
+              4,
+              8,
+              10
+            ]
+          },
+          {
+            "observationId": "windows",
+            "field": "returned",
+            "equals": 0
+          },
+          {
+            "observationId": "windows",
+            "field": "orphans",
+            "equals": 10
+          },
+          {
+            "observationId": "windows",
+            "field": "limit",
+            "equals": true
+          },
+          {
+            "observationId": "windows",
+            "field": "rounds",
+            "equals": 2
+          }
+        ],
+        "limitations": [
+          "窗口为单次请求上限，未使用真实向量服务。"
+        ]
+      },
+      {
+        "id": "V12-C",
+        "testFile": "alembic-core-architecture-atlas/probes/decision-paths.test.ts",
+        "caseTitle": "Atlas reading distinguishes repository and raw rule selection on the same database",
+        "outcome": "observed-boundary",
+        "fixture": "real-io",
+        "claim": "两种读取方式都把衰退中的 error 降为 warning。显式标为 pattern 的边界约束只由注入的仓储选中。",
+        "fault": "同库放入六态规则和一条边界约束。",
+        "action": "使用两个独立 Guard 引擎，比较数据库规则 ID 和严重级别。",
+        "failureRefs": [],
+        "moduleRefs": [
+          "M13-01"
+        ],
+        "stepRefs": [],
+        "assertion": {
+          "relation": "indirect",
+          "path": "alembic-core-architecture-atlas/probes/decision-paths.test.ts",
+          "caseTitle": "distinguishes repository and raw rule selection on the same database",
+          "anchorSymbol": "GuardCheckEngine",
+          "assertionExcerpt": "expect(injected).toEqual([...raw, 'atlas-boundary:error'].sort());",
+          "assertedBehavior": "两种读取方式都把衰退中的 error 降为 warning。显式标为 pattern 的边界约束只由注入的仓储选中。",
+          "scenarioKind": "observed-boundary"
+        },
+        "observationChecks": [
+          {
+            "observationId": "guard",
+            "field": "injected",
+            "equals": [
+              "atlas-active:error",
+              "atlas-boundary:error",
+              "atlas-decaying:warning",
+              "atlas-evolving:error",
+              "atlas-staging:error"
+            ]
+          },
+          {
+            "observationId": "guard",
+            "field": "raw",
+            "equals": [
+              "atlas-active:error",
+              "atlas-decaying:warning",
+              "atlas-evolving:error",
+              "atlas-staging:error"
+            ]
+          }
+        ],
+        "limitations": [
+          "只验证数据库规则加载与级别，不代表这些规则都能在任意源码上命中。"
+        ]
+      }
+    ],
+    "sourcePaths": [
+      "src/service/search/KnowledgeRetrieval.ts",
+      "src/repository/search/SearchRepoAdapter.ts",
+      "src/service/guard/GuardCheckEngine.ts",
+      "src/repository/knowledge/KnowledgeRepositoryImpl.ts",
+      "src/domain/knowledge/Lifecycle.ts"
+    ],
+    "fixtureDescription": "前两个用例使用确定性输入和真实排序、窗口策略。第三个用例对同一 SQLite 库装配两种规则读取路径。",
+    "limitations": [
+      "只验证投影器，无实际嵌入服务或外部检索器。",
+      "窗口为单次请求上限，未使用真实向量服务。",
+      "只验证数据库规则加载与级别，不代表这些规则都能在任意源码上命中。"
+    ],
+    "status": "not-run"
   }
 ]

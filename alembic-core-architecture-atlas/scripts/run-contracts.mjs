@@ -4,12 +4,14 @@ export const requiredHarnessFiles = [
   'scripts/run-records.mjs',
   'scripts/book.mjs',
   'scripts/atlas.mjs',
+  'scripts/analysis.mjs',
   'scripts/review-archive.mjs',
   'scripts/contracts.mjs',
   'probes/vitest.config.ts',
   'probes/recovery.test.ts',
   'probes/persistence-recovery.test.ts',
   'probes/observation.ts',
+  'probes/decision-paths.test.ts',
   'evidence/scenarios.json',
 ];
 const object = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);

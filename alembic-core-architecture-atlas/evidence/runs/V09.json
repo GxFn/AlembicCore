@@ -1,11 +1,11 @@
 {
   "schemaVersion": 1,
-  "observationsRef": "local-runs/2026-12-12/v09-2026-12-12T12-45-30-745Z/observations.json",
-  "observationsSha256": "1ba143e7119da3226e229d3f68aea77b0372e386d9b480470007aff2a8de1e83",
+  "observationsRef": "local-runs/2026-12-12/v09-2026-12-12T14-12-40-211Z/observations.json",
+  "observationsSha256": "3e4e95d8971356cba0382eed71831b125ed4bd73af3f9c96d221372ecab3a4f8",
   "id": "V09",
   "title": "WAL checkpoint：真实reader阻挡、显式释放与同context重试",
   "status": "passed",
-  "observedAt": "2026-12-12T12:45:34.406Z",
+  "observedAt": "2026-12-12T14:12:43.241Z",
   "exitCode": 0,
   "sourceDigest": "de1c019f0793622d4b7b3e00b83f8b956a510b1231efadbe334bc32f604f471d",
   "sourceScope": "完整Core产品库存，变化时保守要求重验",
@@ -22,7 +22,7 @@
     },
     {
       "path": "scripts/run-contracts.mjs",
-      "sha256": "73098124bdb24666e11858800b23259eebf798c491fa23e7b96aa2ebfacc893b"
+      "sha256": "dc15b6fe66975d549211a578e111aba83d29257e569294324bd96d12bea8abb8"
     },
     {
       "path": "scripts/run-records.mjs",
@@ -34,7 +34,11 @@
     },
     {
       "path": "scripts/atlas.mjs",
-      "sha256": "a16b6b6aeb1ae90770b7142dd6a714c67fa96b062a1edb5abf8fb822b68afb73"
+      "sha256": "85f9d097160effc11ef31eb87e27861d43bbdb22a037d1a3b6790d4db8bbf8a5"
+    },
+    {
+      "path": "scripts/analysis.mjs",
+      "sha256": "4e2c42bece60a11dac9ba60c11c19eb40140cf2387a796f64bf471beaf204275"
     },
     {
       "path": "scripts/review-archive.mjs",
@@ -61,28 +65,32 @@
       "sha256": "9c8b0597005e17a6978eb43422c198e25e46c30648842c593b1396c76fa32ad8"
     },
     {
+      "path": "probes/decision-paths.test.ts",
+      "sha256": "d44332fa88c1d95d2216d8b5f18f0ac5acdd131ba92a170c10d64f4ceafed6fc"
+    },
+    {
       "path": "evidence/scenarios.json",
-      "sha256": "01dce1dca7d8d4bf82896dd2476e7e3e9cb1455871e0e415ea3da4ad8117b449"
+      "sha256": "c831ac465b9a4aefcfed022b7ab96ee91c4ba0e2264aa82b48621a36ca2d1c2a"
     }
   ],
   "cases": [
     {
-      "title": "Atlas persistence recovery WAL reader blocking ends only after explicit release and checkpoint retry",
-      "status": "passed",
-      "duration": 85.29254200000014,
-      "testFile": "alembic-core-architecture-atlas/probes/persistence-recovery.test.ts"
-    },
-    {
       "title": "production persistence contracts refuses a checkpoint receipt while a reader prevents committed WAL pages from reaching the database file",
       "status": "passed",
-      "duration": 51.78920800000003,
+      "duration": 40.48945900000001,
       "testFile": "test/ProductionPersistenceContracts.test.ts"
     },
     {
       "title": "production persistence contracts rejects an old revision receipt and checkpoint under a new current context",
       "status": "passed",
-      "duration": 43.79500000000007,
+      "duration": 33.43150000000003,
       "testFile": "test/ProductionPersistenceContracts.test.ts"
+    },
+    {
+      "title": "Atlas persistence recovery WAL reader blocking ends only after explicit release and checkpoint retry",
+      "status": "passed",
+      "duration": 62.200000000000045,
+      "testFile": "alembic-core-architecture-atlas/probes/persistence-recovery.test.ts"
     }
   ],
   "caseResults": [
@@ -114,9 +122,9 @@
       },
       "before": {
         "writerRows": 1,
-        "databaseHash": "sha256:c9c74be5908476bc18547edc486224d9d049c8e25eb9976b9351b6acffad1045"
+        "databaseHash": "sha256:b2cf5fd217c5bcfa91bc8199a9bb9a2d7fcecf70fed3e8ca2e85762db8e5088c"
       },
-      "staleHash": "sha256:c9c74be5908476bc18547edc486224d9d049c8e25eb9976b9351b6acffad1045",
+      "staleHash": "sha256:b2cf5fd217c5bcfa91bc8199a9bb9a2d7fcecf70fed3e8ca2e85762db8e5088c",
       "blocked": {
         "writerRows": 2,
         "readerRows": 1,
@@ -127,16 +135,16 @@
           "log": 1,
           "checkpointed": 0
         },
-        "databaseHash": "sha256:c9c74be5908476bc18547edc486224d9d049c8e25eb9976b9351b6acffad1045"
+        "databaseHash": "sha256:b2cf5fd217c5bcfa91bc8199a9bb9a2d7fcecf70fed3e8ca2e85762db8e5088c"
       },
       "recovered": {
         "writerRows": 2,
         "readerRows": 2,
         "readerInTransaction": false,
-        "databaseHash": "sha256:e1a92787959897f741372335778e3894f40a366962ca7e127c79b2f8c6fc8e3f",
-        "actualDatabaseHash": "sha256:e1a92787959897f741372335778e3894f40a366962ca7e127c79b2f8c6fc8e3f",
-        "checkpointHash": "sha256:b80311f12f7fd47fb7ad0d292661111d9ab249831d10175852bba167d132f484",
-        "initReceiptHash": "sha256:c2b20cd2d030636c0edfbc51d2b5ef842f4feab0944f992a2ee6f3e135c4ffd4",
+        "databaseHash": "sha256:fbc45f6d4380410bd587f68510eebf4fc2aeb2d0aa80f03a9f190fae03c140d4",
+        "actualDatabaseHash": "sha256:fbc45f6d4380410bd587f68510eebf4fc2aeb2d0aa80f03a9f190fae03c140d4",
+        "checkpointHash": "sha256:f5b126be4f235307db39c33ac31b89097e71022684929f4ce640bab66b7cf8e4",
+        "initReceiptHash": "sha256:233376f72f0f82087555b14330b1a31513fdf269bd0b2140c0f236cd16a45c6b",
         "validationPassed": true,
         "checkpointAfterRetry": {
           "busy": 0,
@@ -152,10 +160,10 @@
     }
   ],
   "errors": [],
-  "rawRef": "local-runs/2026-12-12/v09-2026-12-12T12-45-30-745Z/report.json",
-  "rawSha256": "9307d1d2cd34ddd9a6cc404576c6ee11590957105c8952b8dc89b7c1c3727c08",
-  "consoleRef": "local-runs/2026-12-12/v09-2026-12-12T12-45-30-745Z/console.txt",
-  "consoleSha256": "fc51fc73ead87067a699da65ab431dd0ad8cfa742aa4e41f14ca68d613dd5ddd",
+  "rawRef": "local-runs/2026-12-12/v09-2026-12-12T14-12-40-211Z/report.json",
+  "rawSha256": "d4f3b97d37c7c6a88b4fb77a7d51c7f07ba85ca07e71e70060d5ed9fca508aa3",
+  "consoleRef": "local-runs/2026-12-12/v09-2026-12-12T14-12-40-211Z/console.txt",
+  "consoleSha256": "3e4e4b8610f1c89aa90edc069e456d87ba43c4899222c4b494c08b2682372749",
   "command": {
     "executable": "node",
     "args": [
@@ -171,6 +179,6 @@
       "--outputFile=<fixed-atlas-build-report>"
     ]
   },
-  "receiptRef": "local-runs/2026-12-12/v09-2026-12-12T12-45-30-745Z/receipt.json",
-  "receiptSha256": "c96f341f9b316b57dd8efba4ff9ecb0b309279ad90978e8d73b0ccc4f1b110cc"
+  "receiptRef": "local-runs/2026-12-12/v09-2026-12-12T14-12-40-211Z/receipt.json",
+  "receiptSha256": "234179b50563c740b54aae1188a8c4c14fefdcacd41d8574b8e940df13ed6d27"
 }

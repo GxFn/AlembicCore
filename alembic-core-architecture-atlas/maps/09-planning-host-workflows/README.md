@@ -817,7 +817,7 @@ truthKind: current-code
 baselineCommit: 84fa5b47a656e1fc4b0f93a069fc6ecd964f8cc5
 reviewDepth: L3
 reviewedAt: 2026-12-12
-reviewOrigin: plans/review-2026-12-12/ledger.md
+reviewOrigin: plans/review-2026-12-12/depth.md
 dependencySelection:
   - src/workflows/surfaces/host-agent/briefing/HostAgentAnalysisPacketBuilder.ts
   - src/workflows/surfaces/host-agent/session/GenerateSession.ts
@@ -1222,11 +1222,30 @@ failureModes:
       - strict-plan-compilation
     apiRefs:
       - ./plans
+dependencyNotes:
+  - from: src/workflows/surfaces/host-agent/briefing/HostAgentAnalysisPacketBuilder.ts
+    to: src/workflows/surfaces/host-agent/briefing/analysis-packet/ProjectContextNormalize.ts
+    binding: normalizeProjectContextPresenterInput
+    title: 准备分析材料与实际分析相隔一步
+    text: 输入先规范化，再挑选有预算的引用和任务单元。任务包形成后，仍需宿主执行并交回证据。
+    edge: hw-packet/hw-p1
 ---
 
 每完成一个分析维度，宿主都可以留下进度。结束时还要分别保存结果快照和报告。缺少其中一项，就仍然有需要恢复的工作。
 
 计划描述接下来要分析什么。会话记录这次实际做到了哪里。检查点供中断恢复，结果快照和报告供之后查阅，它们的用途不同。
+
+<!-- atlas:decision -->
+
+## 检查点何时仍然有用？
+
+`saveDimensionCheckpoint` 以维度编号命名文件。`sessionId` 保存在正文里，不是文件名的一部分。同一数据目录下后写的同维度记录可能替换先前文件。读取时默认只接收 24 小时内的有效记录，不能只凭文件存在就决定复用。[检查点入口](#m-M09-06)
+
+`persistWorkflowResult` 先保存快照，再等待报告。只有 `snapshot.status === 'saved'` 且 `report !== null`，才调用按当前会话清理检查点的逻辑。保存检查点本身遇到写入错误会记录告警。因此，“没有清理”也不能保证之前已成功保存恢复点。[结果清理条件](#e-hw-checkpoints--hw-c3)
+
+全量计划还有一个容易忽略的差别。宿主执行路径使用数据根作为清理根，内部执行路径使用项目根。先[检查清理边界](#e-hw-plan-modes--hpm-4)再返回计划。计划返回只说明选择完成，不能据此认定已经删除文件。
+
+<!-- atlas:detail -->
 
 ## 两条路线与真实边界
 
@@ -1638,8 +1657,8 @@ n0["briefing/HostAgentAnalysisPacketBuilder.ts"]
 n1["persistence/WorkflowResultPersistence.ts"]
 n2["persistence/DimensionCheckpoint.ts"]
 n3["analysis-packet/ProjectContextNormalize.ts"]
-n0 e0@-->|"value"| n3
-n1 e1@-->|"value"| n2
+n0 e0@-->|"普通导入"| n3
+n1 e1@-->|"普通导入"| n2
 classDef entry fill:#e1f1ed,stroke:#44796b,color:#173d33
 classDef host fill:#eef0f8,stroke:#7a85a3,color:#303c5c
 classDef store fill:#e5eff7,stroke:#7596b2,color:#243e54
@@ -1652,8 +1671,12 @@ class n3 store
 
 | 边 ID | 关系 | 源码定位 | 断言关系 | case / 缺口 | 相关旅程步骤 |
 | --- | --- | --- | --- | --- | --- |
-| <a id="e-dependencies-09--dep-09-0"></a>dep-09-0 | value | `src/workflows/surfaces/host-agent/briefing/HostAgentAnalysisPacketBuilder.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-09--dep-09-1"></a>dep-09-1 | value | `src/workflows/surfaces/persistence/WorkflowResultPersistence.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-09--dep-09-0"></a>dep-09-0 | 普通导入 | `src/workflows/surfaces/host-agent/briefing/HostAgentAnalysisPacketBuilder.ts:15 → src/workflows/surfaces/host-agent/briefing/analysis-packet/ProjectContextNormalize.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-09--dep-09-1"></a>dep-09-1 | 普通导入 | `src/workflows/surfaces/persistence/WorkflowResultPersistence.ts:3 → src/workflows/surfaces/persistence/DimensionCheckpoint.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+
+### 导入与业务判断
+
+**准备分析材料与实际分析相隔一步**　输入先规范化，再挑选有预算的引用和任务单元。任务包形成后，仍需宿主执行并交回证据。 [导入位置](#e-dependencies-09--dep-09-0) · [业务分支](#e-hw-packet--hw-p1)
 
 ## 失败后的状态与恢复责任
 

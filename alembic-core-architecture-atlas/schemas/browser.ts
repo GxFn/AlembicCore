@@ -29,6 +29,7 @@ export interface AtlasBootstrap {
 export interface TopicAsset {
   navigation: {
     proofs?: Record<string, CaseEvidenceLink[]>;
+    runsByEdge?: Record<string, Array<{ id: string; claim: string; outcome: string }>>;
     links: Record<string, { title: string; href: string }>;
     backlinks: Record<string, JourneyBacklink[]>;
   };

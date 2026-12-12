@@ -368,7 +368,7 @@ truthKind: current-code
 baselineCommit: 84fa5b47a656e1fc4b0f93a069fc6ecd964f8cc5
 reviewDepth: L3
 reviewedAt: 2026-12-12
-reviewOrigin: plans/review-2026-12-12/ledger.md
+reviewOrigin: plans/review-2026-12-12/depth.md
 dependencySelection:
   - src/core/discovery/DiscovererRegistry.ts
   - src/core/discovery/DiscovererSession.ts
@@ -658,6 +658,18 @@ failureModes:
 
 识别项目和检查文件是两次判断。发现器在仓库里找到了某个框架，仍需根据文件语言和检查范围决定使用哪些规则。
 
+<!-- atlas:decision -->
+
+## 同一仓库，为什么单选和多选的首项可能不同？
+
+`DiscovererRegistry.detect` 收集匹配项，按置信度从高到低选第一项。没有专用实现命中时才查找通用发现器。通用实现也没有注册时会抛错。[普通选择路径](#e-discovery-choice--registry-select-best)
+
+`detectAll` 对已匹配的结果排序后，还会读取用户的项目偏好。若首选发现器确实在匹配集合中，可以把它移到最前。顺序变化不会重算该发现器的置信度。比较两次结果前，应先确认调用的是哪一个方法。
+
+框架增强又是独立的一步。宿主根据依赖清单和语言筛选规则包，最后按包 ID 去重。[增强规则选择](#e-framework-to-rules--guard-deduplicate-rules)能解释为什么同一包只进入一次，却不能证明包里每条规则都适用于当前文件。
+
+<!-- atlas:detail -->
+
 ## 实现与调用边界
 
 发现器回答项目采用什么构建和包结构、有哪些 target 与源码文件。DiscovererRegistry 注册各语言生态实现，detect 并行收集结果后按 confidence 选最高匹配，全部未命中才用 Generic；detectAll 还会结合显式用户偏好处理混合项目。会话通过工厂重建有 reader 的实例，旧共享实例串行使用，退出前等待未完成检测并 assertComplete，避免取消或输入缺口被后台任务掩盖。
@@ -940,11 +952,11 @@ n2["enhancement/detectFrameworks.ts"]
 n3["enhancement/index.ts"]
 n4["enhancement/EnhancementRegistry.ts"]
 n5["guard/EnhancementGuardRules.ts"]
-n0 e0@-->|"value"| n1
-n3 e1@-->|"value"| n4
-n3 e2@-->|"re-export"| n4
-n5 e3@-->|"mixed"| n2
-n5 e4@-->|"value"| n3
+n0 e0@-->|"普通导入"| n1
+n3 e1@-->|"普通导入"| n4
+n3 e2@-->|"转导出"| n4
+n5 e3@-->|"混合导入"| n2
+n5 e4@-->|"普通导入"| n3
 classDef entry fill:#e1f1ed,stroke:#44796b,color:#173d33
 classDef host fill:#eef0f8,stroke:#7a85a3,color:#303c5c
 classDef store fill:#e5eff7,stroke:#7596b2,color:#243e54
@@ -959,11 +971,11 @@ class n5 store
 
 | 边 ID | 关系 | 源码定位 | 断言关系 | case / 缺口 | 相关旅程步骤 |
 | --- | --- | --- | --- | --- | --- |
-| <a id="e-dependencies-05--dep-05-0"></a>dep-05-0 | value | `src/core/discovery/DiscovererRegistry.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-05--dep-05-1"></a>dep-05-1 | value | `src/core/enhancement/index.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-05--dep-05-2"></a>dep-05-2 | re-export | `src/core/enhancement/index.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-05--dep-05-3"></a>dep-05-3 | mixed | `src/service/guard/EnhancementGuardRules.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-05--dep-05-4"></a>dep-05-4 | value | `src/service/guard/EnhancementGuardRules.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-05--dep-05-0"></a>dep-05-0 | 普通导入 | `src/core/discovery/DiscovererRegistry.ts:16 → src/core/discovery/DiscovererSession.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-05--dep-05-1"></a>dep-05-1 | 普通导入 | `src/core/enhancement/index.ts:11 → src/core/enhancement/EnhancementRegistry.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-05--dep-05-2"></a>dep-05-2 | 转导出 | `src/core/enhancement/index.ts:75 → src/core/enhancement/EnhancementRegistry.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-05--dep-05-3"></a>dep-05-3 | 混合导入 | `src/service/guard/EnhancementGuardRules.ts:14 → src/core/enhancement/detectFrameworks.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-05--dep-05-4"></a>dep-05-4 | 普通导入 | `src/service/guard/EnhancementGuardRules.ts:19 → src/core/enhancement/index.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
 
 ## 失败后的状态与恢复责任
 

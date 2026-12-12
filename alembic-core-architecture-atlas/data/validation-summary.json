@@ -1,6 +1,6 @@
 {
-  "inputObservationDigest": "2e6c9f5dacc8daafb127bf6221692d640151179976868d4e0c36720b31cd4d4c",
-  "viewDigest": "3aaa83ca11b9948c498c6ecdc5628ab0a1b52a416ca66abf7b6742a80b743c7d",
+  "inputObservationDigest": "18d35c50d147269cd89ca17454fae3e1d4688dc407e475829bf34319490c6262",
+  "viewDigest": "dd1eefbba9593e716f9629223b9ffce95ee472c3498fe9f741fc879e66596381",
   "baselineCommit": "84fa5b47a656e1fc4b0f93a069fc6ecd964f8cc5",
   "sourceDigest": "de1c019f0793622d4b7b3e00b83f8b956a510b1231efadbe334bc32f604f471d",
   "scope": "静态来源快照；不代表产品测试重跑或实时工作树状态",
@@ -9,13 +9,13 @@
   "ownershipCount": 665,
   "apiCount": 68,
   "documentCount": 17,
-  "atlasVersion": "0.4.1",
+  "atlasVersion": "0.4.2",
   "journeyCount": 5,
   "objectCount": 9,
-  "runCount": 9,
-  "moduleCount": 121,
-  "failureCount": 124,
-  "diagramCount": 75,
+  "runCount": 12,
+  "moduleCount": 123,
+  "failureCount": 128,
+  "diagramCount": 80,
   "documents": [
     {
       "path": "maps/01-overall-package-boundaries/README.md",
@@ -104,5 +104,5 @@
     }
   ],
   "originalAvailability": "original-unavailable",
-  "checkedAt": "2026-12-12T13:32:58.615Z"
+  "checkedAt": "2026-12-12T14:18:58.837Z"
 }

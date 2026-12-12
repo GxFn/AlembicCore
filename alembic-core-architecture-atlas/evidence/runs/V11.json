@@ -1,0 +1,191 @@
+{
+  "schemaVersion": 1,
+  "observationsRef": "local-runs/2026-12-12/v11-2026-12-12T14-12-45-775Z/observations.json",
+  "observationsSha256": "c2c1083e0c794cfac678bbd85b5c3ac3d8685380e6e950f1e4afaf0c5bd2765b",
+  "id": "V11",
+  "title": "维护扫描的预算、时间和部分写入",
+  "status": "passed",
+  "observedAt": "2026-12-12T14:12:47.896Z",
+  "exitCode": 0,
+  "sourceDigest": "de1c019f0793622d4b7b3e00b83f8b956a510b1231efadbe334bc32f604f471d",
+  "sourceScope": "完整Core产品库存，变化时保守要求重验",
+  "environment": {
+    "node": "v26.13.1",
+    "platform": "darwin",
+    "arch": "arm64",
+    "vitest": "4.1.6"
+  },
+  "harnessFiles": [
+    {
+      "path": "scripts/run-evidence.mjs",
+      "sha256": "cb10b7de84103aa64103f952cd01b49bc14226ae74eff87686a8cae4de0559e5"
+    },
+    {
+      "path": "scripts/run-contracts.mjs",
+      "sha256": "dc15b6fe66975d549211a578e111aba83d29257e569294324bd96d12bea8abb8"
+    },
+    {
+      "path": "scripts/run-records.mjs",
+      "sha256": "227d99867546faffbd9662273c4e8b8c5edec9437a2b61feab8315cfb29d51b1"
+    },
+    {
+      "path": "scripts/book.mjs",
+      "sha256": "44e9a69363c1cbdce438fc829060e93ec95a03c2b73adc59076d5529dc87c43c"
+    },
+    {
+      "path": "scripts/atlas.mjs",
+      "sha256": "85f9d097160effc11ef31eb87e27861d43bbdb22a037d1a3b6790d4db8bbf8a5"
+    },
+    {
+      "path": "scripts/analysis.mjs",
+      "sha256": "4e2c42bece60a11dac9ba60c11c19eb40140cf2387a796f64bf471beaf204275"
+    },
+    {
+      "path": "scripts/review-archive.mjs",
+      "sha256": "1dcf02d629d396678ef869ae26a7d51300b26711c788063a53cd3e9e55e08845"
+    },
+    {
+      "path": "scripts/contracts.mjs",
+      "sha256": "ff45f7920b092335025458e539692e9f4bce800d1e4a5c6ef988e3f3c73f5cfe"
+    },
+    {
+      "path": "probes/vitest.config.ts",
+      "sha256": "bac689fe3c5e6ea4e903d7b2a613f47d0e87d0cfea92396b7b3892f5077bf2a0"
+    },
+    {
+      "path": "probes/recovery.test.ts",
+      "sha256": "dfebde7407365135671310124f0452717dca3afba6344863df4ea427106a879d"
+    },
+    {
+      "path": "probes/persistence-recovery.test.ts",
+      "sha256": "93fc9fc0b637247dff6c27182fc09d9d75876250eb83a221e4bd120ff1c53948"
+    },
+    {
+      "path": "probes/observation.ts",
+      "sha256": "9c8b0597005e17a6978eb43422c198e25e46c30648842c593b1396c76fa32ad8"
+    },
+    {
+      "path": "probes/decision-paths.test.ts",
+      "sha256": "d44332fa88c1d95d2216d8b5f18f0ac5acdd131ba92a170c10d64f4ceafed6fc"
+    },
+    {
+      "path": "evidence/scenarios.json",
+      "sha256": "c831ac465b9a4aefcfed022b7ab96ee91c4ba0e2264aa82b48621a36ca2d1c2a"
+    }
+  ],
+  "cases": [
+    {
+      "title": "Atlas maintenance charges an unripe observing row against the pending expiry budget",
+      "status": "passed",
+      "duration": 106.26741700000002,
+      "testFile": "alembic-core-architecture-atlas/probes/decision-paths.test.ts"
+    },
+    {
+      "title": "Atlas maintenance keeps active after a rejected metadata write and the next staging pass cannot repair it",
+      "status": "passed",
+      "duration": 39.07558300000005,
+      "testFile": "alembic-core-architecture-atlas/probes/decision-paths.test.ts"
+    },
+    {
+      "title": "Atlas maintenance records executed for a failed ordinary content write while the old clause survives",
+      "status": "passed",
+      "duration": 48.594082999999955,
+      "testFile": "alembic-core-architecture-atlas/probes/decision-paths.test.ts"
+    },
+    {
+      "title": "Atlas maintenance counts scanned evolving rows before pending and uses a strict age comparison",
+      "status": "passed",
+      "duration": 38.990833000000066,
+      "testFile": "alembic-core-architecture-atlas/probes/decision-paths.test.ts"
+    }
+  ],
+  "caseResults": [
+    {
+      "id": "V11-A",
+      "status": "supported",
+      "errors": []
+    },
+    {
+      "id": "V11-B",
+      "status": "supported",
+      "errors": []
+    },
+    {
+      "id": "V11-C",
+      "status": "supported",
+      "errors": []
+    },
+    {
+      "id": "V11-D",
+      "status": "supported",
+      "errors": []
+    }
+  ],
+  "probeObservations": [
+    {
+      "skipped": 1,
+      "firstExpired": 0,
+      "afterOne": "pending",
+      "secondExpired": 1,
+      "afterTwo": "expired",
+      "scenario": "V11",
+      "caseId": "V11-A",
+      "observationId": "budget"
+    },
+    {
+      "refused": 1,
+      "state": "active",
+      "publisher": null,
+      "events": 1,
+      "nextPromoted": 0,
+      "nextWaiting": 0,
+      "scenario": "V11",
+      "caseId": "V11-B",
+      "observationId": "metadata"
+    },
+    {
+      "refused": 1,
+      "executed": 1,
+      "decision": "executed",
+      "actualState": "active",
+      "dbKeptOld": true,
+      "fileKeptOld": true,
+      "scenario": "V11",
+      "caseId": "V11-C",
+      "observationId": "patch"
+    },
+    {
+      "checked": 1,
+      "changedAtSevenDays": 0,
+      "before": "pending",
+      "after": [
+        "evolving",
+        "pending"
+      ],
+      "scenario": "V11",
+      "caseId": "V11-D",
+      "observationId": "age"
+    }
+  ],
+  "errors": [],
+  "rawRef": "local-runs/2026-12-12/v11-2026-12-12T14-12-45-775Z/report.json",
+  "rawSha256": "9715f5871e16d53337d20e58e1625c0c60ce06739d10d193207f8998d0957758",
+  "consoleRef": "local-runs/2026-12-12/v11-2026-12-12T14-12-45-775Z/console.txt",
+  "consoleSha256": "3bf3ef6aed73df5ea1c43359d29ed4e28acfc2dd5c70f2cae04e65c490b870dc",
+  "command": {
+    "executable": "node",
+    "args": [
+      "node_modules/vitest/vitest.mjs",
+      "run",
+      "alembic-core-architecture-atlas/probes/decision-paths.test.ts",
+      "--config",
+      "alembic-core-architecture-atlas/probes/vitest.config.ts",
+      "--testNamePattern",
+      "^Atlas maintenance ",
+      "--reporter=json",
+      "--outputFile=<fixed-atlas-build-report>"
+    ]
+  },
+  "receiptRef": "local-runs/2026-12-12/v11-2026-12-12T14-12-45-775Z/receipt.json",
+  "receiptSha256": "672ce2531bea887b670deb65db697afd905752c1fec81bedb3e078114a4863bf"
+}

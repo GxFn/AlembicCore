@@ -2,7 +2,7 @@ import { deepContentMarkdown } from '../src/deep-content.ts';
 import { mermaidSource, dependencyGraph } from '../src/graph-model.ts';
 export const generatedStart = '<!-- atlas:generated:start -->';
 export function graphMarkdown(doc, imports, navigation) {
-  const dep = dependencyGraph(doc.topicId, doc.dependencySelection, imports);
+  const dep = dependencyGraph(doc.topicId, doc.dependencySelection, imports, doc.dependencyNotes);
   const graphs = [...doc.diagrams, ...(dep ? [dep] : [])];
   const cell = (x) =>
     String(x ?? '')
@@ -46,11 +46,31 @@ export function graphMarkdown(doc, imports, navigation) {
           g.edges
             .map(
               (e) =>
-                `| <a id="e-${g.id}--${e.id}"></a>${cell(e.id)} | ${cell(e.label)} | \`${cell(e.source.path)}#${cell(e.source.symbol)}\` | ${e.test.relation} | ${cell(e.test.caseTitle ?? e.test.reason)} | ${(navigation?.backlinks[`${g.id}/${e.id}`] ?? []).map((b) => `[${cell(b.title)}](${b.route})`).join(' · ')} |`,
+                `| <a id="e-${g.id}--${e.id}"></a>${cell(e.id)} | ${cell(e.label)} | \`${cell(e.source.path)}${e.dependency ? ':' + e.dependency.line + ' → ' + cell(e.to) : '#' + cell(e.source.symbol)}\` | ${e.test.relation} | ${cell(e.test.caseTitle ?? e.test.reason)} | ${(navigation?.backlinks[`${g.id}/${e.id}`] ?? []).map((b) => `[${cell(b.title)}](${b.route})`).join(' · ')} |`,
             )
             .join('\n'),
       )
       .join('\n\n') +
+    (dep?.edges.some((e) => e.explanation)
+      ? '\n\n### 导入与业务判断\n\n' +
+        dep.edges
+          .filter((e) => e.explanation)
+          .map(
+            (e) =>
+              '**' +
+              e.explanation.title +
+              '**　' +
+              e.explanation.text +
+              ' [导入位置](#e-' +
+              dep.id +
+              '--' +
+              e.id +
+              ') · [业务分支](#e-' +
+              e.explanation.edge.replace('/', '--') +
+              ')',
+          )
+          .join('\n\n')
+      : '') +
     deepContentMarkdown(doc, 'failures', navigation) +
     '\n\n<!-- atlas:generated:end -->\n'
   );

@@ -405,7 +405,7 @@ truthKind: current-code
 baselineCommit: 84fa5b47a656e1fc4b0f93a069fc6ecd964f8cc5
 reviewDepth: L3
 reviewedAt: 2026-12-12
-reviewOrigin: plans/review-2026-12-12/ledger.md
+reviewOrigin: plans/review-2026-12-12/depth.md
 dependencySelection:
   - scripts/probe-private-revision-rehydrate.mjs
   - src/database.ts
@@ -644,6 +644,22 @@ failureModes:
 能在工作区找到源码，不代表安装包里有这个入口。接入前要看公开路径、使用规则和真正打进包里的文件。三项检查分别回答不同问题。
 
 当前 Core 要求 Node.js 26.13.1 或更高版本。主应用、Agent 和插件通过包名接入。遇到导入失败，先确认是入口不可用、调用方越界，还是产物缺失。
+
+<!-- atlas:decision -->
+
+## 三种检查分别能排除什么？
+
+| 读到的证据 | 排除了什么 | 仍未回答 |
+| --- | --- | --- |
+| [导出策略检查](#e-verification-authority-inputs--CT-02) | 实际包入口和登记策略不一致 | 某个消费仓库是否允许使用它 |
+| [消费方扫描](#e-consumer-import-verification--CI-03) | 已扫描代码中的引用不符合该仓库的规则 | 缺席或被跳过的仓库是否接入成功 |
+| [发布包检查](#e-r3-release-readiness-gates--r3-release-exports) | 指向缺失打包文件的导出 | 实际发布与远端安装是否成功 |
+
+另一个例子是输出预算。`applyOutputBudget` 用 UTF-8 字节计数。若预算落在多字节字符内部，会退到字符起点。省略量按原始字节减去实际返回字节计算，不能直接用原长减配置上限。
+
+未登记预算的工具原样返回，`truncated` 为 false。已截断时默认提供 `artifact-ref` 路线，但只有调用方给了 `artifactRef` 才会写入该字段。因此看到溢出路线，还不能确认完整内容已经归档。[输出预算实现](#m-M17-05)
+
+<!-- atlas:detail -->
 
 ## 包入口与层规则是不同合同
 
@@ -918,7 +934,7 @@ accTitle: 文件依赖精选 · 静态关系
 accDescr: 显式选择集内的实际导入；类型边不代表运行调用，动态未知保留在全量索引。
 n0["scripts/probe-private-revision-rehydrate.mjs"]
 n1["src/database.ts"]
-n0 e0@-->|"dynamic-literal"| n1
+n0 e0@-->|"按需导入"| n1
 classDef entry fill:#e1f1ed,stroke:#44796b,color:#173d33
 classDef host fill:#eef0f8,stroke:#7a85a3,color:#303c5c
 classDef store fill:#e5eff7,stroke:#7596b2,color:#243e54
@@ -929,7 +945,7 @@ class n1 store
 
 | 边 ID | 关系 | 源码定位 | 断言关系 | case / 缺口 | 相关旅程步骤 |
 | --- | --- | --- | --- | --- | --- |
-| <a id="e-dependencies-17--dep-17-0"></a>dep-17-0 | dynamic-literal | `scripts/probe-private-revision-rehydrate.mjs#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-17--dep-17-0"></a>dep-17-0 | 按需导入 | `scripts/probe-private-revision-rehydrate.mjs:103 → src/database.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
 
 ## 失败后的状态与恢复责任
 

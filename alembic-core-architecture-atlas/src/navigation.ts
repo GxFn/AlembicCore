@@ -81,7 +81,7 @@ export function shell(
       ) => `<details class="navigation-group"><summary><span>${t.id}</span>${h(t.title)}${icon('right', 15)}</summary>
  <a class="navigation-item" href="#${t.id}">${h(t.question)}</a>
  <a class="navigation-item" href="#${t.id}~graphs">图解与分支</a>
- <a class="navigation-item" href="#${t.id}~details">实现与调用</a>
+ <a class="navigation-item" href="#${t.id}~code-walk">沿源码核对</a>\n <a class="navigation-item" href="#${t.id}~details">实现与调用</a>
  <a class="navigation-item" href="#${t.id}~recovery">失败后怎么办</a></details>`,
     )
     .join('');

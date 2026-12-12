@@ -253,7 +253,7 @@ truthKind: current-code
 baselineCommit: 84fa5b47a656e1fc4b0f93a069fc6ecd964f8cc5
 reviewDepth: L3
 reviewedAt: 2026-12-12
-reviewOrigin: plans/review-2026-12-12/ledger.md
+reviewOrigin: plans/review-2026-12-12/depth.md
 dependencySelection:
   - src/shared/WorkspaceResolver.ts
   - src/shared/ProjectRegistry.ts
@@ -518,6 +518,23 @@ failureModes:
 
 项目根目录指向要分析的代码，数据根目录决定知识和索引放在哪里。多目录项目先选中当前文件所属的成员，遇到嵌套目录时按最长匹配前缀确定归属。
 
+<!-- atlas:decision -->
+
+## 一次跨盘移动，在哪一步会留下两份文件？
+
+假设项目在本机，外置数据目录在另一个挂载点。`WriteZone.rename` 先对源和目标分别执行写入检查。两端检查都通过才尝试直接改名。路径检查负责判定允许的写入区域，不能保证跨设备移动具备事务性。
+
+| 观察到的结果 | 已执行的动作 | 还需要核对 |
+| --- | --- | --- |
+| `renameSync` 成功 | 移动已经返回 | 不会再执行复制分支 |
+| 返回 `EXDEV` | 创建目标父目录，递归复制 | [复制完成之后才删除源](#e-writezone-cross-device-move--WZ-R3) |
+| 复制完成，删除源失败 | 目标已有副本，源可能仍在 | 逐一确认两侧内容，不能从抛错推断目标为空 |
+| 其他改名错误 | [原错误向上传递](#e-writezone-cross-device-move--WZ-R4) | 不能假定已经进入复制流程 |
+
+排查时先确定当前成员对应的 `projectRoot`，再查数据所在的 `dataRoot`。多根项目中控制目录与成员目录承担不同职责。参见[范围恢复](#m-M02-03)和[写入检查](#m-M02-04)。
+
+<!-- atlas:detail -->
+
 ## 实现与调用边界
 
 工作区解析先确定源码身份，再决定数据写入位置。projectRoot 始终指向当前源码 folder；普通模式把 dataRoot 设为同一根，Ghost 把运行数据放到登记的外置目录。多根 ProjectScope 额外保留 controlRoot、projectId、projectScopeId 和 folder 身份，当前版本采用 Ghost 存储。控制根不是隐含源码成员，遇到重叠 folder 时按最长前缀选当前成员。
@@ -774,16 +791,16 @@ n6["shared/WorkspaceSettingsStore.ts"]
 n7["io/ProjectSourceReader.ts"]
 n8["io/ProjectInputSnapshot.ts"]
 n9["schemas/config.ts"]
-n5 e0@-->|"value"| n9
-n8 e1@-->|"value"| n7
-n4 e2@-->|"value"| n3
-n4 e3@-->|"type"| n0
-n4 e4@-->|"dynamic-literal"| n0
-n1 e5@-->|"type"| n4
-n2 e6@-->|"value"| n1
-n0 e7@-->|"mixed"| n1
-n0 e8@-->|"mixed"| n2
-n6 e9@-->|"value"| n0
+n5 e0@-->|"普通导入"| n9
+n8 e1@-->|"普通导入"| n7
+n4 e2@-->|"普通导入"| n3
+n4 e3@-->|"类型导入"| n0
+n4 e4@-->|"按需导入"| n0
+n1 e5@-->|"类型导入"| n4
+n2 e6@-->|"普通导入"| n1
+n0 e7@-->|"混合导入"| n1
+n0 e8@-->|"混合导入"| n2
+n6 e9@-->|"普通导入"| n0
 classDef entry fill:#e1f1ed,stroke:#44796b,color:#173d33
 classDef host fill:#eef0f8,stroke:#7a85a3,color:#303c5c
 classDef store fill:#e5eff7,stroke:#7596b2,color:#243e54
@@ -802,16 +819,16 @@ class n9 store
 
 | 边 ID | 关系 | 源码定位 | 断言关系 | case / 缺口 | 相关旅程步骤 |
 | --- | --- | --- | --- | --- | --- |
-| <a id="e-dependencies-02--dep-02-0"></a>dep-02-0 | value | `src/infrastructure/config/ConfigLoader.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-02--dep-02-1"></a>dep-02-1 | value | `src/infrastructure/io/ProjectInputSnapshot.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-02--dep-02-2"></a>dep-02-2 | value | `src/infrastructure/io/WriteZone.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-02--dep-02-3"></a>dep-02-3 | type | `src/infrastructure/io/WriteZone.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-02--dep-02-4"></a>dep-02-4 | dynamic-literal | `src/infrastructure/io/WriteZone.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-02--dep-02-5"></a>dep-02-5 | type | `src/shared/ProjectRegistry.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-02--dep-02-6"></a>dep-02-6 | value | `src/shared/ProjectScope.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-02--dep-02-7"></a>dep-02-7 | mixed | `src/shared/WorkspaceResolver.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-02--dep-02-8"></a>dep-02-8 | mixed | `src/shared/WorkspaceResolver.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-02--dep-02-9"></a>dep-02-9 | value | `src/shared/WorkspaceSettingsStore.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-02--dep-02-0"></a>dep-02-0 | 普通导入 | `src/infrastructure/config/ConfigLoader.ts:3 → src/shared/schemas/config.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-02--dep-02-1"></a>dep-02-1 | 普通导入 | `src/infrastructure/io/ProjectInputSnapshot.ts:15 → src/infrastructure/io/ProjectSourceReader.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-02--dep-02-2"></a>dep-02-2 | 普通导入 | `src/infrastructure/io/WriteZone.ts:22 → src/shared/PathGuard.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-02--dep-02-3"></a>dep-02-3 | 类型导入 | `src/infrastructure/io/WriteZone.ts:23 → src/shared/WorkspaceResolver.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-02--dep-02-4"></a>dep-02-4 | 按需导入 | `src/infrastructure/io/WriteZone.ts:71 → src/shared/WorkspaceResolver.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-02--dep-02-5"></a>dep-02-5 | 类型导入 | `src/shared/ProjectRegistry.ts:16 → src/infrastructure/io/WriteZone.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-02--dep-02-6"></a>dep-02-6 | 普通导入 | `src/shared/ProjectScope.ts:4 → src/shared/ProjectRegistry.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-02--dep-02-7"></a>dep-02-7 | 混合导入 | `src/shared/WorkspaceResolver.ts:19 → src/shared/ProjectRegistry.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-02--dep-02-8"></a>dep-02-8 | 混合导入 | `src/shared/WorkspaceResolver.ts:25 → src/shared/ProjectScope.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-02--dep-02-9"></a>dep-02-9 | 普通导入 | `src/shared/WorkspaceSettingsStore.ts:3 → src/shared/WorkspaceResolver.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
 
 ## 失败后的状态与恢复责任
 

@@ -1945,7 +1945,7 @@ truthKind: current-code
 baselineCommit: 84fa5b47a656e1fc4b0f93a069fc6ecd964f8cc5
 reviewDepth: L3
 reviewedAt: 2026-12-12
-reviewOrigin: plans/review-2026-12-12/ledger.md
+reviewOrigin: plans/review-2026-12-12/depth.md
 dependencySelection:
   - src/service/production/StrictProductionAuthority.ts
   - src/service/production/StrictFactExecution.ts
@@ -3060,6 +3060,25 @@ failureModes:
 
 这条路线用于需要可复核证据的生产流程。普通提交不必逐一走完这些步骤。读图时先区分事实、判断、写入和公开四件事。
 
+<!-- atlas:decision -->
+
+## 同一个 ID，为什么仍然拒绝恢复？
+
+`persistPreparedReviewedCandidate` 在写入前依次核对创作内容、准入材料和授权。只有授权成功，才会检查准备好的目标。已存在的记录需要同时对上以下 **10 个字段**。
+
+| 核对对象 | 必须一致的字段 |
+| --- | --- |
+| 目标及其版本 | `id`、`privateCorpusRevision` |
+| 准备和准入身份 | `preparedHash`、`admissionId` |
+| 评审与准入记录 | `g1ReceiptHash`、`admissionReceiptHash`、`g2ReceiptHash` |
+| 内容与实际字节 | `authoredFingerprint`、`dbHash`、`fileHash` |
+
+全都匹配才可以返回 `recovered`。确认不存在时才带固定 ID 创建，核对返回的 ID 后再次检查实际记录。任一字段冲突都不能靠覆盖来“恢复”。[核对现有记录](#e-strict-prepared-replay--pr-4) · [写后检查](#e-strict-prepared-replay--pr-6) · [端口重放实验](../../evidence/README.md#V08)
+
+再往下看数据库。`wal_checkpoint(FULL)` 必须返回结果，同时满足 `busy === 0` 且 `log === checkpointed`。旧读事务可能阻止写回，即使数据已提交，主文件摘要仍不足以代表本轮状态。由持有者释放读事务后，调用方要显式重试。[双连接实测](../../evidence/README.md#V09)与上面的端口实验覆盖不同层次。
+
+<!-- atlas:detail -->
+
 ## 分母、执行与独立评审
 
 严格计划从认证planning facts、维度和lens catalog及runtime硬预算生成完整义务分母；超cap或缺backend时关闭成功路径，不用first-N裁掉义务。executeStrictFactScheduleV1先校验输入和注册身份，再按义务执行。subject binding来自认证inventory，文件内容来自冻结工件；direct witness需要Evidence Ledger真实code.read内容、行范围、blob与ProjectContext ref共同匹配。
@@ -3434,7 +3453,7 @@ WAL checkpoint由调用者在同context中显式请求。V09用真实双连接�
 
 返回业务旅程：[评审通过后，还要做什么才能发布？ · 准备确定身份并写入或精确恢复](../../journeys/j04.md#J04-S05) · [评审通过后，还要做什么才能发布？ · 把真实读回结果绑定持久化与引用](../../journeys/j04.md#J04-S06)
 
-逐case运行依据（快照）：
+相关运行证据
 
 - [V08-P1 · 有效输入在端口合同内固定prepared ID并读回created，UUID新增为0。](../../evidence/README.md#case-V08-P1) — 正常路径；所列断言已核验
 - [V08-P2 · 精确已有inspection返回recovered，本次不调用create。](../../evidence/README.md#case-V08-P2) — 恢复验证；所列断言已核验
@@ -3482,7 +3501,7 @@ WAL checkpoint由调用者在同context中显式请求。V09用真实双连接�
 
 返回业务旅程：[评审通过后，还要做什么才能发布？ · 形成Serving快照合同，公开route仍显式切换](../../journeys/j04.md#J04-S08)
 
-逐case运行依据（快照）：
+相关运行证据
 
 - [V09-W1 · 旧读事务阻挡主文件追赶，释放reader后checkpoint回执hash匹配当次主文件。](../../evidence/README.md#case-V09-W1) — 恢复验证；所列断言已核验
 - [V09-W2 · 错配runtime/revision/context不能混用handle或checkpoint；同handle注册的新连接不等于错配。](../../evidence/README.md#case-V09-W2) — 拒绝验证；所列断言已核验
@@ -3954,23 +3973,23 @@ n5["production/SemanticDispositionReviewExecution.ts"]
 n6["intent/coldStartProductionPlan.ts"]
 n7["production/PrivateCorpusRevisionResolver.ts"]
 n8["knowledge/RecipeProductionGateway.ts"]
-n8 e0@-->|"mixed"| n2
-n4 e1@-->|"type"| n2
-n4 e2@-->|"mixed"| n5
-n4 e3@-->|"mixed"| n3
-n2 e4@-->|"value"| n7
-n5 e5@-->|"mixed"| n2
-n5 e6@-->|"mixed"| n3
-n5 e7@-->|"mixed"| n1
-n3 e8@-->|"mixed"| n6
-n1 e9@-->|"mixed"| n6
-n1 e10@-->|"mixed"| n3
-n0 e11@-->|"type"| n6
-n0 e12@-->|"mixed"| n4
-n0 e13@-->|"mixed"| n2
-n0 e14@-->|"type"| n5
-n0 e15@-->|"mixed"| n3
-n0 e16@-->|"mixed"| n1
+n8 e0@-->|"混合导入"| n2
+n4 e1@-->|"类型导入"| n2
+n4 e2@-->|"混合导入"| n5
+n4 e3@-->|"混合导入"| n3
+n2 e4@-->|"普通导入"| n7
+n5 e5@-->|"混合导入"| n2
+n5 e6@-->|"混合导入"| n3
+n5 e7@-->|"混合导入"| n1
+n3 e8@-->|"混合导入"| n6
+n1 e9@-->|"混合导入"| n6
+n1 e10@-->|"混合导入"| n3
+n0 e11@-->|"类型导入"| n6
+n0 e12@-->|"混合导入"| n4
+n0 e13@-->|"混合导入"| n2
+n0 e14@-->|"类型导入"| n5
+n0 e15@-->|"混合导入"| n3
+n0 e16@-->|"混合导入"| n1
 classDef entry fill:#e1f1ed,stroke:#44796b,color:#173d33
 classDef host fill:#eef0f8,stroke:#7a85a3,color:#303c5c
 classDef store fill:#e5eff7,stroke:#7596b2,color:#243e54
@@ -3988,23 +4007,23 @@ class n8 store
 
 | 边 ID | 关系 | 源码定位 | 断言关系 | case / 缺口 | 相关旅程步骤 |
 | --- | --- | --- | --- | --- | --- |
-| <a id="e-dependencies-15--dep-15-0"></a>dep-15-0 | mixed | `src/service/knowledge/RecipeProductionGateway.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-15--dep-15-1"></a>dep-15-1 | type | `src/service/production/DurableSemanticDispositionReviewAuthority.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-15--dep-15-2"></a>dep-15-2 | mixed | `src/service/production/DurableSemanticDispositionReviewAuthority.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-15--dep-15-3"></a>dep-15-3 | mixed | `src/service/production/DurableSemanticDispositionReviewAuthority.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-15--dep-15-4"></a>dep-15-4 | value | `src/service/production/ProductionPersistenceContracts.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-15--dep-15-5"></a>dep-15-5 | mixed | `src/service/production/SemanticDispositionReviewExecution.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-15--dep-15-6"></a>dep-15-6 | mixed | `src/service/production/SemanticDispositionReviewExecution.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-15--dep-15-7"></a>dep-15-7 | mixed | `src/service/production/SemanticDispositionReviewExecution.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-15--dep-15-8"></a>dep-15-8 | mixed | `src/service/production/StrictAnalysisContracts.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-15--dep-15-9"></a>dep-15-9 | mixed | `src/service/production/StrictFactExecution.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-15--dep-15-10"></a>dep-15-10 | mixed | `src/service/production/StrictFactExecution.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-15--dep-15-11"></a>dep-15-11 | type | `src/service/production/StrictProductionAuthority.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-15--dep-15-12"></a>dep-15-12 | mixed | `src/service/production/StrictProductionAuthority.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-15--dep-15-13"></a>dep-15-13 | mixed | `src/service/production/StrictProductionAuthority.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-15--dep-15-14"></a>dep-15-14 | type | `src/service/production/StrictProductionAuthority.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-15--dep-15-15"></a>dep-15-15 | mixed | `src/service/production/StrictProductionAuthority.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-15--dep-15-16"></a>dep-15-16 | mixed | `src/service/production/StrictProductionAuthority.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-15--dep-15-0"></a>dep-15-0 | 混合导入 | `src/service/knowledge/RecipeProductionGateway.ts:36 → src/service/production/ProductionPersistenceContracts.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-15--dep-15-1"></a>dep-15-1 | 类型导入 | `src/service/production/DurableSemanticDispositionReviewAuthority.ts:8 → src/service/production/ProductionPersistenceContracts.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-15--dep-15-2"></a>dep-15-2 | 混合导入 | `src/service/production/DurableSemanticDispositionReviewAuthority.ts:9 → src/service/production/SemanticDispositionReviewExecution.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-15--dep-15-3"></a>dep-15-3 | 混合导入 | `src/service/production/DurableSemanticDispositionReviewAuthority.ts:43 → src/service/production/StrictAnalysisContracts.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-15--dep-15-4"></a>dep-15-4 | 普通导入 | `src/service/production/ProductionPersistenceContracts.ts:20 → src/service/production/PrivateCorpusRevisionResolver.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-15--dep-15-5"></a>dep-15-5 | 混合导入 | `src/service/production/SemanticDispositionReviewExecution.ts:8 → src/service/production/ProductionPersistenceContracts.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-15--dep-15-6"></a>dep-15-6 | 混合导入 | `src/service/production/SemanticDispositionReviewExecution.ts:17 → src/service/production/StrictAnalysisContracts.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-15--dep-15-7"></a>dep-15-7 | 混合导入 | `src/service/production/SemanticDispositionReviewExecution.ts:30 → src/service/production/StrictFactExecution.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-15--dep-15-8"></a>dep-15-8 | 混合导入 | `src/service/production/StrictAnalysisContracts.ts:7 → src/service/plan/intent/coldStartProductionPlan.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-15--dep-15-9"></a>dep-15-9 | 混合导入 | `src/service/production/StrictFactExecution.ts:23 → src/service/plan/intent/coldStartProductionPlan.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-15--dep-15-10"></a>dep-15-10 | 混合导入 | `src/service/production/StrictFactExecution.ts:40 → src/service/production/StrictAnalysisContracts.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-15--dep-15-11"></a>dep-15-11 | 类型导入 | `src/service/production/StrictProductionAuthority.ts:2 → src/service/plan/intent/coldStartProductionPlan.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-15--dep-15-12"></a>dep-15-12 | 混合导入 | `src/service/production/StrictProductionAuthority.ts:3 → src/service/production/DurableSemanticDispositionReviewAuthority.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-15--dep-15-13"></a>dep-15-13 | 混合导入 | `src/service/production/StrictProductionAuthority.ts:13 → src/service/production/ProductionPersistenceContracts.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-15--dep-15-14"></a>dep-15-14 | 类型导入 | `src/service/production/StrictProductionAuthority.ts:27 → src/service/production/SemanticDispositionReviewExecution.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-15--dep-15-15"></a>dep-15-15 | 混合导入 | `src/service/production/StrictProductionAuthority.ts:32 → src/service/production/StrictAnalysisContracts.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-15--dep-15-16"></a>dep-15-16 | 混合导入 | `src/service/production/StrictProductionAuthority.ts:62 → src/service/production/StrictFactExecution.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
 
 ## 失败后的状态与恢复责任
 
@@ -4181,7 +4200,7 @@ if (!checkpoint || checkpoint.busy !== 0 || checkpoint.log !== checkpoint.checkp
 
 返回业务旅程：[评审通过后，还要做什么才能发布？ · 形成Serving快照合同，公开route仍显式切换](../../journeys/j04.md#J04-S08)
 
-逐case运行依据（快照）：
+相关运行证据
 
 - [V09-W1 · 旧读事务阻挡主文件追赶，释放reader后checkpoint回执hash匹配当次主文件。](../../evidence/README.md#case-V09-W1) — 恢复验证；所列断言已核验
 - [V09-W3 · writer已提交2行而旧reader只见1行；释放后同context重试，回执hash等于真实主文件。](../../evidence/README.md#case-V09-W3) — 恢复验证；所列断言已核验
@@ -4504,7 +4523,7 @@ assertStrictPersistenceAuthorityV1({
 
 返回业务旅程：[评审通过后，还要做什么才能发布？ · 独立G2与同一fingerprint链绑定](../../journeys/j04.md#J04-S04) · [评审通过后，还要做什么才能发布？ · 准备确定身份并写入或精确恢复](../../journeys/j04.md#J04-S05) · [评审通过后，还要做什么才能发布？ · 把真实读回结果绑定持久化与引用](../../journeys/j04.md#J04-S06)
 
-逐case运行依据（快照）：
+相关运行证据
 
 - [V08-P6 · G1→Admission→G2身份错配在端口访问之前拒绝。](../../evidence/README.md#case-V08-P6) — 拒绝验证；所列断言已核验
 
@@ -4611,7 +4630,7 @@ const existing = await this.#inspectPreparedRecipe(prepared);
 
 返回业务旅程：[评审通过后，还要做什么才能发布？ · 准备确定身份并写入或精确恢复](../../journeys/j04.md#J04-S05)
 
-逐case运行依据（快照）：
+相关运行证据
 
 - [V08-P2 · 精确已有inspection返回recovered，本次不调用create。](../../evidence/README.md#case-V08-P2) — 恢复验证；所列断言已核验
 - [V08-P3 · create夹具先保存内存inspection再抛错；同身份重调recovered，总create仅一次。](../../evidence/README.md#case-V08-P3) — 恢复验证；所列断言已核验
@@ -4661,7 +4680,7 @@ throw new Error('STRICT_PREPARED_PERSISTENCE_UNAUTHORIZED');
 
 返回业务旅程：[评审通过后，还要做什么才能发布？ · 准备确定身份并写入或精确恢复](../../journeys/j04.md#J04-S05)
 
-逐case运行依据（快照）：
+相关运行证据
 
 - [V08-P4 · 授权false或旧revision inspection均拒绝。](../../evidence/README.md#case-V08-P4) — 拒绝验证；所列断言已核验
 
@@ -4710,7 +4729,7 @@ throw new Error('STRICT_PREPARED_PERSISTENCE_DIVERGENCE');
 
 返回业务旅程：[评审通过后，还要做什么才能发布？ · 准备确定身份并写入或精确恢复](../../journeys/j04.md#J04-S05)
 
-逐case运行依据（快照）：
+相关运行证据
 
 - [V08-P4 · 授权false或旧revision inspection均拒绝。](../../evidence/README.md#case-V08-P4) — 拒绝验证；所列断言已核验
 
@@ -4759,7 +4778,7 @@ const strictPayload = assertPreparedRecipeAuthoringProjection(
 
 返回业务旅程：[评审通过后，还要做什么才能发布？ · 准备确定身份并写入或精确恢复](../../journeys/j04.md#J04-S05)
 
-逐case运行依据（快照）：
+相关运行证据
 
 - [V08-P5 · 评审后的payload变化在授权/inspection/create之前拒绝。](../../evidence/README.md#case-V08-P5) — 拒绝验证；所列断言已核验
 
@@ -4808,7 +4827,7 @@ handle.assertRuntime(runtime);
 
 返回业务旅程：[评审通过后，还要做什么才能发布？ · 形成Serving快照合同，公开route仍显式切换](../../journeys/j04.md#J04-S08)
 
-逐case运行依据（快照）：
+相关运行证据
 
 - [V09-W2 · 错配runtime/revision/context不能混用handle或checkpoint；同handle注册的新连接不等于错配。](../../evidence/README.md#case-V09-W2) — 拒绝验证；所列断言已核验
 

@@ -18,10 +18,28 @@ compare:
         result: 产生一条使用反馈
         why: 反馈流程比较两次结果。还应核对规则和检查能力，差集本身无法证明修复原因。
         edge: guard-audit-feedback/GD-06
+  - id: case-13-2
+    title: 同一条边界约束为什么只在一处出现？
+    choices:
+      - when: 传入知识仓储
+        result: 也能选中边界约束
+        why: 对合法状态，仓储允许 kind 为 rule 或 knowledgeType 为 boundary-constraint。仍然要有可执行的 guards。
+        edge: guard-source-selection/RULE-03
+      - when: 只传入数据库
+        result: 按规则类型查询
+        why: 兼容读取只查 kind 为 rule。测试中特意把边界约束的 kind 设为 pattern，因而没有被这一入口选中。
+        edge: guard-source-selection/RULE-04
+      - when: 规则处于衰退观察
+        result: 错误级别降为警告
+        why: 两条路径都能加载 decaying 中的规则，组装时把 error 改为 warning。
+        edge: guard-source-selection/RULE-08
 sourcePaths:
+  - src/domain/knowledge/Lifecycle.ts
   - src/guard.ts
   - src/repository/guard/GuardViolationRepository.ts
   - src/repository/guard/index.ts
+  - src/repository/knowledge/KnowledgeRepositoryImpl.ts
+  - src/repository/search/SearchRepoAdapter.ts
   - src/service/guard/EnhancementGuardRules.ts
   - src/service/guard/ExclusionManager.ts
   - src/service/guard/GuardCheckEngine.ts
@@ -35,14 +53,24 @@ sourcePaths:
   - src/service/guard/ViolationsStore.ts
   - src/service/guard/index.ts
 testPaths:
+  - alembic-core-architecture-atlas/probes/decision-paths.test.ts
   - test/GuardCheckEngine.test.ts
   - test/GuardImmuneSystem.test.ts
   - test/GuardServicePersistence.test.ts
+  - test/support/knowledge-runtime.ts
 consumerRefs:
   - repository: Alembic
     path: lib/injection/modules/GuardModule.ts
     excerpt: "fileStore: ct.get('knowledgeFileWriter'),"
     meaning: 规则生命周期真实注入知识文件真相端口；引擎另接配置、知识仓储与信号
+  - repository: Alembic
+    path: lib/injection/modules/GuardModule.ts
+    excerpt: "knowledgeRepo: ct.get('knowledgeRepository') as KnowledgeRepository,"
+    meaning: 该宿主创建检查引擎时显式传入知识仓储，按仓储的类型条件加载自定义规则。
+  - repository: AlembicPlugin
+    path: lib/injection/modules/GuardModule.ts
+    excerpt: "knowledgeRepo: ct.get('knowledgeRepository') as KnowledgeRepository,"
+    meaning: 该宿主创建检查引擎时显式传入知识仓储，按仓储的类型条件加载自定义规则。
 risks:
   - R03：auditFiles聚合丢层计数/skip，uncertain结果可能仍显示100% checkCoverage。
   - R04：注入/global RegExp跨行复用未清lastIndex，可交替漏报连续命中。
@@ -277,6 +305,172 @@ diagrams:
           assertionExcerpt: "expect(confirmations).toEqual([{ action: 'insert', recipeId:
             'safe-eval-alternative' }]);"
           scenarioKind: positive
+  - id: guard-source-selection
+    title: 同一数据库，为何加载的规则不同？
+    description: 先看引擎构造时有没有注入知识仓储。两条数据库读取路径使用相同的生命周期集合，条目类型条件却有区别。这里讨论的是规则加载，尚未执行匹配。
+    viewType: F1
+    nodes:
+      - id: guard-source-selection-n0
+        label: 构造检查引擎
+        role: entry
+      - id: guard-source-selection-n1
+        label: 注入知识仓储
+        role: service
+      - id: guard-source-selection-n2
+        label: 仅提供数据库
+        role: service
+      - id: guard-source-selection-n3
+        label: 规则或边界约束
+        role: store
+      - id: guard-source-selection-n4
+        label: 只取规则
+        role: store
+      - id: guard-source-selection-n5
+        label: 读取约束里的检查项
+        role: coordinator
+      - id: guard-source-selection-n6
+        label: 保留规则级别
+        role: state
+      - id: guard-source-selection-n7
+        label: 错误降为警告
+        role: state
+    edges:
+      - id: RULE-01
+        from: guard-source-selection-n0
+        to: guard-source-selection-n1
+        label: 优先选择仓储
+        kind: binding
+        source:
+          path: src/service/guard/GuardCheckEngine.ts
+          symbol: GuardCheckEngine
+          excerpt: options.knowledgeRepo ??
+        test:
+          relation: indirect
+          path: alembic-core-architecture-atlas/probes/decision-paths.test.ts
+          caseTitle: distinguishes repository and raw rule selection on the same database
+          anchorSymbol: GuardCheckEngine
+          assertionExcerpt: expect(injected).toEqual([...raw, 'atlas-boundary:error'].sort());
+          assertedBehavior: 两种读取方式都把衰退中的 error 降为 warning。显式标为 pattern 的边界约束只由注入的仓储选中。
+          scenarioKind: observed-boundary
+      - id: RULE-02
+        from: guard-source-selection-n0
+        to: guard-source-selection-n2
+        label: 没有仓储时使用适配器
+        kind: binding
+        source:
+          path: src/service/guard/GuardCheckEngine.ts
+          symbol: GuardCheckEngine
+          excerpt: "? new RawDbGuardAdapter(this.db)"
+        test:
+          relation: indirect
+          path: alembic-core-architecture-atlas/probes/decision-paths.test.ts
+          caseTitle: distinguishes repository and raw rule selection on the same database
+          anchorSymbol: GuardCheckEngine
+          assertionExcerpt: expect(injected).toEqual([...raw, 'atlas-boundary:error'].sort());
+          assertedBehavior: 两种读取方式都把衰退中的 error 降为 warning。显式标为 pattern 的边界约束只由注入的仓储选中。
+          scenarioKind: observed-boundary
+      - id: RULE-03
+        from: guard-source-selection-n1
+        to: guard-source-selection-n3
+        label: 四种状态内放宽类型
+        kind: data
+        source:
+          path: src/repository/knowledge/KnowledgeRepositoryImpl.ts
+          symbol: KnowledgeRepositoryImpl
+          excerpt: eq(knowledgeEntries.knowledgeType, 'boundary-constraint')
+        test:
+          relation: indirect
+          path: alembic-core-architecture-atlas/probes/decision-paths.test.ts
+          caseTitle: distinguishes repository and raw rule selection on the same database
+          anchorSymbol: GuardCheckEngine
+          assertionExcerpt: expect(injected).toEqual([...raw, 'atlas-boundary:error'].sort());
+          assertedBehavior: 两种读取方式都把衰退中的 error 降为 warning。显式标为 pattern 的边界约束只由注入的仓储选中。
+          scenarioKind: observed-boundary
+      - id: RULE-04
+        from: guard-source-selection-n2
+        to: guard-source-selection-n4
+        label: 四种状态内限定类型
+        kind: data
+        source:
+          path: src/repository/search/SearchRepoAdapter.ts
+          symbol: RawDbGuardAdapter
+          excerpt: FROM knowledge_entries WHERE kind = 'rule' AND lifecycle IN
+        test:
+          relation: indirect
+          path: alembic-core-architecture-atlas/probes/decision-paths.test.ts
+          caseTitle: distinguishes repository and raw rule selection on the same database
+          anchorSymbol: GuardCheckEngine
+          assertionExcerpt: expect(injected).toEqual([...raw, 'atlas-boundary:error'].sort());
+          assertedBehavior: 两种读取方式都把衰退中的 error 降为 warning。显式标为 pattern 的边界约束只由注入的仓储选中。
+          scenarioKind: observed-boundary
+      - id: RULE-05
+        from: guard-source-selection-n3
+        to: guard-source-selection-n5
+        label: 解析已保存的约束
+        kind: data
+        source:
+          path: src/service/guard/GuardCheckEngine.ts
+          symbol: GuardCheckEngine
+          excerpt: guards = constraints.guards || [];
+        test:
+          relation: indirect
+          path: alembic-core-architecture-atlas/probes/decision-paths.test.ts
+          caseTitle: distinguishes repository and raw rule selection on the same database
+          anchorSymbol: GuardCheckEngine
+          assertionExcerpt: expect(injected).toEqual([...raw, 'atlas-boundary:error'].sort());
+          assertedBehavior: 两种读取方式都把衰退中的 error 降为 warning。显式标为 pattern 的边界约束只由注入的仓储选中。
+          scenarioKind: observed-boundary
+      - id: RULE-06
+        from: guard-source-selection-n4
+        to: guard-source-selection-n5
+        label: 走同一解析流程
+        kind: data
+        source:
+          path: src/service/guard/GuardCheckEngine.ts
+          symbol: GuardCheckEngine
+          excerpt: guards = constraints.guards || [];
+        test:
+          relation: indirect
+          path: alembic-core-architecture-atlas/probes/decision-paths.test.ts
+          caseTitle: distinguishes repository and raw rule selection on the same database
+          anchorSymbol: GuardCheckEngine
+          assertionExcerpt: expect(injected).toEqual([...raw, 'atlas-boundary:error'].sort());
+          assertedBehavior: 两种读取方式都把衰退中的 error 降为 warning。显式标为 pattern 的边界约束只由注入的仓储选中。
+          scenarioKind: observed-boundary
+      - id: RULE-07
+        from: guard-source-selection-n5
+        to: guard-source-selection-n6
+        label: 其他已指定级别
+        kind: data
+        source:
+          path: src/service/guard/GuardCheckEngine.ts
+          symbol: GuardCheckEngine
+          excerpt: const rawSeverity = (g.severity || 'warning') as string;
+        test:
+          relation: indirect
+          path: alembic-core-architecture-atlas/probes/decision-paths.test.ts
+          caseTitle: distinguishes repository and raw rule selection on the same database
+          anchorSymbol: GuardCheckEngine
+          assertionExcerpt: expect(injected).toEqual([...raw, 'atlas-boundary:error'].sort());
+          assertedBehavior: 两种读取方式都把衰退中的 error 降为 warning。显式标为 pattern 的边界约束只由注入的仓储选中。
+          scenarioKind: observed-boundary
+      - id: RULE-08
+        from: guard-source-selection-n5
+        to: guard-source-selection-n7
+        label: 衰退中且原为错误
+        kind: state
+        source:
+          path: src/service/guard/GuardCheckEngine.ts
+          symbol: GuardCheckEngine
+          excerpt: "severity: isDecaying && rawSeverity === 'error' ? 'warning' : rawSeverity,"
+        test:
+          relation: indirect
+          path: alembic-core-architecture-atlas/probes/decision-paths.test.ts
+          caseTitle: distinguishes repository and raw rule selection on the same database
+          anchorSymbol: GuardCheckEngine
+          assertionExcerpt: expect(injected).toEqual([...raw, 'atlas-boundary:error'].sort());
+          assertedBehavior: 两种读取方式都把衰退中的 error 降为 warning。显式标为 pattern 的边界约束只由注入的仓储选中。
+          scenarioKind: observed-boundary
 configPaths:
   - package.json
   - tsconfig.json
@@ -286,7 +480,7 @@ truthKind: current-code
 baselineCommit: 84fa5b47a656e1fc4b0f93a069fc6ecd964f8cc5
 reviewDepth: L3
 reviewedAt: 2026-12-12
-reviewOrigin: plans/review-2026-12-12/ledger.md
+reviewOrigin: plans/review-2026-12-12/depth.md
 dependencySelection:
   - src/service/guard/GuardCheckEngine.ts
   - src/service/guard/GuardFeedbackLoop.ts
@@ -298,8 +492,8 @@ dependencySelection:
   - src/service/guard/index.ts
   - src/service/search/SearchEngine.ts
   - src/service/search/SearchTypes.ts
-sourceFingerprint: 7b79bd8342607ebd4fccfa01afacfc805d42e9a6d098f529ba521791f80a8031
-contextFingerprint: f8496230c8b5773e9bfcb2f8b03229206894dff3205b6d17be09b1ae13e50fdd
+sourceFingerprint: 93baec16fc310121b3134799a3b46c5312570e7d46312e2a65d39e6a209cc8fc
+contextFingerprint: fea8d738a80a79655692325e4d18c5465937c13a6a7f263a381a46bdc867125c
 moduleDetails:
   - name: 规则选择与regex执行
     entry:
@@ -314,7 +508,8 @@ moduleDetails:
     id: M13-01
     aliases:
       - 规则选择与regex执行
-    graphRefs: []
+    graphRefs:
+      - guard-source-selection
     failureRefs: []
     apiRefs:
       - .
@@ -496,11 +691,36 @@ failureModes:
     apiRefs:
       - .
       - ./guard
+dependencyNotes:
+  - from: src/guard.ts
+    to: src/service/guard/GuardCheckEngine.ts
+    binding: GuardCheckEngine
+    title: 构造参数会改变可见规则
+    text: 同一检查引擎接收知识仓储或数据库。仓储还识别边界约束，原始适配器只查询规则类型。
+    edge: guard-source-selection/RULE-03
 ---
 
 假设检查器找不到“请求缺少超时”的违规。可能代码确实合规，也可能这条规则不适用、表达式无效或分析器不可用。先确认规则执行了没有。
 
 自然语言约定要配有可执行的规则，才能用于检查。检查结果要同时看违规项和无法判断的项目，再比较前后两次结果。
+
+<!-- atlas:decision -->
+
+## 为什么同一份规则库在两个入口里不同？
+
+检查引擎优先使用构造时传入的知识仓储。主应用和插件均显式传入该仓储。只有未传仓储且提供了数据库时，才使用原始数据库适配器。两条路径都按 `GUARD_LIFECYCLES` 过滤，但查询条件并不相同。
+
+| 同一条 active 记录 | 知识仓储 | 原始数据库适配器 |
+| --- | --- | --- |
+| `kind = rule` | 选中 | 选中 |
+| `kind = pattern` 且 `knowledgeType = boundary-constraint` | 选中 | 不选中 |
+| 普通 pattern | 不选中 | 不选中 |
+
+这里特意显式设置 `kind`，因为条目构造时可能按知识类型推导它。实验在同一 SQLite 库中装配两个新引擎，分别加载到 5 条和 4 条样本规则。两边都会把衰退中的 error 降成 warning。[查看实际规则列表](../../evidence/README.md#case-V12-C)
+
+查到条目之后还要解析 `constraints.guards`，再区分正则和语法规则。没有检查项、检查器不可用、成功执行且没有命中，是三种不同情况。数据库规则有缓存，默认有效期 60 秒。排查新规则时先确认使用的实例和刷新时点，再对照文件范围。
+
+<!-- atlas:detail -->
 
 ## 规则与检查的分工
 
@@ -540,6 +760,16 @@ Guard需要分开“规则未进入执行”“规则执行但不命中”“执
 | 检查器不可用 | 实际执行数可能为零 | 需要同时看检查器可用性与不确定项，再解释“没有违规”。 | [G3-E3](#e-r3-guard-uncertainty--G3-E3) |
 | 上次的违规消失 | 产生一条使用反馈 | 反馈流程比较两次结果。还应核对规则和检查能力，差集本身无法证明修复原因。 | [GD-06](#e-guard-audit-feedback--GD-06) |
 
+<a id="case-13-2"></a>
+
+## 情境对照 · 同一条边界约束为什么只在一处出现？
+
+| 条件 | 结果 | 如何理解 | 依据 |
+| --- | --- | --- | --- |
+| 传入知识仓储 | 也能选中边界约束 | 对合法状态，仓储允许 kind 为 rule 或 knowledgeType 为 boundary-constraint。仍然要有可执行的 guards。 | [RULE-03](#e-guard-source-selection--RULE-03) |
+| 只传入数据库 | 按规则类型查询 | 兼容读取只查 kind 为 rule。测试中特意把边界约束的 kind 设为 pattern，因而没有被这一入口选中。 | [RULE-04](#e-guard-source-selection--RULE-04) |
+| 规则处于衰退观察 | 错误级别降为警告 | 两条路径都能加载 decaying 中的规则，组装时把 error 改为 warning。 | [RULE-08](#e-guard-source-selection--RULE-08) |
+
 ## 功能单元与调用接缝
 
 各单元按真实入口拆分职责；门面暴露、内部调用和宿主装配是不同关系。关联图提供相邻阅读上下文，故障产生位置以条目源码为准。
@@ -559,7 +789,11 @@ Guard需要分开“规则未进入执行”“规则执行但不命中”“执
 | 状态与副作用 | 尝试回写guard hits |
 | 能力边界 | disabled/path/test/scope是执行前筛选；无违规不能证明被过滤规则已经执行。 |
 
-关联：未声明跨项关联 · 包入口 [@alembic/core](../../data/public-api.json)、[@alembic/core/guard](../../data/public-api.json)
+关联：[同一数据库，为何加载的规则不同？](README.md#graph-guard-source-selection) · 包入口 [@alembic/core](../../data/public-api.json)、[@alembic/core/guard](../../data/public-api.json)
+
+相关运行证据
+
+- [V12-C · 两种读取方式都把衰退中的 error 降为 warning。显式标为 pattern 的边界约束只由注入的仓储选中。](../../evidence/README.md#case-V12-C) — 边界观察；所列断言已核验
 
 <a id="m-M13-02" class="stable-anchor"></a>
 <a id="ast规则与深层ast检查" class="stable-anchor"></a>
@@ -692,6 +926,52 @@ class n0 entry
 | <a id="e-r3-guard-uncertainty--G3-E4"></a>G3-E4 | 报告保留uncertain条目 | `src/service/guard/UncertaintyCollector.ts#UncertaintyCollector` | none | 报告生成与批量统计完整性是不同保证。 |  |
 | <a id="e-r3-guard-uncertainty--G3-E5"></a>G3-E5 | 使用当前/历史违规差集；能力变化需人工判断 | `src/service/guard/GuardFeedbackLoop.ts#GuardFeedbackLoop` | indirect | auto-confirms Recipe usage when previous violations disappear |  |
 
+<a id="graph-guard-source-selection"></a>
+
+### 同一数据库，为何加载的规则不同？
+
+图 ID：`guard-source-selection` · F1 · 先看引擎构造时有没有注入知识仓储。两条数据库读取路径使用相同的生命周期集合，条目类型条件却有区别。这里讨论的是规则加载，尚未执行匹配。
+
+```mermaid
+flowchart TD
+accTitle: 同一数据库，为何加载的规则不同？
+accDescr: 先看引擎构造时有没有注入知识仓储。两条数据库读取路径使用相同的生命周期集合，条目类型条件却有区别。这里讨论的是规则加载，尚未执行匹配。
+n0["构造检查引擎"]
+n1["注入知识仓储"]
+n2["仅提供数据库"]
+n3["规则或边界约束"]
+n4["只取规则"]
+n5["读取约束里的检查项"]
+n6["保留规则级别"]
+n7["错误降为警告"]
+n0 e0@-->|"优先选择仓储"| n1
+n0 e1@-->|"没有仓储时使用适配器"| n2
+n1 e2@-->|"四种状态内放宽类型"| n3
+n2 e3@-->|"四种状态内限定类型"| n4
+n3 e4@-->|"解析已保存的约束"| n5
+n4 e5@-->|"走同一解析流程"| n5
+n5 e6@-->|"其他已指定级别"| n6
+n5 e7@-->|"衰退中且原为错误"| n7
+classDef entry fill:#e1f1ed,stroke:#44796b,color:#173d33
+classDef host fill:#eef0f8,stroke:#7a85a3,color:#303c5c
+classDef store fill:#e5eff7,stroke:#7596b2,color:#243e54
+classDef error fill:#fff0d9,stroke:#b68a3a,color:#634d29
+class n0 entry
+class n3 store
+class n4 store
+```
+
+| 边 ID | 关系 | 源码定位 | 断言关系 | case / 缺口 | 相关旅程步骤 |
+| --- | --- | --- | --- | --- | --- |
+| <a id="e-guard-source-selection--RULE-01"></a>RULE-01 | 优先选择仓储 | `src/service/guard/GuardCheckEngine.ts#GuardCheckEngine` | indirect | distinguishes repository and raw rule selection on the same database |  |
+| <a id="e-guard-source-selection--RULE-02"></a>RULE-02 | 没有仓储时使用适配器 | `src/service/guard/GuardCheckEngine.ts#GuardCheckEngine` | indirect | distinguishes repository and raw rule selection on the same database |  |
+| <a id="e-guard-source-selection--RULE-03"></a>RULE-03 | 四种状态内放宽类型 | `src/repository/knowledge/KnowledgeRepositoryImpl.ts#KnowledgeRepositoryImpl` | indirect | distinguishes repository and raw rule selection on the same database |  |
+| <a id="e-guard-source-selection--RULE-04"></a>RULE-04 | 四种状态内限定类型 | `src/repository/search/SearchRepoAdapter.ts#RawDbGuardAdapter` | indirect | distinguishes repository and raw rule selection on the same database |  |
+| <a id="e-guard-source-selection--RULE-05"></a>RULE-05 | 解析已保存的约束 | `src/service/guard/GuardCheckEngine.ts#GuardCheckEngine` | indirect | distinguishes repository and raw rule selection on the same database |  |
+| <a id="e-guard-source-selection--RULE-06"></a>RULE-06 | 走同一解析流程 | `src/service/guard/GuardCheckEngine.ts#GuardCheckEngine` | indirect | distinguishes repository and raw rule selection on the same database |  |
+| <a id="e-guard-source-selection--RULE-07"></a>RULE-07 | 其他已指定级别 | `src/service/guard/GuardCheckEngine.ts#GuardCheckEngine` | indirect | distinguishes repository and raw rule selection on the same database |  |
+| <a id="e-guard-source-selection--RULE-08"></a>RULE-08 | 衰退中且原为错误 | `src/service/guard/GuardCheckEngine.ts#GuardCheckEngine` | indirect | distinguishes repository and raw rule selection on the same database |  |
+
 <a id="graph-dependencies-13"></a>
 
 ### 文件依赖精选 · 静态关系
@@ -712,24 +992,24 @@ n6["src/search.ts"]
 n7["guard/index.ts"]
 n8["search/SearchEngine.ts"]
 n9["search/SearchTypes.ts"]
-n4 e0@-->|"type"| n5
-n4 e1@-->|"type"| n6
-n4 e2@-->|"value"| n0
-n4 e3@-->|"re-export"| n7
-n6 e4@-->|"value"| n8
-n6 e5@-->|"type"| n9
-n6 e6@-->|"type-re-export"| n9
-n6 e7@-->|"re-export"| n9
-n0 e8@-->|"type"| n3
-n0 e9@-->|"value"| n3
-n7 e10@-->|"re-export"| n0
-n7 e11@-->|"re-export"| n1
-n7 e12@-->|"re-export"| n2
-n7 e13@-->|"re-export"| n3
-n8 e14@-->|"type"| n9
-n8 e15@-->|"value"| n9
-n8 e16@-->|"type-re-export"| n9
-n8 e17@-->|"re-export"| n9
+n4 e0@-->|"类型导入"| n5
+n4 e1@-->|"类型导入"| n6
+n4 e2@-->|"普通导入"| n0
+n4 e3@-->|"转导出"| n7
+n6 e4@-->|"普通导入"| n8
+n6 e5@-->|"类型导入"| n9
+n6 e6@-->|"类型转导出"| n9
+n6 e7@-->|"转导出"| n9
+n0 e8@-->|"类型导入"| n3
+n0 e9@-->|"普通导入"| n3
+n7 e10@-->|"转导出"| n0
+n7 e11@-->|"转导出"| n1
+n7 e12@-->|"转导出"| n2
+n7 e13@-->|"转导出"| n3
+n8 e14@-->|"类型导入"| n9
+n8 e15@-->|"普通导入"| n9
+n8 e16@-->|"类型转导出"| n9
+n8 e17@-->|"转导出"| n9
 classDef entry fill:#e1f1ed,stroke:#44796b,color:#173d33
 classDef host fill:#eef0f8,stroke:#7a85a3,color:#303c5c
 classDef store fill:#e5eff7,stroke:#7596b2,color:#243e54
@@ -748,24 +1028,28 @@ class n9 store
 
 | 边 ID | 关系 | 源码定位 | 断言关系 | case / 缺口 | 相关旅程步骤 |
 | --- | --- | --- | --- | --- | --- |
-| <a id="e-dependencies-13--dep-13-0"></a>dep-13-0 | type | `src/guard.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-13--dep-13-1"></a>dep-13-1 | type | `src/guard.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-13--dep-13-2"></a>dep-13-2 | value | `src/guard.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-13--dep-13-3"></a>dep-13-3 | re-export | `src/guard.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-13--dep-13-4"></a>dep-13-4 | value | `src/search.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-13--dep-13-5"></a>dep-13-5 | type | `src/search.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-13--dep-13-6"></a>dep-13-6 | type-re-export | `src/search.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-13--dep-13-7"></a>dep-13-7 | re-export | `src/search.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-13--dep-13-8"></a>dep-13-8 | type | `src/service/guard/GuardCheckEngine.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-13--dep-13-9"></a>dep-13-9 | value | `src/service/guard/GuardCheckEngine.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-13--dep-13-10"></a>dep-13-10 | re-export | `src/service/guard/index.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-13--dep-13-11"></a>dep-13-11 | re-export | `src/service/guard/index.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-13--dep-13-12"></a>dep-13-12 | re-export | `src/service/guard/index.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-13--dep-13-13"></a>dep-13-13 | re-export | `src/service/guard/index.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-13--dep-13-14"></a>dep-13-14 | type | `src/service/search/SearchEngine.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-13--dep-13-15"></a>dep-13-15 | value | `src/service/search/SearchEngine.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-13--dep-13-16"></a>dep-13-16 | type-re-export | `src/service/search/SearchEngine.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-13--dep-13-17"></a>dep-13-17 | re-export | `src/service/search/SearchEngine.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-13--dep-13-0"></a>dep-13-0 | 类型导入 | `src/guard.ts:1 → src/events.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-13--dep-13-1"></a>dep-13-1 | 类型导入 | `src/guard.ts:2 → src/search.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-13--dep-13-2"></a>dep-13-2 | 普通导入 | `src/guard.ts:3 → src/service/guard/GuardCheckEngine.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-13--dep-13-3"></a>dep-13-3 | 转导出 | `src/guard.ts:5 → src/service/guard/index.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-13--dep-13-4"></a>dep-13-4 | 普通导入 | `src/search.ts:1 → src/service/search/SearchEngine.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-13--dep-13-5"></a>dep-13-5 | 类型导入 | `src/search.ts:2 → src/service/search/SearchTypes.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-13--dep-13-6"></a>dep-13-6 | 类型转导出 | `src/search.ts:61 → src/service/search/SearchTypes.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-13--dep-13-7"></a>dep-13-7 | 转导出 | `src/search.ts:88 → src/service/search/SearchTypes.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-13--dep-13-8"></a>dep-13-8 | 类型导入 | `src/service/guard/GuardCheckEngine.ts:25 → src/service/guard/UncertaintyCollector.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-13--dep-13-9"></a>dep-13-9 | 普通导入 | `src/service/guard/GuardCheckEngine.ts:26 → src/service/guard/UncertaintyCollector.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-13--dep-13-10"></a>dep-13-10 | 转导出 | `src/service/guard/index.ts:3 → src/service/guard/GuardCheckEngine.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-13--dep-13-11"></a>dep-13-11 | 转导出 | `src/service/guard/index.ts:6 → src/service/guard/GuardFeedbackLoop.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-13--dep-13-12"></a>dep-13-12 | 转导出 | `src/service/guard/index.ts:8 → src/service/guard/GuardService.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-13--dep-13-13"></a>dep-13-13 | 转导出 | `src/service/guard/index.ts:10 → src/service/guard/UncertaintyCollector.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-13--dep-13-14"></a>dep-13-14 | 类型导入 | `src/service/search/SearchEngine.ts:27 → src/service/search/SearchTypes.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-13--dep-13-15"></a>dep-13-15 | 普通导入 | `src/service/search/SearchEngine.ts:47 → src/service/search/SearchTypes.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-13--dep-13-16"></a>dep-13-16 | 类型转导出 | `src/service/search/SearchEngine.ts:50 → src/service/search/SearchTypes.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-13--dep-13-17"></a>dep-13-17 | 转导出 | `src/service/search/SearchEngine.ts:75 → src/service/search/SearchTypes.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+
+### 导入与业务判断
+
+**构造参数会改变可见规则**　同一检查引擎接收知识仓储或数据库。仓储还识别边界约束，原始适配器只查询规则类型。 [导入位置](#e-dependencies-13--dep-13-2) · [业务分支](#e-guard-source-selection--RULE-03)
 
 ## 失败后的状态与恢复责任
 

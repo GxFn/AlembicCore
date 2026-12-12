@@ -8,9 +8,9 @@ export const outcomeLabels: Record<CaseOutcome, string> = {
   'risk-observed': '风险观察',
 };
 const fixtureLabels = {
-  'real-io': '真实 I/O（范围见下方）',
-  'port-contract': '内存 / 注入端口合同',
-  mixed: '真实存储与注入端口混合',
+  'real-io': '真实文件或数据库',
+  'port-contract': '内存或注入端口',
+  mixed: '真实存储与受控输入',
 };
 const cell = (value: unknown) =>
   String(value ?? '')
@@ -22,7 +22,7 @@ const fenced = (value: string, language = '') => {
 };
 export function caseLinksMarkdown(links: CaseEvidenceLink[] = []) {
   return links.length
-    ? '\n\n逐case运行依据（快照）：\n\n' +
+    ? '\n\n相关运行证据\n\n' +
         links
           .map(
             (l) =>
@@ -42,9 +42,7 @@ export function caseEvidenceMarkdown(
   const failureLink = (id: string) => book.failures.find((f) => f.id === id)?.route;
   const moduleLink = (id: string) => book.modules.find((m) => m.id === id)?.route;
   const refs = (ids: string[], resolve: (id: string) => string | undefined) =>
-    ids
-      .map((id) => (resolve(id) ? `[${id}](${convert(resolve(id)!)})` : `\`${id}\``))
-      .join(' · ') || '本case未声明';
+    ids.map((id) => (resolve(id) ? `[${id}](${convert(resolve(id)!)})` : `\`${id}\``)).join(' · ');
   return (
     '\n\n## 逐case业务结论与观察\n\n' +
     run.caseEvidence
@@ -55,7 +53,53 @@ export function caseEvidenceMarkdown(
         const actual = (run.probeObservations ?? []).filter(
           (o) => o && typeof o === 'object' && o.caseId === c.id,
         );
-        return `<a id="case-${c.id}"></a>\n\n### ${c.id} · ${c.claim}\n\n执行核验：${verified ? '所列case与观察匹配' : `本记录不支持当前结论（${run.status}）`}。业务结论类型：**${outcomeLabels[c.outcome]}**。\n\n夹具：${fixtureLabels[c.fixture]}。\n\n| 检查项 | 所列case范围 |\n| --- | --- |\n| 故障 / 前提 | ${cell(c.fault)} |\n| 显式动作 | ${cell(c.action)} |\n| 实际case身份 | \`${c.testFile}\` · ${cell(c.caseTitle)} |\n\n${c.limitations.map((x) => '- ' + x).join('\n')}\n\n断言定位：\`${c.assertion.path ?? c.testFile}\` · \`${c.assertion.caseTitle ?? c.caseTitle}\`\n\n${fenced(c.assertion.assertionExcerpt ?? '', 'ts')}\n\n${actual.length ? `<details><summary>实际状态观察与检查字段</summary>\n\n${fenced(JSON.stringify(actual, null, 2), 'json')}\n\n${c.observationChecks.map((x) => `- \`${x.observationId}.${x.field}\` = \`${JSON.stringify(x)}\``).join('\n')}\n\n</details>` : '该case依据原始Vitest结果和上述断言定位；没有额外探针状态快照。'}\n\n模块：${refs(c.moduleRefs, moduleLink)}\n\n失败：${refs(c.failureRefs, failureLink)}\n\n返回具体步骤：${refs(c.stepRefs, (id) => `#journeys~${id}`)}`;
+        const sections = [
+          `<a id="case-${c.id}"></a>`,
+          `### ${c.id} · ${c.claim}`,
+          `**${outcomeLabels[c.outcome]}** · ${verified ? '测试与所列观察相符' : `本记录不支持当前结论（${run.status}）`} · ${fixtureLabels[c.fixture]}`,
+          `| 核对项 | 本次验证范围 |\n| --- | --- |\n| 前提或故障 | ${cell(c.fault)} |\n| 执行动作 | ${cell(c.action)} |\n| 测试用例 | \`${c.testFile}\` · ${cell(c.caseTitle)} |`,
+          c.limitations.map((x) => '- ' + x).join('\n'),
+        ];
+        if (actual.length) {
+          const read = (o: unknown, field: string) =>
+            field
+              .split('.')
+              .reduce<unknown>(
+                (v, k) =>
+                  v && typeof v === 'object' && Object.hasOwn(v, k)
+                    ? (v as Record<string, unknown>)[k]
+                    : undefined,
+                o,
+              );
+          const rows = c.observationChecks.flatMap((check) => {
+            const record = actual.find((o) => o.observationId === check.observationId);
+            if (!record) return [];
+            const expected =
+              'equals' in check
+                ? JSON.stringify(check.equals)
+                : check.equalsField
+                  ? '等于 ' + check.equalsField
+                  : check.notEqualsField
+                    ? '不同于 ' + check.notEqualsField
+                    : '大于 ' + check.greaterThanField;
+            return [
+              `| \`${cell(check.field)}\` | \`${cell(JSON.stringify(read(record, check.field)))}\` | \`${cell(expected)}\` |`,
+            ];
+          });
+          if (rows.length)
+            sections.push(
+              '| 观察字段 | 实际读回 | 预期或比较条件 |\n| --- | --- | --- |\n' + rows.join('\n'),
+            );
+          sections.push(
+            `<details><summary>展开原始观察字段</summary>\n\n${fenced(JSON.stringify(actual, null, 2), 'json')}\n\n</details>`,
+          );
+        }
+        sections.push(`**断言摘录**\n\n${fenced(c.assertion.assertionExcerpt ?? '', 'ts')}`);
+        if (c.moduleRefs.length) sections.push('相关功能　' + refs(c.moduleRefs, moduleLink));
+        if (c.failureRefs.length) sections.push('失败与恢复　' + refs(c.failureRefs, failureLink));
+        if (c.stepRefs.length)
+          sections.push('回到旅程　' + refs(c.stepRefs, (id) => '#journeys~' + id));
+        return sections.join('\n\n');
       })
       .join('\n\n')
   );

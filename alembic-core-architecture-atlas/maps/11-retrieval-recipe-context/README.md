@@ -18,6 +18,17 @@ compare:
         result: 停止继续召回
         why: 即使结果没有填满，也不能无限扩大查询。检查预算和终止原因。
         edge: r3-retrieval-stop-and-degrade/Q3-E6
+  - id: case-11-2
+    title: 两条知识在两路检索里刚好排反，谁在前面？
+    choices:
+      - when: 两路各占一半
+        result: 分数相同，a 在 b 前
+        why: 向量名次和关键词名次分别为 1、2 与 2、1。两条的总分都为 0.5/61 + 0.5/62，最终按 ID 比较。
+        edge: rank-after-readback/RANK-08
+      - when: 重复命中同一条知识
+        result: 保留名次，不重复加分
+        why: 同一路的多个片段归到同一个条目。合并前先剔除无效条目，再连续编号。
+        edge: rank-after-readback/RANK-06
 sourcePaths:
   - src/domain/recipe-context/RecipeContextContracts.ts
   - src/domain/recipe-context/RecipeContextMap.ts
@@ -70,10 +81,12 @@ sourcePaths:
   - src/shared/recipeTokens.ts
   - src/shared/similarity.ts
 testPaths:
+  - alembic-core-architecture-atlas/probes/decision-paths.test.ts
   - test/KnowledgeRetrievalPolicy.test.ts
   - test/RecipeContextAdapters.test.ts
   - test/RecipeContextService.test.ts
   - test/RecipeRetrievalProduction.test.ts
+  - test/support/knowledge-runtime.ts
 consumerRefs:
   - repository: Alembic
     path: lib/injection/modules/KnowledgeRetrievalModule.ts
@@ -85,39 +98,39 @@ risks:
   - budget达到不等于排名已充分稳定；fallback与筛除诊断必须随结果保留。
 diagrams:
   - id: retrieval-live-truth
-    title: "候选如何变成可用结果"
+    title: 候选如何变成可用结果
     viewType: F1
-    description: "先按身份去重，再读取当前条目并过滤。如果结果还不够，下一轮可以扩大范围，但不会越过预算。"
+    description: 先按身份去重，再读取当前条目并过滤。如果结果还不够，下一轮可以扩大范围，但不会越过预算。
     nodes:
       - id: policy
-        label: "检索策略"
+        label: 检索策略
         role: coordinator
         path: src/service/search/KnowledgeRetrieval.ts
         symbol: KnowledgeRetrievalPolicy
       - id: retriever
-        label: "准备查询"
+        label: 准备查询
         role: service
         path: src/service/search/KnowledgeRetrieval.ts
         symbol: HybridCandidateRetriever
       - id: lanes
-        label: "关键词和向量候选"
+        label: 关键词和向量候选
         role: port
       - id: projector
-        label: "筛选候选"
+        label: 筛选候选
         role: service
         path: src/service/search/KnowledgeRetrieval.ts
         symbol: KnowledgeTruthProjector
       - id: truth
-        label: "当前知识记录"
+        label: 当前知识记录
         role: persistence
       - id: window
-        label: "决定是否继续"
+        label: 决定是否继续
         role: state
     edges:
       - id: RT-01
         from: policy
         to: retriever
-        label: "建立会话"
+        label: 建立会话
         kind: call
         source:
           path: src/service/search/KnowledgeRetrieval.ts
@@ -134,7 +147,7 @@ diagrams:
       - id: RT-02
         from: policy
         to: lanes
-        label: "取一批候选"
+        label: 取一批候选
         kind: call
         source:
           path: src/service/search/KnowledgeRetrieval.ts
@@ -151,7 +164,7 @@ diagrams:
       - id: RT-03
         from: policy
         to: projector
-        label: "提供过滤条件"
+        label: 提供过滤条件
         kind: call
         source:
           path: src/service/search/KnowledgeRetrieval.ts
@@ -168,7 +181,7 @@ diagrams:
       - id: RT-04
         from: projector
         to: truth
-        label: "按条目编号回读"
+        label: 按条目编号回读
         kind: call
         source:
           path: src/service/search/KnowledgeRetrieval.ts
@@ -180,13 +193,12 @@ diagrams:
           caseTitle: refills beyond an orphan-heavy first window until distinct live truth fills topK
           anchorSymbol: KnowledgeRetrievalPolicy
           assertedBehavior: 经policy间接调用projector，孤儿不进入结果
-          assertionExcerpt: expect(result.candidates.map((candidate) => candidate.recipeId)).toEqual([TARGET,
-            'live-b']);
+          assertionExcerpt: expect(result.candidates.map((candidate) => candidate.recipeId)).toEqual([TARGET, 'live-b']);
           scenarioKind: positive
       - id: RT-05
         from: policy
         to: window
-        label: "检查排名和预算"
+        label: 检查排名和预算
         kind: state
         source:
           path: src/service/search/KnowledgeRetrieval.ts
@@ -203,20 +215,27 @@ diagrams:
       - id: RT-06
         from: window
         to: policy
-        label: "预算内扩大范围"
+        label: 预算内扩大范围
         kind: state
         source:
           path: src/service/search/KnowledgeRetrieval.ts
           symbol: KnowledgeRetrievalPolicy
           excerpt: const nextWindow = Math.min(knownBudget, window * 2);
         test:
-          relation: direct
-          path: test/KnowledgeRetrievalPolicy.test.ts
-          caseTitle: refills beyond an orphan-heavy first window until distinct live truth fills topK
-          anchorSymbol: KnowledgeRetrievalPolicy
-          assertedBehavior: 同case构造policy并调用retrieve，孤儿过滤后扩大候选窗口直到两个live Recipe入选
-          assertionExcerpt: expect(result.diagnostics.filteredOrphanCount).toBe(32);
-          scenarioKind: positive
+          relation: indirect
+          path: alembic-core-architecture-atlas/probes/decision-paths.test.ts
+          caseTitle: stops on the raw candidate budget even if no live item survives
+          anchorSymbol: policy
+          assertionExcerpt: |-
+            expect(observed).toEqual({
+                  windows: [4, 8, 10],
+                  returned: 0,
+                  orphans: 10,
+                  limit: true,
+                  rounds: 2,
+                });
+          assertedBehavior: 查询窗口为 4、8、10。没有当前记录可供返回，最后一轮报告 10 个孤立 ID。
+          scenarioKind: observed-boundary
   - id: r3-retrieval-stop-and-degrade
     title: "有一路失败时还能回答吗？"
     description: "一路召回失败时仍可以使用另一路。当前记录无法核对时不交出原始命中，调用方取消则单独终止。"
@@ -343,6 +362,255 @@ diagrams:
           assertedBehavior: 预算32时不再扩窗，仍返回2个候选并标预算终止
           assertionExcerpt: expect(windows).toEqual([32]);
           scenarioKind: budget
+  - id: rank-after-readback
+    title: 为什么原始第一名会消失？
+    description: 先聚合到知识条目，再按当前记录过滤。过滤后两条通道各自重新编号，最后合并贡献。原始相似度和最终分数回答不同问题。
+    viewType: F1
+    nodes:
+      - id: rank-after-readback-n0
+        label: 向量命中
+        role: entry
+      - id: rank-after-readback-n1
+        label: 关键词命中
+        role: entry
+      - id: rank-after-readback-n2
+        label: 按条目编号聚合
+        role: coordinator
+      - id: rank-after-readback-n3
+        label: 读取当前记录
+        role: store
+      - id: rank-after-readback-n4
+        label: 找不到记录
+        role: failure
+      - id: rank-after-readback-n5
+        label: 已弃用或不符合筛选
+        role: failure
+      - id: rank-after-readback-n6
+        label: 两路分别重新排名
+        role: service
+      - id: rank-after-readback-n7
+        label: 按排名合并分数
+        role: service
+      - id: rank-after-readback-n8
+        label: 总分相同时比较编号
+        role: state
+    edges:
+      - id: RANK-01
+        from: rank-after-readback-n0
+        to: rank-after-readback-n2
+        label: 同一条目保留最早名次
+        kind: data
+        source:
+          path: src/service/search/KnowledgeRetrieval.ts
+          symbol: KnowledgeTruthProjector
+          excerpt: evidence.denseCount++;
+        test:
+          relation: indirect
+          path: alembic-core-architecture-atlas/probes/decision-paths.test.ts
+          caseTitle: reassigns ranks after duplicate regions, missing rows and deprecated entries
+          anchorSymbol: projector
+          assertionExcerpt: |-
+            expect(observed).toEqual({
+                  order: ['a', 'b'],
+                  ranks: [
+                    [1, 2],
+                    [2, 1],
+                  ],
+                  orphan: 1,
+                  retired: 1,
+                  aggregated: 1,
+                });
+          assertedBehavior: 去掉孤立和弃用命中后重排名次。同分时按条目 ID 排序。
+          scenarioKind: observed-boundary
+      - id: RANK-02
+        from: rank-after-readback-n1
+        to: rank-after-readback-n2
+        label: 重复命中不重复计分
+        kind: data
+        source:
+          path: src/service/search/KnowledgeRetrieval.ts
+          symbol: KnowledgeTruthProjector
+          excerpt: evidence.sparseCount++;
+        test:
+          relation: indirect
+          path: alembic-core-architecture-atlas/probes/decision-paths.test.ts
+          caseTitle: reassigns ranks after duplicate regions, missing rows and deprecated entries
+          anchorSymbol: projector
+          assertionExcerpt: |-
+            expect(observed).toEqual({
+                  order: ['a', 'b'],
+                  ranks: [
+                    [1, 2],
+                    [2, 1],
+                  ],
+                  orphan: 1,
+                  retired: 1,
+                  aggregated: 1,
+                });
+          assertedBehavior: 去掉孤立和弃用命中后重排名次。同分时按条目 ID 排序。
+          scenarioKind: observed-boundary
+      - id: RANK-03
+        from: rank-after-readback-n2
+        to: rank-after-readback-n3
+        label: 每个编号只查一次
+        kind: call
+        source:
+          path: src/service/search/KnowledgeRetrieval.ts
+          symbol: KnowledgeTruthProjector
+          excerpt: const rows = await this.#truth.findByIds(ids);
+        test:
+          relation: indirect
+          path: alembic-core-architecture-atlas/probes/decision-paths.test.ts
+          caseTitle: reassigns ranks after duplicate regions, missing rows and deprecated entries
+          anchorSymbol: projector
+          assertionExcerpt: |-
+            expect(observed).toEqual({
+                  order: ['a', 'b'],
+                  ranks: [
+                    [1, 2],
+                    [2, 1],
+                  ],
+                  orphan: 1,
+                  retired: 1,
+                  aggregated: 1,
+                });
+          assertedBehavior: 去掉孤立和弃用命中后重排名次。同分时按条目 ID 排序。
+          scenarioKind: observed-boundary
+      - id: RANK-04
+        from: rank-after-readback-n3
+        to: rank-after-readback-n4
+        label: 计作孤立命中
+        kind: state
+        source:
+          path: src/service/search/KnowledgeRetrieval.ts
+          symbol: KnowledgeTruthProjector
+          excerpt: filteredOrphanCount++;
+        test:
+          relation: indirect
+          path: alembic-core-architecture-atlas/probes/decision-paths.test.ts
+          caseTitle: reassigns ranks after duplicate regions, missing rows and deprecated entries
+          anchorSymbol: projector
+          assertionExcerpt: |-
+            expect(observed).toEqual({
+                  order: ['a', 'b'],
+                  ranks: [
+                    [1, 2],
+                    [2, 1],
+                  ],
+                  orphan: 1,
+                  retired: 1,
+                  aggregated: 1,
+                });
+          assertedBehavior: 去掉孤立和弃用命中后重排名次。同分时按条目 ID 排序。
+          scenarioKind: observed-boundary
+      - id: RANK-05
+        from: rank-after-readback-n3
+        to: rank-after-readback-n5
+        label: 检查当前生命周期
+        kind: state
+        source:
+          path: src/service/search/KnowledgeRetrieval.ts
+          symbol: KnowledgeTruthProjector
+          excerpt: if (String(recipe.lifecycle ?? recipe.status ?? '').toLowerCase() === 'deprecated') {
+        test:
+          relation: indirect
+          path: alembic-core-architecture-atlas/probes/decision-paths.test.ts
+          caseTitle: reassigns ranks after duplicate regions, missing rows and deprecated entries
+          anchorSymbol: projector
+          assertionExcerpt: |-
+            expect(observed).toEqual({
+                  order: ['a', 'b'],
+                  ranks: [
+                    [1, 2],
+                    [2, 1],
+                  ],
+                  orphan: 1,
+                  retired: 1,
+                  aggregated: 1,
+                });
+          assertedBehavior: 去掉孤立和弃用命中后重排名次。同分时按条目 ID 排序。
+          scenarioKind: observed-boundary
+      - id: RANK-06
+        from: rank-after-readback-n3
+        to: rank-after-readback-n6
+        label: 只给保留项编号
+        kind: data
+        source:
+          path: src/service/search/KnowledgeRetrieval.ts
+          symbol: assignAuthoritativeRanks
+          excerpt: "[item.id, index + 1]"
+        test:
+          relation: indirect
+          path: alembic-core-architecture-atlas/probes/decision-paths.test.ts
+          caseTitle: reassigns ranks after duplicate regions, missing rows and deprecated entries
+          anchorSymbol: projector
+          assertionExcerpt: |-
+            expect(observed).toEqual({
+                  order: ['a', 'b'],
+                  ranks: [
+                    [1, 2],
+                    [2, 1],
+                  ],
+                  orphan: 1,
+                  retired: 1,
+                  aggregated: 1,
+                });
+          assertedBehavior: 去掉孤立和弃用命中后重排名次。同分时按条目 ID 排序。
+          scenarioKind: observed-boundary
+      - id: RANK-07
+        from: rank-after-readback-n6
+        to: rank-after-readback-n7
+        label: 相加两路贡献
+        kind: data
+        source:
+          path: src/service/search/KnowledgeRetrieval.ts
+          symbol: KnowledgeTruthProjector
+          excerpt: const total = denseContribution + sparseContribution;
+        test:
+          relation: indirect
+          path: alembic-core-architecture-atlas/probes/decision-paths.test.ts
+          caseTitle: reassigns ranks after duplicate regions, missing rows and deprecated entries
+          anchorSymbol: projector
+          assertionExcerpt: |-
+            expect(observed).toEqual({
+                  order: ['a', 'b'],
+                  ranks: [
+                    [1, 2],
+                    [2, 1],
+                  ],
+                  orphan: 1,
+                  retired: 1,
+                  aggregated: 1,
+                });
+          assertedBehavior: 去掉孤立和弃用命中后重排名次。同分时按条目 ID 排序。
+          scenarioKind: observed-boundary
+      - id: RANK-08
+        from: rank-after-readback-n7
+        to: rank-after-readback-n8
+        label: 同分按编号破平局
+        kind: state
+        source:
+          path: src/service/search/KnowledgeRetrieval.ts
+          symbol: KnowledgeTruthProjector
+          excerpt: left.recipeId.localeCompare(right.recipeId)
+        test:
+          relation: indirect
+          path: alembic-core-architecture-atlas/probes/decision-paths.test.ts
+          caseTitle: reassigns ranks after duplicate regions, missing rows and deprecated entries
+          anchorSymbol: projector
+          assertionExcerpt: |-
+            expect(observed).toEqual({
+                  order: ['a', 'b'],
+                  ranks: [
+                    [1, 2],
+                    [2, 1],
+                  ],
+                  orphan: 1,
+                  retired: 1,
+                  aggregated: 1,
+                });
+          assertedBehavior: 去掉孤立和弃用命中后重排名次。同分时按条目 ID 排序。
+          scenarioKind: observed-boundary
 configPaths:
   - package.json
   - tsconfig.json
@@ -352,7 +620,7 @@ truthKind: current-code
 baselineCommit: 84fa5b47a656e1fc4b0f93a069fc6ecd964f8cc5
 reviewDepth: L3
 reviewedAt: 2026-12-12
-reviewOrigin: plans/review-2026-12-12/ledger.md
+reviewOrigin: plans/review-2026-12-12/depth.md
 dependencySelection:
   - src/service/search/KnowledgeRetrieval.ts
   - src/service/recipe-context/handlers/search.ts
@@ -365,7 +633,7 @@ dependencySelection:
   - src/infrastructure/database/drizzle/index.ts
   - src/infrastructure/database/drizzle/schema.ts
 sourceFingerprint: b7e01909348c6fe84d47873a450801b5c1fb15b3bf6f5a8e2a1d520d7b6f8b71
-contextFingerprint: 77e01d873cadec6d41e2b95ea2cd3986a47fe0de92d68b22242b36765a0b535a
+contextFingerprint: 858d1e76b434bb273ec60e509e2f07a7f2d0d6f995da43d240611838bde1b5ae
 moduleDetails:
   - name: 召回会话与embedding熔断
     entry:
@@ -405,6 +673,7 @@ moduleDetails:
       - live-truth投影与聚合
     graphRefs:
       - retrieval-live-truth
+      - rank-after-readback
     failureRefs: []
     apiRefs:
       - .
@@ -578,11 +847,41 @@ failureModes:
     apiRefs:
       - .
       - ./search
+dependencyNotes:
+  - from: src/service/search/SearchEngine.ts
+    to: src/service/search/KnowledgeRetrieval.ts
+    binding: KnowledgeRetrievalPort
+    title: 为什么不能从这条边推断所有搜索都用同一套排名？
+    text: 搜索引擎只导入端口和候选类型，实际检索策略取决于宿主注入和调用路径。下面的排名过程限定于 KnowledgeTruthProjector。
+    edge: rank-after-readback/RANK-06
 ---
 
 向量索引里可能还留着昨天的内容。条目今天已经删除、弃用或移出了查询范围时，检索不应该把它当作当前可用的知识返回。
 
 关键词和向量都只能给出候选。检索端再按条目 ID 查当前记录，去掉不符合条件的条目。过滤会让结果变少，搜索可以在预算内再取一批。
+
+<!-- atlas:decision -->
+
+## 把一次搜索结果手算出来
+
+下面使用 `KnowledgeTruthProjector` 的默认参数，向量权重 `α = 0.5`，排名常量 `k = 60`。向量返回“孤立、已弃用、a、a、b”，关键词返回“b、a”。按知识 ID 聚合后再按当前记录过滤。保留项在各自通道里从 1 重新编号。
+
+| 条目 | 向量名次 | 关键词名次 | 合并得分 |
+| --- | --- | --- | --- |
+| a | 1 | 2 | `0.5 / 61 + 0.5 / 62` |
+| b | 2 | 1 | `0.5 / 62 + 0.5 / 61` |
+
+两项同分时按 `recipeId.localeCompare` 排序，本例 a 在前。重复片段仍可保留为证据，不会在同一通道多得一份排名分。没有命中的通道贡献为零。向量相似度保留在结果中，公式使用的是名次。[核对原始名次和断言](../../evidence/README.md#case-V12-A)
+
+### 为什么已经拿到 K 个结果还要再查
+
+提前停止要保证前 K 项的**成员和顺序**都稳定。算法从后向前计算尚有机会超过当前项的最高分。只有当前分数严格高于所有挑战者上界，才确认这一位稳定。相等时，尚未见到的 ID 仍可能改变次序。
+
+默认初始窗口下限为 32，默认候选预算为 256。第一个窗口取 `max(初始下限, 4 × K)` 与有效预算的较小值。之后成倍扩大，每次受上限约束。实验特意把下限改成 1，要求 1 个结果，上限为 10，三轮分别请求 4、8、10 条。最后一个窗口全是孤立项，诊断报告 **10** 个孤立 ID 和 **2** 次扩窗。不能把三轮相加得到 22 个不同条目。[窗口实验](../../evidence/README.md#case-V12-B)
+
+这些数字适用于上述投影器和策略。搜索引擎也能走其他公开路径，单看[类型导入](#e-dependencies-11--dep-11-3)无法确定实际执行的是哪种排名。
+
+<!-- atlas:detail -->
 
 ## 两层查询入口
 
@@ -622,6 +921,15 @@ R07仍存在：仓储裸文件查询能命中带行范围sourcePath，但handler
 | 数据库回读失败 | 不返回未核对的命中 | 读取失败会留下诊断。未经核对的原始候选不能当作有效知识返回。 | [Q3-E4](#e-r3-retrieval-stop-and-degrade--Q3-E4) |
 | 扩大窗口达到预算 | 停止继续召回 | 即使结果没有填满，也不能无限扩大查询。检查预算和终止原因。 | [Q3-E6](#e-r3-retrieval-stop-and-degrade--Q3-E6) |
 
+<a id="case-11-2"></a>
+
+## 情境对照 · 两条知识在两路检索里刚好排反，谁在前面？
+
+| 条件 | 结果 | 如何理解 | 依据 |
+| --- | --- | --- | --- |
+| 两路各占一半 | 分数相同，a 在 b 前 | 向量名次和关键词名次分别为 1、2 与 2、1。两条的总分都为 0.5/61 + 0.5/62，最终按 ID 比较。 | [RANK-08](#e-rank-after-readback--RANK-08) |
+| 重复命中同一条知识 | 保留名次，不重复加分 | 同一路的多个片段归到同一个条目。合并前先剔除无效条目，再连续编号。 | [RANK-06](#e-rank-after-readback--RANK-06) |
+
 ## 功能单元与调用接缝
 
 各单元按真实入口拆分职责；门面暴露、内部调用和宿主装配是不同关系。关联图提供相邻阅读上下文，故障产生位置以条目源码为准。
@@ -660,9 +968,13 @@ R07仍存在：仓储裸文件查询能命中带行范围sourcePath，但handler
 | 状态与副作用 | 只读；保留region证据与原lane分数 |
 | 能力边界 | 不能把向量存在当知识仍active；truth读取失败交由policy fail-closed。 |
 
-关联：[候选如何变成可用结果](README.md#graph-retrieval-live-truth) · 包入口 [@alembic/core](../../data/public-api.json)、[@alembic/core/search](../../data/public-api.json)
+关联：[候选如何变成可用结果](README.md#graph-retrieval-live-truth) · [为什么原始第一名会消失？](README.md#graph-rank-after-readback) · 包入口 [@alembic/core](../../data/public-api.json)、[@alembic/core/search](../../data/public-api.json)
 
 返回业务旅程：[一条约定怎样从候选变成搜索结果？ · 查询候选，再按 live truth 投影与预算收敛](../../journeys/j01.md#J01-08)
+
+相关运行证据
+
+- [V12-A · 去掉孤立和弃用命中后重排名次。同分时按条目 ID 排序。](../../evidence/README.md#case-V12-A) — 边界观察；所列断言已核验
 
 <a id="m-M11-03" class="stable-anchor"></a>
 <a id="有界top-k策略" class="stable-anchor"></a>
@@ -682,6 +994,10 @@ R07仍存在：仓储裸文件查询能命中带行范围sourcePath，但handler
 关联：[候选如何变成可用结果](README.md#graph-retrieval-live-truth) · [Q3-TRUTH · truth.findByIds/projector抛错](README.md#f-Q3-TRUTH) · [Q3-BUDGET · 候选顺序未证明稳定但window达到预算](README.md#f-Q3-BUDGET) · 包入口 [@alembic/core](../../data/public-api.json)、[@alembic/core/search](../../data/public-api.json)
 
 返回业务旅程：[一条约定怎样从候选变成搜索结果？ · 查询候选，再按 live truth 投影与预算收敛](../../journeys/j01.md#J01-08)
+
+相关运行证据
+
+- [V12-B · 查询窗口为 4、8、10。没有当前记录可供返回，最后一轮报告 10 个孤立 ID。](../../evidence/README.md#case-V12-B) — 边界观察；所列断言已核验
 
 <a id="m-M11-04" class="stable-anchor"></a>
 <a id="recipecontext搜索投影" class="stable-anchor"></a>
@@ -743,7 +1059,7 @@ class n4 store
 | <a id="e-retrieval-live-truth--RT-03"></a>RT-03 | 提供过滤条件 | `src/service/search/KnowledgeRetrieval.ts#KnowledgeRetrievalPolicy` | direct | applies authoritative metadata filters before deciding whether to refill | [J01 · 查询候选，再按 live truth 投影与预算收敛](../../journeys/j01.md#J01-08) |
 | <a id="e-retrieval-live-truth--RT-04"></a>RT-04 | 按条目编号回读 | `src/service/search/KnowledgeRetrieval.ts#KnowledgeTruthProjector` | indirect | refills beyond an orphan-heavy first window until distinct live truth fills topK | [J01 · 查询候选，再按 live truth 投影与预算收敛](../../journeys/j01.md#J01-08) |
 | <a id="e-retrieval-live-truth--RT-05"></a>RT-05 | 检查排名和预算 | `src/service/search/KnowledgeRetrieval.ts#KnowledgeRetrievalPolicy` | direct | refills beyond an orphan-heavy first window until distinct live truth fills topK | [J01 · 查询候选，再按 live truth 投影与预算收敛](../../journeys/j01.md#J01-08) |
-| <a id="e-retrieval-live-truth--RT-06"></a>RT-06 | 预算内扩大范围 | `src/service/search/KnowledgeRetrieval.ts#KnowledgeRetrievalPolicy` | direct | refills beyond an orphan-heavy first window until distinct live truth fills topK | [J01 · 查询候选，再按 live truth 投影与预算收敛](../../journeys/j01.md#J01-08) |
+| <a id="e-retrieval-live-truth--RT-06"></a>RT-06 | 预算内扩大范围 | `src/service/search/KnowledgeRetrieval.ts#KnowledgeRetrievalPolicy` | indirect | stops on the raw candidate budget even if no live item survives | [J01 · 查询候选，再按 live truth 投影与预算收敛](../../journeys/j01.md#J01-08) |
 
 <a id="graph-r3-retrieval-stop-and-degrade"></a>
 
@@ -786,6 +1102,55 @@ class n5 error
 | <a id="e-r3-retrieval-stop-and-degrade--Q3-E5"></a>Q3-E5 | 取消检查独立上抛 | `src/service/search/KnowledgeRetrieval.ts#HybridCandidateRetriever` | indirect | propagates AbortSignal cancellation during candidate collection |  |
 | <a id="e-r3-retrieval-stop-and-degrade--Q3-E6"></a>Q3-E6 | 预算达到停止扩窗 | `src/service/search/KnowledgeRetrieval.ts#KnowledgeRetrievalPolicy` | indirect | reports the budget fallback when a full Top-K remains unstable |  |
 
+<a id="graph-rank-after-readback"></a>
+
+### 为什么原始第一名会消失？
+
+图 ID：`rank-after-readback` · F1 · 先聚合到知识条目，再按当前记录过滤。过滤后两条通道各自重新编号，最后合并贡献。原始相似度和最终分数回答不同问题。
+
+```mermaid
+flowchart TD
+accTitle: 为什么原始第一名会消失？
+accDescr: 先聚合到知识条目，再按当前记录过滤。过滤后两条通道各自重新编号，最后合并贡献。原始相似度和最终分数回答不同问题。
+n0["向量命中"]
+n1["关键词命中"]
+n2["按条目编号聚合"]
+n3["读取当前记录"]
+n4["找不到记录"]
+n5["已弃用或不符合筛选"]
+n6["两路分别重新排名"]
+n7["按排名合并分数"]
+n8["总分相同时比较编号"]
+n0 e0@-->|"同一条目保留最早名次"| n2
+n1 e1@-->|"重复命中不重复计分"| n2
+n2 e2@-->|"每个编号只查一次"| n3
+n3 e3@-->|"计作孤立命中"| n4
+n3 e4@-->|"检查当前生命周期"| n5
+n3 e5@-->|"只给保留项编号"| n6
+n6 e6@-->|"相加两路贡献"| n7
+n7 e7@-->|"同分按编号破平局"| n8
+classDef entry fill:#e1f1ed,stroke:#44796b,color:#173d33
+classDef host fill:#eef0f8,stroke:#7a85a3,color:#303c5c
+classDef store fill:#e5eff7,stroke:#7596b2,color:#243e54
+classDef error fill:#fff0d9,stroke:#b68a3a,color:#634d29
+class n0 entry
+class n1 entry
+class n3 store
+class n4 error
+class n5 error
+```
+
+| 边 ID | 关系 | 源码定位 | 断言关系 | case / 缺口 | 相关旅程步骤 |
+| --- | --- | --- | --- | --- | --- |
+| <a id="e-rank-after-readback--RANK-01"></a>RANK-01 | 同一条目保留最早名次 | `src/service/search/KnowledgeRetrieval.ts#KnowledgeTruthProjector` | indirect | reassigns ranks after duplicate regions, missing rows and deprecated entries |  |
+| <a id="e-rank-after-readback--RANK-02"></a>RANK-02 | 重复命中不重复计分 | `src/service/search/KnowledgeRetrieval.ts#KnowledgeTruthProjector` | indirect | reassigns ranks after duplicate regions, missing rows and deprecated entries |  |
+| <a id="e-rank-after-readback--RANK-03"></a>RANK-03 | 每个编号只查一次 | `src/service/search/KnowledgeRetrieval.ts#KnowledgeTruthProjector` | indirect | reassigns ranks after duplicate regions, missing rows and deprecated entries |  |
+| <a id="e-rank-after-readback--RANK-04"></a>RANK-04 | 计作孤立命中 | `src/service/search/KnowledgeRetrieval.ts#KnowledgeTruthProjector` | indirect | reassigns ranks after duplicate regions, missing rows and deprecated entries |  |
+| <a id="e-rank-after-readback--RANK-05"></a>RANK-05 | 检查当前生命周期 | `src/service/search/KnowledgeRetrieval.ts#KnowledgeTruthProjector` | indirect | reassigns ranks after duplicate regions, missing rows and deprecated entries |  |
+| <a id="e-rank-after-readback--RANK-06"></a>RANK-06 | 只给保留项编号 | `src/service/search/KnowledgeRetrieval.ts#assignAuthoritativeRanks` | indirect | reassigns ranks after duplicate regions, missing rows and deprecated entries |  |
+| <a id="e-rank-after-readback--RANK-07"></a>RANK-07 | 相加两路贡献 | `src/service/search/KnowledgeRetrieval.ts#KnowledgeTruthProjector` | indirect | reassigns ranks after duplicate regions, missing rows and deprecated entries |  |
+| <a id="e-rank-after-readback--RANK-08"></a>RANK-08 | 同分按编号破平局 | `src/service/search/KnowledgeRetrieval.ts#KnowledgeTruthProjector` | indirect | reassigns ranks after duplicate regions, missing rows and deprecated entries |  |
+
 <a id="graph-dependencies-11"></a>
 
 ### 文件依赖精选 · 静态关系
@@ -801,10 +1166,10 @@ n1["search/SearchEngine.ts"]
 n2["sourceref/RecipeSourceRefRepository.ts"]
 n3["drizzle/index.ts"]
 n4["drizzle/schema.ts"]
-n3 e0@-->|"value"| n4
-n2 e1@-->|"type"| n3
-n2 e2@-->|"value"| n4
-n1 e3@-->|"type"| n0
+n3 e0@-->|"普通导入"| n4
+n2 e1@-->|"类型导入"| n3
+n2 e2@-->|"普通导入"| n4
+n1 e3@-->|"类型导入"| n0
 classDef entry fill:#e1f1ed,stroke:#44796b,color:#173d33
 classDef host fill:#eef0f8,stroke:#7a85a3,color:#303c5c
 classDef store fill:#e5eff7,stroke:#7596b2,color:#243e54
@@ -818,10 +1183,14 @@ class n4 store
 
 | 边 ID | 关系 | 源码定位 | 断言关系 | case / 缺口 | 相关旅程步骤 |
 | --- | --- | --- | --- | --- | --- |
-| <a id="e-dependencies-11--dep-11-0"></a>dep-11-0 | value | `src/infrastructure/database/drizzle/index.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-11--dep-11-1"></a>dep-11-1 | type | `src/repository/sourceref/RecipeSourceRefRepository.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-11--dep-11-2"></a>dep-11-2 | value | `src/repository/sourceref/RecipeSourceRefRepository.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-11--dep-11-3"></a>dep-11-3 | type | `src/service/search/SearchEngine.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-11--dep-11-0"></a>dep-11-0 | 普通导入 | `src/infrastructure/database/drizzle/index.ts:11 → src/infrastructure/database/drizzle/schema.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-11--dep-11-1"></a>dep-11-1 | 类型导入 | `src/repository/sourceref/RecipeSourceRefRepository.ts:11 → src/infrastructure/database/drizzle/index.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-11--dep-11-2"></a>dep-11-2 | 普通导入 | `src/repository/sourceref/RecipeSourceRefRepository.ts:12 → src/infrastructure/database/drizzle/schema.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-11--dep-11-3"></a>dep-11-3 | 类型导入 | `src/service/search/SearchEngine.ts:24 → src/service/search/KnowledgeRetrieval.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+
+### 导入与业务判断
+
+**为什么不能从这条边推断所有搜索都用同一套排名？**　搜索引擎只导入端口和候选类型，实际检索策略取决于宿主注入和调用路径。下面的排名过程限定于 KnowledgeTruthProjector。 [导入位置](#e-dependencies-11--dep-11-3) · [业务分支](#e-rank-after-readback--RANK-06)
 
 ## 失败后的状态与恢复责任
 
@@ -957,6 +1326,10 @@ candidate收集时signal取消，拒绝原始reason而不返回正常候选（ne
 关联：[有界Top-K策略](README.md#m-M11-03) · [候选如何变成可用结果](README.md#graph-retrieval-live-truth) · 包入口 [@alembic/core](../../data/public-api.json)、[@alembic/core/search](../../data/public-api.json)
 
 返回业务旅程：[一条约定怎样从候选变成搜索结果？ · 查询候选，再按 live truth 投影与预算收敛](../../journeys/j01.md#J01-08)
+
+相关运行证据
+
+- [V12-B · 查询窗口为 4、8、10。没有当前记录可供返回，最后一轮报告 10 个孤立 ID。](../../evidence/README.md#case-V12-B) — 边界观察；所列断言已核验
 
 断言关系：**indirect**。`test/KnowledgeRetrievalPolicy.test.ts` · `reports the budget fallback when a full Top-K remains unstable`
 

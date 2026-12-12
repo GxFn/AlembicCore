@@ -370,7 +370,7 @@ truthKind: current-code
 baselineCommit: 84fa5b47a656e1fc4b0f93a069fc6ecd964f8cc5
 reviewDepth: L3
 reviewedAt: 2026-12-12
-reviewOrigin: plans/review-2026-12-12/ledger.md
+reviewOrigin: plans/review-2026-12-12/depth.md
 dependencySelection:
   - src/infrastructure/database/openAlembicDatabase.ts
   - src/infrastructure/database/DatabaseConnection.ts
@@ -677,31 +677,54 @@ failureModes:
 
 默认打开流程等待迁移完成，再把连接交给调用方。只有显式关闭迁移时才会跳过这一步。调用方还负责在不再使用时释放连接。
 
+<!-- atlas:decision -->
+
+## 两种事务边界，决定了两种恢复方法
+
+数据库迁移按文件去掉扩展名得到版本。打开时先查 `schema_migrations`，只有未登记的版本才执行。迁移逻辑与版本登记在**同一份迁移的事务**内完成。因此第三份迁移失败时，前两份已经成功的版本仍然可能存在。下次打开会逐个核对记录。[迁移追踪](#e-migration-replay-state--migration-transaction-record)
+
+批量知识写入则要同时面对文件和 SQLite。`KnowledgeUnitOfWork` 先执行文件操作。若中途失败，它会反向遍历已经完成的操作。
+
+| 已执行的操作 | 补偿时能做什么 |
+| --- | --- |
+| 写入或覆盖 | 保留现有文件。缺少覆盖前的快照，删掉它也可能删掉原有知识 |
+| 删除 | 尝试用该条目的内容重新持久化，补偿本身也可能失败 |
+| 移动 | 记录无法自动撤回的情况，留待核对 |
+
+若文件全部成功而数据库事务失败，走[文件与索引分歧](#e-knowledge-uow-partial-compensation--UOW-R4)。单条异步写入另由 [commitKnowledgeWrite](../10-knowledge-authoring-persistence/README.md#e-knowledge-create--KW-03) 协调，不应拿批次补偿规则推断它自动回滚。
+
+### 复用一条 SQL 的条件
+
+[预编译语句缓存](#m-M03-04)按连接对象和完整 SQL 字符串查找，参数值不参与键的计算。同一连接上的两次参数化查询可以复用已经编译的语句，但仍然要各自执行。另一个连接即便打开同一文件也不会共用这条语句。
+
+每个连接最多缓存 **128 条**。命中时会把这一项放到队尾。加入第 129 个不同的 SQL 时，淘汰最久未使用的项。这里缓存的是预编译语句，查询返回的数据不在缓存中。
+
+<!-- atlas:detail -->
+
 ## 实现与调用边界
 
-数据库公共入口把原生 SQLite、Drizzle 和生命周期收拢到一个 handle。openAlembicDatabase 创建 DatabaseConnection、await connect，默认跑迁移后返回 connection/sqlite/drizzle/migrated/close；runMigrations=false 是明确绕过迁移的调用选择。连接路径优先采用注入 WorkspaceResolver 的 dataRoot，宿主缺失多根数据根而落到排除项目时拒绝；普通排除项目有带诊断的临时库重定向，不能把所有路径都描述成默认项目数据库。
+`openAlembicDatabase` 返回一组可配合使用的对象。需要执行原始 SQL 时使用 `sqlite`，需要基于表结构的查询时用 `drizzle`，装配仓储则把 `connection` 传给 `createAlembicRepositories`。主应用在 `InfraModule` 里缓存这组仓储。不能仅凭构造了一个仓储判断迁移已经完成。
 
-连接初始化设 WAL、foreign_keys 和 3 秒 busy_timeout。其并发合同是一写多读和有限锁等待，没有应用层重试退避。Drizzle 与 root 登记全部成功才发布对象状态，初始化失败关闭尚未发布的 native handle；已连接实例重复 connect 被拒绝。close 释放缓存、数据库和 root 登记，外层仍负责选择关闭时机。
+### 连接何时可用
 
-迁移按现存文件名排序，允许编号空洞，并在 schema_migrations 中按名称登记。每一文件的 SQL/JS 变更与 tracking row 在同一 SQLite transaction，已记录文件跳过；这不是所有迁移的一次整体事务。中途失败会保留之前成功的 migration，修复后重跑依赖各迁移的幂等语义。open 包装层在迁移异常时主动 close 并继续抛错；不自动删库或回退旧 schema。
+1. `connect` 拒绝在同一个活动实例上再次连接。注入工作区解析器时优先采用数据根，相对数据库路径才以这个根为基准展开。
+2. 如果最终根目录属于排除项目，带项目范围的连接会报告数据根丢失并停止。普通排除项目则有临时库重定向路径。因此两个宿主使用同一相对路径，未必会打开同一个文件。
+3. 初始化设置 WAL、外键检查和 3 秒的忙等待。忙等待给持锁者留出释放时间，不代表应用层会重试整批操作。Drizzle 初始化和根目录登记完成后，连接对象才对外可用。
+4. 默认等待数据库迁移。跳过迁移时，`migrated` 为 false。已打开的连接在迁移阶段抛错时由打开流程关闭。连接阶段本身发生的局部初始化错误，则由 `DatabaseConnection` 清理。
 
-createAlembicRepositories 消费同一 handle，验证 getDb/getDrizzle 后装配仓储束。知识、关系、代码实体、生成快照、Guard、记忆、会话、SourceGraph、proposal、warning、生命周期、checkpoint、coverage 和 sourceRef 各有自己的 owner。Main 的 InfraModule 缓存这个 bundle 并向业务 service 注入具体仓储，避免外层拿 schema 表重装配 Core。
+### 哪些东西可以重建
 
-知识内容在配置 fileStore 的路径以 Markdown 为持久真相，SQLite 条目可以通过 sync 重建；但 proposal、coverage、会话与代际等持久数据有独立责任，因此整库不能称为可随时抛弃的缓存。仓储直接 CRUD 也不等价于 KnowledgeService 的 file-first 提交。检查一致性时应进入对应专题，核对输入、状态变化和恢复入口，而不是仅看 SQL 调用成功。
+配有文件存储时，知识正文与状态先写 Markdown，数据库中的对应知识行可走同步路径恢复。提案、覆盖记录、会话和源码代际各有自己的存储与恢复条件。重新扫描知识文件无法恢复整个数据库。
+
+关闭连接会关闭原生句柄、清空该实例的数据库和 Drizzle 引用，并移除活动根登记。私有版本另有根目录撤销逻辑。语句缓存按连接对象隔离，关闭过程没有调用测试用的缓存重置函数。
 
 ## 视图与术语
 
-本页手工图描述已核对的关系与关键分叉；F1 也承担所列调用范围的业务纵切（V0）阅读，不能推出未画出的宿主自动调度。F0 文件依赖精选由同页选择集和 TypeScript 导入图生成，不是运行时轨迹。S0/R0 只描述正文指定的 owner、状态和恢复前提。公开 API、全部文件及变更影响见阅读器的对应入口。
-
-`source` 为代码来源，`direct` 为直接绑定调用及断言，`indirect` 为经 helper/fixture 或间接行为的断言，`none` 为明确未覆盖。正文中的“宿主”指真实外层装配，不属于 Core 内部运行时。
+[连接与迁移](#graph-database-open-and-bind)说明如何取得可用连接。[迁移版本表](#graph-migration-replay-state)说明重开时如何跳过已执行项。[文件补偿](#graph-knowledge-uow-partial-compensation)回答失败后哪些内容仍可能留在磁盘。
 
 ## 模块协作与恢复边界深化
 
-理解持久化应区分三种提交边界：DatabaseConnection只发布一个初始化完整的handle；migration以每个文件为事务；KnowledgeUnitOfWork以DB批次为事务，却不能让之前文件效果成为同一事务。把它们画成单一“原子保存”会掩盖可恢复状态。
-
-UoW的失败补偿尤其有限：write可能覆盖旧内容且没有字节快照，所以保留；move不反向移动而是告警；delete才尝试通过fileStore.persist恢复。补偿失败被记录但不替代最初FileWriteError。DB阶段抛DivergenceError时，已经完成的文件同样保留，reconcileVia只是供调用者决定显式sync的指引。
-
-数据库重连也不能用new实例或重复connect去隐藏活动句柄。当前实例在close后可重新连接；私有revision还另外拥有root撤销机制。PreparedStatementCache只是按连接对象复用prepare成本，不持有持久真相，不会让已关闭或被撤销的native对象恢复可用。
+排查打开失败先确认实际数据根和最后一次登记的迁移版本。排查知识批次失败则先读失败类型。文件阶段的错误需要核对已完成操作和补偿结果。数据库阶段的分歧需要查条目 ID、源文件和修复入口。`reconcileVia` 提供恢复方法的名称，调用方仍需自己决定何时执行。
 
 <!-- atlas:generated:start -->
 
@@ -969,20 +992,20 @@ n6["sync/SyncRepoAdapter.ts"]
 n7["shared/isOwnDevRepo.ts"]
 n8["shared/PathGuard.ts"]
 n9["shared/WorkspaceResolver.ts"]
-n1 e0@-->|"value"| n7
-n1 e1@-->|"value"| n8
-n1 e2@-->|"type"| n9
-n1 e3@-->|"mixed"| n2
-n2 e4@-->|"value"| n3
-n0 e5@-->|"type"| n9
-n0 e6@-->|"mixed"| n1
-n0 e7@-->|"type"| n2
-n4 e8@-->|"value"| n5
-n4 e9@-->|"mixed"| n6
-n5 e10@-->|"type"| n2
-n5 e11@-->|"value"| n2
-n5 e12@-->|"value"| n3
-n8 e13@-->|"value"| n7
+n1 e0@-->|"普通导入"| n7
+n1 e1@-->|"普通导入"| n8
+n1 e2@-->|"类型导入"| n9
+n1 e3@-->|"混合导入"| n2
+n2 e4@-->|"普通导入"| n3
+n0 e5@-->|"类型导入"| n9
+n0 e6@-->|"混合导入"| n1
+n0 e7@-->|"类型导入"| n2
+n4 e8@-->|"普通导入"| n5
+n4 e9@-->|"混合导入"| n6
+n5 e10@-->|"类型导入"| n2
+n5 e11@-->|"普通导入"| n2
+n5 e12@-->|"普通导入"| n3
+n8 e13@-->|"普通导入"| n7
 classDef entry fill:#e1f1ed,stroke:#44796b,color:#173d33
 classDef host fill:#eef0f8,stroke:#7a85a3,color:#303c5c
 classDef store fill:#e5eff7,stroke:#7596b2,color:#243e54
@@ -1001,20 +1024,20 @@ class n9 store
 
 | 边 ID | 关系 | 源码定位 | 断言关系 | case / 缺口 | 相关旅程步骤 |
 | --- | --- | --- | --- | --- | --- |
-| <a id="e-dependencies-03--dep-03-0"></a>dep-03-0 | value | `src/infrastructure/database/DatabaseConnection.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-03--dep-03-1"></a>dep-03-1 | value | `src/infrastructure/database/DatabaseConnection.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-03--dep-03-2"></a>dep-03-2 | type | `src/infrastructure/database/DatabaseConnection.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-03--dep-03-3"></a>dep-03-3 | mixed | `src/infrastructure/database/DatabaseConnection.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-03--dep-03-4"></a>dep-03-4 | value | `src/infrastructure/database/drizzle/index.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-03--dep-03-5"></a>dep-03-5 | type | `src/infrastructure/database/openAlembicDatabase.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-03--dep-03-6"></a>dep-03-6 | mixed | `src/infrastructure/database/openAlembicDatabase.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-03--dep-03-7"></a>dep-03-7 | type | `src/infrastructure/database/openAlembicDatabase.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-03--dep-03-8"></a>dep-03-8 | value | `src/repositories.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-03--dep-03-9"></a>dep-03-9 | mixed | `src/repositories.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-03--dep-03-10"></a>dep-03-10 | type | `src/repository/knowledge/KnowledgeRepositoryImpl.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-03--dep-03-11"></a>dep-03-11 | value | `src/repository/knowledge/KnowledgeRepositoryImpl.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-03--dep-03-12"></a>dep-03-12 | value | `src/repository/knowledge/KnowledgeRepositoryImpl.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-03--dep-03-13"></a>dep-03-13 | value | `src/shared/PathGuard.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-03--dep-03-0"></a>dep-03-0 | 普通导入 | `src/infrastructure/database/DatabaseConnection.ts:9 → src/shared/isOwnDevRepo.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-03--dep-03-1"></a>dep-03-1 | 普通导入 | `src/infrastructure/database/DatabaseConnection.ts:10 → src/shared/PathGuard.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-03--dep-03-2"></a>dep-03-2 | 类型导入 | `src/infrastructure/database/DatabaseConnection.ts:11 → src/shared/WorkspaceResolver.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-03--dep-03-3"></a>dep-03-3 | 混合导入 | `src/infrastructure/database/DatabaseConnection.ts:12 → src/infrastructure/database/drizzle/index.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-03--dep-03-4"></a>dep-03-4 | 普通导入 | `src/infrastructure/database/drizzle/index.ts:11 → src/infrastructure/database/drizzle/schema.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-03--dep-03-5"></a>dep-03-5 | 类型导入 | `src/infrastructure/database/openAlembicDatabase.ts:1 → src/shared/WorkspaceResolver.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-03--dep-03-6"></a>dep-03-6 | 混合导入 | `src/infrastructure/database/openAlembicDatabase.ts:2 → src/infrastructure/database/DatabaseConnection.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-03--dep-03-7"></a>dep-03-7 | 类型导入 | `src/infrastructure/database/openAlembicDatabase.ts:3 → src/infrastructure/database/drizzle/index.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-03--dep-03-8"></a>dep-03-8 | 普通导入 | `src/repositories.ts:72 → src/repository/knowledge/KnowledgeRepositoryImpl.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-03--dep-03-9"></a>dep-03-9 | 混合导入 | `src/repositories.ts:102 → src/repository/sync/SyncRepoAdapter.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-03--dep-03-10"></a>dep-03-10 | 类型导入 | `src/repository/knowledge/KnowledgeRepositoryImpl.ts:6 → src/infrastructure/database/drizzle/index.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-03--dep-03-11"></a>dep-03-11 | 普通导入 | `src/repository/knowledge/KnowledgeRepositoryImpl.ts:7 → src/infrastructure/database/drizzle/index.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-03--dep-03-12"></a>dep-03-12 | 普通导入 | `src/repository/knowledge/KnowledgeRepositoryImpl.ts:8 → src/infrastructure/database/drizzle/schema.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-03--dep-03-13"></a>dep-03-13 | 普通导入 | `src/shared/PathGuard.ts:27 → src/shared/isOwnDevRepo.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
 
 ## 失败后的状态与恢复责任
 

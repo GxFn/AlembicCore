@@ -111,7 +111,7 @@ export function runsPage(book: BookIndex) {
     .map(
       (r) =>
         runCard(book, r) +
-        `<div class="prose case-proofs">${r.caseEvidence?.length ? renderMarkdown(caseEvidenceMarkdown(r, book).replaceAll('本case未声明', '')) : ''}</div>`,
+        `<div class="prose case-proofs">${r.caseEvidence?.length ? renderMarkdown(caseEvidenceMarkdown(r, book)) : ''}</div>`,
     )
     .join('')}`;
 }

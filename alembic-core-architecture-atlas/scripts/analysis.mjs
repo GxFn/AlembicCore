@@ -265,3 +265,152 @@ export function inspectSourceAnchor(analysis, anchor) {
   });
   return matched ? [] : ['source-excerpt-outside-owner'];
 }
+
+// 只为 F0 已选的模块关系提取绑定。用同一个 Checker 的符号身份消除同名局部变量、
+// 字符串和注释误命中。导入语句本身不是一次业务调用，返回的是可查证的引用位置。
+export function addImportSites(analysis, selections) {
+  const { checker, sourceFiles, imports, root } = analysis;
+  const byFile = new Map();
+  for (const edge of imports) {
+    if (!edge.to || !selections.some((paths) => paths.has(edge.from) && paths.has(edge.to)))
+      continue;
+    if (!byFile.has(edge.from)) byFile.set(edge.from, []);
+    byFile.get(edge.from).push(edge);
+  }
+  for (const [file, edges] of byFile) {
+    const sf = sourceFiles.get(file);
+    const listed = new Map();
+    const lines = sf.text.split(/\r?\n/);
+    const lineOf = (node) => sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
+    for (const node of sf.statements) {
+      const input = ts.isImportDeclaration(node);
+      if (!input && !ts.isExportDeclaration(node)) continue;
+      const edge = edges.find((e) => e.line === lineOf(node) && e.excerpt === node.getText(sf));
+      if (!edge) continue;
+      const bindings = [];
+      const record = (id, imported, explicitType) => {
+        const symbol = checker.getSymbolAtLocation(id);
+        if (!symbol) return;
+        const target =
+          symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol;
+        const declaration = target.valueDeclaration ?? target.declarations?.[0];
+        const binding = { name: imported, local: id.text, typeOnly: !!explicitType, sites: [] };
+        if (declaration) {
+          const path = rel(root, declaration.getSourceFile().fileName);
+          // 只链接正式库存内的声明，外部库和编译产物不伪装成可读项目源码。
+          if (sourceFiles.has(path)) {
+            // 仅展示单一短常量的完整声明，不把类体、模块全文或截断 JSON 当作定义。
+            const statement =
+              ts.isVariableDeclaration(declaration) &&
+              ts.isVariableDeclarationList(declaration.parent) &&
+              declaration.parent.declarations.length === 1 &&
+              ts.isVariableStatement(declaration.parent.parent)
+                ? declaration.parent.parent
+                : null;
+            const excerpt =
+              statement && statement.getWidth() <= 260 ? statement.getText() : undefined;
+            binding.definition = {
+              path,
+              ...(excerpt ? { excerpt } : {}),
+              line:
+                declaration.getSourceFile().getLineAndCharacterOfPosition(declaration.getStart())
+                  .line + 1,
+            };
+          }
+        }
+        bindings.push(binding);
+        if (input) listed.set(symbol, binding);
+      };
+      const clause = input ? node.importClause : node.exportClause;
+      if (!clause) continue;
+      const names = input ? clause.namedBindings : clause;
+      const typeOnly = input ? clause.isTypeOnly : node.isTypeOnly;
+      if (input && clause.name) record(clause.name, 'default', typeOnly);
+      if (names) {
+        if (ts.isNamedExports(names) || ts.isNamedImports(names)) {
+          for (const spec of names.elements)
+            record(spec.name, (spec.propertyName ?? spec.name).text, typeOnly || spec.isTypeOnly);
+        } else record(names.name, '*', typeOnly);
+      }
+      if (bindings.length) edge.bindings = bindings;
+    }
+    if (!listed.size) continue;
+    walk(sf, (node) => {
+      if (!ts.isIdentifier(node) || ts.findAncestor(node, ts.isImportDeclaration)) return;
+      // 局部简写属性和本地再导出引用的是值符号，属性名、别名声明与其分开处理。
+      let symbol;
+      if (ts.isShorthandPropertyAssignment(node.parent))
+        symbol = checker.getShorthandAssignmentValueSymbol(node.parent);
+      else if (ts.isExportSpecifier(node.parent)) {
+        if (
+          node !== (node.parent.propertyName ?? node.parent.name) ||
+          node.parent.parent.parent.moduleSpecifier
+        )
+          return;
+        symbol = checker.getExportSpecifierLocalTargetSymbol(node.parent);
+      } else symbol = checker.getSymbolAtLocation(node);
+      const binding = listed.get(symbol);
+      if (!binding) return;
+      const scope = ts.findAncestor(
+        node,
+        (p) =>
+          ts.isMethodDeclaration(p) ||
+          ts.isFunctionDeclaration(p) ||
+          ts.isConstructorDeclaration(p),
+      );
+      const owner =
+        scope ??
+        ts.findAncestor(
+          node,
+          (p) =>
+            !!p.name &&
+            (ts.isVariableDeclaration(p) ||
+              ts.isPropertyDeclaration(p) ||
+              ts.isInterfaceDeclaration(p) ||
+              ts.isTypeAliasDeclaration(p) ||
+              ts.isClassDeclaration(p)),
+        );
+      const line = lineOf(node);
+      const name =
+        scope && ts.isConstructorDeclaration(scope) ? 'constructor' : owner?.name?.getText(sf);
+      const parent = scope && ts.findAncestor(scope, ts.isClassDeclaration)?.name?.getText(sf);
+      // 多行调用只看参数所在行常丢掉方法名。短调用同时保留原始上下文，引用行仍指向标识符。
+      const call = ts.findAncestor(node, (p) => ts.isCallExpression(p) || ts.isNewExpression(p));
+      const callText = call?.getText(sf);
+      const excerpt =
+        callText && callText.length <= 240 && callText.includes('\n')
+          ? callText
+          : lines[line - 1].trim();
+      if (binding.sites.at(-1)?.line !== line)
+        binding.sites.push({
+          line,
+          owner: [parent, name].filter(Boolean).join('.') || '<module>',
+          excerpt,
+        });
+    });
+  }
+  return analysis;
+}
+// 行号只从当前指纹匹配的原文派生。遇到同一摘录在文件内重复，不猜其中某一处。
+export function withExactLines(doc, analysis, freshness) {
+  if (freshness !== 'matched') return { ...doc, freshness };
+  const attach = (record, excerpt) => {
+    const sf = analysis.sourceFiles.get(record.path);
+    if (!sf || !excerpt) return record;
+    const offset = sf.text.indexOf(excerpt);
+    if (offset < 0 || sf.text.lastIndexOf(excerpt) !== offset) return record;
+    return { ...record, line: sf.getLineAndCharacterOfPosition(offset).line + 1 };
+  };
+  return {
+    ...doc,
+    freshness,
+    diagrams: doc.diagrams.map((g) => ({
+      ...g,
+      edges: g.edges.map((e) => ({
+        ...e,
+        source: attach(e.source, e.source.excerpt),
+        test: attach(e.test, e.test.assertionExcerpt),
+      })),
+    })),
+  };
+}

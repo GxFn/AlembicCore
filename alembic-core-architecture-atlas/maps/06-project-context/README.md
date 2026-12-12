@@ -549,7 +549,7 @@ truthKind: current-code
 baselineCommit: 84fa5b47a656e1fc4b0f93a069fc6ecd964f8cc5
 reviewDepth: L3
 reviewedAt: 2026-12-12
-reviewOrigin: plans/review-2026-12-12/ledger.md
+reviewOrigin: plans/review-2026-12-12/depth.md
 dependencySelection:
   - src/service/project-context/ProjectContextService.ts
   - src/service/project-context/interface/projectContext.ts
@@ -861,6 +861,20 @@ failureModes:
 先查一个文件的符号，再追踪它的调用。如果有人在中途保存了文件，两次独立查询可能看到不同版本。同一批查询可以复用已经读过的内容。
 
 找目录结构时从仓库和模块入手。要定位一处实现，再缩小到文件、符号或代码范围。需要以后重新验证整批输入时，转到认证项目事实。
+
+<!-- atlas:decision -->
+
+## 回调已经返回，为什么这一批查询仍可能失败？
+
+`withProjectContextSession` 让同一批请求共享已读取的源码与分析结果。请求按接收顺序进入队列。即使调用方漏掉了一次 `await`，回调结束时仍要处理已接收的请求。
+
+1. 回调退出后，设置关闭标记，拒绝新请求，再[等待队列结束](#e-pc-session--pc-s2)。
+2. 回调正常完成时，再检查所属任务是否已取消、输入是否完整。排队期间到达的取消信号仍可阻止旧结果返回。
+3. 回调已抛错时保留原始错误，例如可以重试的输入漂移。无论前面成功还是失败，最终都要[释放分析会话](#e-pc-session--pc-s8)。
+
+同一批次只复用已经读过的内容。它不会冻结从未访问的文件，也不替调用方创建一份可以跨进程重放的目录快照。需要重开，请看[认证工件](../08-certified-project-facts/README.md#e-certified-capture-freeze--capture-freeze-closure)。
+
+<!-- atlas:detail -->
 
 ## 入口与责任
 
@@ -1197,19 +1211,19 @@ n6["sourceSlice/fileAccess.ts"]
 n7["interface/request.ts"]
 n8["interface/response.ts"]
 n9["facts/parserLanguage.ts"]
-n3 e0@-->|"re-export"| n9
-n3 e1@-->|"mixed-re-export"| n5
-n3 e2@-->|"re-export"| n0
-n0 e3@-->|"value"| n4
-n0 e4@-->|"value"| n1
-n4 e5@-->|"type"| n6
-n5 e6@-->|"value"| n0
-n2 e7@-->|"value"| n8
-n1 e8@-->|"value"| n2
-n1 e9@-->|"value"| n7
-n1 e10@-->|"value"| n8
-n6 e11@-->|"value"| n9
-n6 e12@-->|"type"| n4
+n3 e0@-->|"转导出"| n9
+n3 e1@-->|"混合转导出"| n5
+n3 e2@-->|"转导出"| n0
+n0 e3@-->|"普通导入"| n4
+n0 e4@-->|"普通导入"| n1
+n4 e5@-->|"类型导入"| n6
+n5 e6@-->|"普通导入"| n0
+n2 e7@-->|"普通导入"| n8
+n1 e8@-->|"普通导入"| n2
+n1 e9@-->|"普通导入"| n7
+n1 e10@-->|"普通导入"| n8
+n6 e11@-->|"普通导入"| n9
+n6 e12@-->|"类型导入"| n4
 classDef entry fill:#e1f1ed,stroke:#44796b,color:#173d33
 classDef host fill:#eef0f8,stroke:#7a85a3,color:#303c5c
 classDef store fill:#e5eff7,stroke:#7596b2,color:#243e54
@@ -1228,19 +1242,19 @@ class n9 store
 
 | 边 ID | 关系 | 源码定位 | 断言关系 | case / 缺口 | 相关旅程步骤 |
 | --- | --- | --- | --- | --- | --- |
-| <a id="e-dependencies-06--dep-06-0"></a>dep-06-0 | re-export | `src/project-context.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-06--dep-06-1"></a>dep-06-1 | mixed-re-export | `src/project-context.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-06--dep-06-2"></a>dep-06-2 | re-export | `src/project-context.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-06--dep-06-3"></a>dep-06-3 | value | `src/service/project-context/ProjectContextService.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-06--dep-06-4"></a>dep-06-4 | value | `src/service/project-context/ProjectContextService.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-06--dep-06-5"></a>dep-06-5 | type | `src/service/project-context/analysis/FileAnalysisSession.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-06--dep-06-6"></a>dep-06-6 | value | `src/service/project-context/analysis/codeGraphSession.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-06--dep-06-7"></a>dep-06-7 | value | `src/service/project-context/interface/dispatch.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-06--dep-06-8"></a>dep-06-8 | value | `src/service/project-context/interface/projectContext.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-06--dep-06-9"></a>dep-06-9 | value | `src/service/project-context/interface/projectContext.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-06--dep-06-10"></a>dep-06-10 | value | `src/service/project-context/interface/projectContext.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-06--dep-06-11"></a>dep-06-11 | value | `src/service/project-context/sourceSlice/fileAccess.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-06--dep-06-12"></a>dep-06-12 | type | `src/service/project-context/sourceSlice/fileAccess.ts#<module>` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-06--dep-06-0"></a>dep-06-0 | 转导出 | `src/project-context.ts:3 → src/core/facts/parserLanguage.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-06--dep-06-1"></a>dep-06-1 | 混合转导出 | `src/project-context.ts:95 → src/service/project-context/analysis/codeGraphSession.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-06--dep-06-2"></a>dep-06-2 | 转导出 | `src/project-context.ts:101 → src/service/project-context/ProjectContextService.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-06--dep-06-3"></a>dep-06-3 | 普通导入 | `src/service/project-context/ProjectContextService.ts:9 → src/service/project-context/analysis/FileAnalysisSession.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-06--dep-06-4"></a>dep-06-4 | 普通导入 | `src/service/project-context/ProjectContextService.ts:19 → src/service/project-context/interface/projectContext.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-06--dep-06-5"></a>dep-06-5 | 类型导入 | `src/service/project-context/analysis/FileAnalysisSession.ts:14 → src/service/project-context/sourceSlice/fileAccess.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-06--dep-06-6"></a>dep-06-6 | 普通导入 | `src/service/project-context/analysis/codeGraphSession.ts:11 → src/service/project-context/ProjectContextService.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-06--dep-06-7"></a>dep-06-7 | 普通导入 | `src/service/project-context/interface/dispatch.ts:12 → src/service/project-context/interface/response.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-06--dep-06-8"></a>dep-06-8 | 普通导入 | `src/service/project-context/interface/projectContext.ts:8 → src/service/project-context/interface/dispatch.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-06--dep-06-9"></a>dep-06-9 | 普通导入 | `src/service/project-context/interface/projectContext.ts:9 → src/service/project-context/interface/request.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-06--dep-06-10"></a>dep-06-10 | 普通导入 | `src/service/project-context/interface/projectContext.ts:10 → src/service/project-context/interface/response.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-06--dep-06-11"></a>dep-06-11 | 普通导入 | `src/service/project-context/sourceSlice/fileAccess.ts:3 → src/core/facts/parserLanguage.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-06--dep-06-12"></a>dep-06-12 | 类型导入 | `src/service/project-context/sourceSlice/fileAccess.ts:9 → src/service/project-context/analysis/FileAnalysisSession.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
 
 ## 失败后的状态与恢复责任
 

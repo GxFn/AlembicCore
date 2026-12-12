@@ -118,3 +118,46 @@ test('命名空间导出保留模块身份但不泄露本机绝对路径', () =>
     assert.equal(result[0].declaredName, '<module>');
     assert.equal(JSON.stringify(result).includes(root), false);
   }));
+
+test('依赖证据沿本地绑定查找引用，区分重命名、类型、同名参数和再次导出', async () => {
+  const { addImportSites } = await import('../scripts/analysis.mjs');
+  fixture((root) => {
+    const file = 'use.ts';
+    writeFileSync(
+      join(root, file),
+      [
+        'import { run as apply, type T as Label, value } from "./a.js";',
+        'export {run as reexported} from "./a.js";',
+        'function shadow(apply: string) {return apply}',
+        'const text = "apply"; // apply()',
+        'const obj = {value};',
+        'function use(label: Label) {return apply()}',
+        'export {apply as publicRun};',
+      ].join('\n'),
+    );
+    const a = addImportSites(analyze(root, ['a.ts', 'use.ts', 'main.ts', 'b.ts']), [
+      new Set(['a.ts', 'use.ts']),
+    ]);
+    const [imp, exp] = a.imports.filter((x) => x.from === file);
+    assert.equal(imp.kind, 'mixed');
+    const [fn, type, value] = imp.bindings;
+    assert.deepEqual([fn.name, fn.local, fn.definition.path], ['run', 'apply', 'a.ts']);
+    assert.deepEqual(
+      fn.sites.map((s) => s.line),
+      [6, 7],
+    );
+    assert.equal(fn.sites[0].owner, 'use');
+    assert.equal(type.typeOnly, true);
+    assert.deepEqual(
+      type.sites.map((s) => s.line),
+      [6],
+    );
+    assert.deepEqual(
+      value.sites.map((s) => s.line),
+      [5],
+    );
+    assert.deepEqual(exp.bindings[0].sites, []);
+    assert.equal(exp.bindings[0].definition.path, 'a.ts');
+    assert.equal(a.imports.find((e) => e.from === 'main.ts').bindings, undefined);
+  });
+});

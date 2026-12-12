@@ -1,11 +1,11 @@
 {
   "schemaVersion": 1,
-  "observationsRef": "local-runs/2026-12-12/v04-2026-12-12T12-45-10-018Z/observations.json",
+  "observationsRef": "local-runs/2026-12-12/v04-2026-12-12T14-12-22-369Z/observations.json",
   "observationsSha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
   "id": "V04",
   "title": "向量WAL：快照写失败后显式flush与重开",
   "status": "passed",
-  "observedAt": "2026-12-12T12:45:10.880Z",
+  "observedAt": "2026-12-12T14:12:24.067Z",
   "exitCode": 0,
   "sourceDigest": "de1c019f0793622d4b7b3e00b83f8b956a510b1231efadbe334bc32f604f471d",
   "sourceScope": "完整Core产品库存，变化时保守要求重验",
@@ -22,7 +22,7 @@
     },
     {
       "path": "scripts/run-contracts.mjs",
-      "sha256": "73098124bdb24666e11858800b23259eebf798c491fa23e7b96aa2ebfacc893b"
+      "sha256": "dc15b6fe66975d549211a578e111aba83d29257e569294324bd96d12bea8abb8"
     },
     {
       "path": "scripts/run-records.mjs",
@@ -34,7 +34,11 @@
     },
     {
       "path": "scripts/atlas.mjs",
-      "sha256": "a16b6b6aeb1ae90770b7142dd6a714c67fa96b062a1edb5abf8fb822b68afb73"
+      "sha256": "85f9d097160effc11ef31eb87e27861d43bbdb22a037d1a3b6790d4db8bbf8a5"
+    },
+    {
+      "path": "scripts/analysis.mjs",
+      "sha256": "4e2c42bece60a11dac9ba60c11c19eb40140cf2387a796f64bf471beaf204275"
     },
     {
       "path": "scripts/review-archive.mjs",
@@ -61,37 +65,41 @@
       "sha256": "9c8b0597005e17a6978eb43422c198e25e46c30648842c593b1396c76fa32ad8"
     },
     {
+      "path": "probes/decision-paths.test.ts",
+      "sha256": "d44332fa88c1d95d2216d8b5f18f0ac5acdd131ba92a170c10d64f4ceafed6fc"
+    },
+    {
       "path": "evidence/scenarios.json",
-      "sha256": "01dce1dca7d8d4bf82896dd2476e7e3e9cb1455871e0e415ea3da4ad8117b449"
+      "sha256": "c831ac465b9a4aefcfed022b7ab96ee91c4ba0e2264aa82b48621a36ca2d1c2a"
     }
   ],
   "cases": [
     {
       "title": "HnswVectorAdapter WAL integration rejects flush and retains WAL when the HNSW snapshot cannot be written",
       "status": "passed",
-      "duration": 13.850957999999991,
+      "duration": 11.763333999999986,
       "testFile": "test/VectorPersistence.test.ts"
     },
     {
       "title": "HnswVectorAdapter WAL integration retains recovered WAL when the first startup snapshot fails",
       "status": "passed",
-      "duration": 3.4012500000000045,
+      "duration": 7.651499999999999,
       "testFile": "test/VectorPersistence.test.ts"
     },
     {
       "title": "HnswVectorAdapter WAL integration replays WAL entries newer than the persisted snapshot",
       "status": "passed",
-      "duration": 5.403832999999963,
+      "duration": 11.351791999999989,
       "testFile": "test/VectorPersistence.test.ts"
     }
   ],
   "caseResults": [],
   "probeObservations": [],
   "errors": [],
-  "rawRef": "local-runs/2026-12-12/v04-2026-12-12T12-45-10-018Z/report.json",
-  "rawSha256": "b9ec666d9f0907350e185b8d46e9dd03916a19caaec8b2e7d4486adee1f0345c",
-  "consoleRef": "local-runs/2026-12-12/v04-2026-12-12T12-45-10-018Z/console.txt",
-  "consoleSha256": "f5226623490f366b237d268600f2004d411dc80a820c632b17c4c5c0bb68a9d1",
+  "rawRef": "local-runs/2026-12-12/v04-2026-12-12T14-12-22-369Z/report.json",
+  "rawSha256": "0a4c8d395d41027a960519f3597395bb154026ecc924e32376fb828a3b210d08",
+  "consoleRef": "local-runs/2026-12-12/v04-2026-12-12T14-12-22-369Z/console.txt",
+  "consoleSha256": "5136a722471371ae2862ddc61ec701d4c76cf5868b691a340bd7a4bac4e31295",
   "command": {
     "executable": "node",
     "args": [
@@ -106,6 +114,6 @@
       "--outputFile=<fixed-atlas-build-report>"
     ]
   },
-  "receiptRef": "local-runs/2026-12-12/v04-2026-12-12T12-45-10-018Z/receipt.json",
-  "receiptSha256": "c8cf6c8aa384816b9c97036beee82b7825d47b2d5b15d91262fb79ec86cddf0a"
+  "receiptRef": "local-runs/2026-12-12/v04-2026-12-12T14-12-22-369Z/receipt.json",
+  "receiptSha256": "856b2e8861c3e61cb0b2224733ca892cd7e233bde40d835d9516f71e210d617f"
 }

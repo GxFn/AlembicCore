@@ -1,11 +1,11 @@
 {
   "schemaVersion": 1,
-  "observationsRef": "local-runs/2026-12-12/v07-2026-12-12T12-45-24-176Z/observations.json",
-  "observationsSha256": "6e66ad207c7064585e8fe46eabd25c60defc95b12d21cc9e67b243fb7fe9a8f4",
+  "observationsRef": "local-runs/2026-12-12/v07-2026-12-12T14-12-34-949Z/observations.json",
+  "observationsSha256": "cb14ad3d9490eb0f93186bdf647802c150e98d190e34ba26ffaa5fd0a1e2915c",
   "id": "V07",
   "title": "syncAll：后置维护拒绝、真实store恢复与返回状态边界",
   "status": "passed",
-  "observedAt": "2026-12-12T12:45:28.361Z",
+  "observedAt": "2026-12-12T14:12:38.174Z",
   "exitCode": 0,
   "sourceDigest": "de1c019f0793622d4b7b3e00b83f8b956a510b1231efadbe334bc32f604f471d",
   "sourceScope": "完整Core产品库存，变化时保守要求重验",
@@ -22,7 +22,7 @@
     },
     {
       "path": "scripts/run-contracts.mjs",
-      "sha256": "73098124bdb24666e11858800b23259eebf798c491fa23e7b96aa2ebfacc893b"
+      "sha256": "dc15b6fe66975d549211a578e111aba83d29257e569294324bd96d12bea8abb8"
     },
     {
       "path": "scripts/run-records.mjs",
@@ -34,7 +34,11 @@
     },
     {
       "path": "scripts/atlas.mjs",
-      "sha256": "a16b6b6aeb1ae90770b7142dd6a714c67fa96b062a1edb5abf8fb822b68afb73"
+      "sha256": "85f9d097160effc11ef31eb87e27861d43bbdb22a037d1a3b6790d4db8bbf8a5"
+    },
+    {
+      "path": "scripts/analysis.mjs",
+      "sha256": "4e2c42bece60a11dac9ba60c11c19eb40140cf2387a796f64bf471beaf204275"
     },
     {
       "path": "scripts/review-archive.mjs",
@@ -61,33 +65,37 @@
       "sha256": "9c8b0597005e17a6978eb43422c198e25e46c30648842c593b1396c76fa32ad8"
     },
     {
+      "path": "probes/decision-paths.test.ts",
+      "sha256": "d44332fa88c1d95d2216d8b5f18f0ac5acdd131ba92a170c10d64f4ceafed6fc"
+    },
+    {
       "path": "evidence/scenarios.json",
-      "sha256": "01dce1dca7d8d4bf82896dd2476e7e3e9cb1455871e0e415ea3da4ad8117b449"
+      "sha256": "c831ac465b9a4aefcfed022b7ab96ee91c4ba0e2264aa82b48621a36ca2d1c2a"
     }
   ],
   "cases": [
     {
       "title": "Knowledge productization lifecycle deprecates an orphan for an empty corpus and awaits authoritative vector maintenance",
       "status": "passed",
-      "duration": 126.69641699999988,
+      "duration": 44.81970799999999,
       "testFile": "test/KnowledgeProductizationLifecycle.test.ts"
     },
     {
       "title": "Atlas persistence recovery sync maintenance rejection preserves DB changes and recovers the real vector store",
       "status": "passed",
-      "duration": 72.23287499999992,
+      "duration": 97.19358300000022,
       "testFile": "alembic-core-architecture-atlas/probes/persistence-recovery.test.ts"
     },
     {
       "title": "Atlas persistence recovery sync completed can carry a failed maintenance business report",
       "status": "passed",
-      "duration": 12.880707999999913,
+      "duration": 11.47379200000023,
       "testFile": "alembic-core-architecture-atlas/probes/persistence-recovery.test.ts"
     },
     {
       "title": "Atlas persistence recovery sync read failure and real file absence produce distinguishable orphan observations",
       "status": "passed",
-      "duration": 42.050792,
+      "duration": 28.996750000000247,
       "testFile": "alembic-core-architecture-atlas/probes/persistence-recovery.test.ts"
     }
   ],
@@ -248,13 +256,13 @@
         ],
         "lifecycle": "deprecated",
         "fileExists": true,
-        "fileHash": "sha256:4c80232173ad61211fd5b13d8997b90d8c54316af8280a5d5c5b468b96d2a124"
+        "fileHash": "sha256:b00471208f4c222460ed48fd324d30eca5c3343be033448074fddedbcdfbaf36"
       },
       "recovered": {
         "skipped": 0,
         "orphaned": [],
         "lifecycle": "active",
-        "fileHash": "sha256:4c80232173ad61211fd5b13d8997b90d8c54316af8280a5d5c5b468b96d2a124"
+        "fileHash": "sha256:b00471208f4c222460ed48fd324d30eca5c3343be033448074fddedbcdfbaf36"
       },
       "absentControl": {
         "fileExists": false,
@@ -269,10 +277,10 @@
     }
   ],
   "errors": [],
-  "rawRef": "local-runs/2026-12-12/v07-2026-12-12T12-45-24-176Z/report.json",
-  "rawSha256": "994cb507bd51d0b59a13887dd203b5b80d2f74c7aabba506e35dccd63fe48ede",
-  "consoleRef": "local-runs/2026-12-12/v07-2026-12-12T12-45-24-176Z/console.txt",
-  "consoleSha256": "715099cd7e22065714d52e2ad87dbbea288a5f4567c80c14b925578c0d50231d",
+  "rawRef": "local-runs/2026-12-12/v07-2026-12-12T14-12-34-949Z/report.json",
+  "rawSha256": "565398fd1ba59b2b8f5fb7ad80ace333b8db1a70c201754a20dcb7edabff166c",
+  "consoleRef": "local-runs/2026-12-12/v07-2026-12-12T14-12-34-949Z/console.txt",
+  "consoleSha256": "b5e32c9fb5faa8cb4dd2918436988374a5921ff5c035dd5a1d7ffc330cbd52f5",
   "command": {
     "executable": "node",
     "args": [
@@ -288,6 +296,6 @@
       "--outputFile=<fixed-atlas-build-report>"
     ]
   },
-  "receiptRef": "local-runs/2026-12-12/v07-2026-12-12T12-45-24-176Z/receipt.json",
-  "receiptSha256": "976d4a950663b4c174d501f47e7247ead9aea0548d12b71357787073331d9eb9"
+  "receiptRef": "local-runs/2026-12-12/v07-2026-12-12T14-12-34-949Z/receipt.json",
+  "receiptSha256": "7a3fa69152aee4e9dd6b7233ab83cea1db1cf464328dbf13bef8a34f8d68a225"
 }

@@ -1,11 +1,11 @@
 {
   "schemaVersion": 1,
-  "observationsRef": "local-runs/2026-12-12/v05-2026-12-12T12-45-10-880Z/observations.json",
+  "observationsRef": "local-runs/2026-12-12/v05-2026-12-12T14-12-24-068Z/observations.json",
   "observationsSha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
   "id": "V05",
   "title": "严格语义评审离线回执：V4/V5序列化、新进程重验与篡改拒绝",
   "status": "passed",
-  "observedAt": "2026-12-12T12:45:19.389Z",
+  "observedAt": "2026-12-12T14:12:31.557Z",
   "exitCode": 0,
   "sourceDigest": "de1c019f0793622d4b7b3e00b83f8b956a510b1231efadbe334bc32f604f471d",
   "sourceScope": "完整Core产品库存，变化时保守要求重验",
@@ -22,7 +22,7 @@
     },
     {
       "path": "scripts/run-contracts.mjs",
-      "sha256": "73098124bdb24666e11858800b23259eebf798c491fa23e7b96aa2ebfacc893b"
+      "sha256": "dc15b6fe66975d549211a578e111aba83d29257e569294324bd96d12bea8abb8"
     },
     {
       "path": "scripts/run-records.mjs",
@@ -34,7 +34,11 @@
     },
     {
       "path": "scripts/atlas.mjs",
-      "sha256": "a16b6b6aeb1ae90770b7142dd6a714c67fa96b062a1edb5abf8fb822b68afb73"
+      "sha256": "85f9d097160effc11ef31eb87e27861d43bbdb22a037d1a3b6790d4db8bbf8a5"
+    },
+    {
+      "path": "scripts/analysis.mjs",
+      "sha256": "4e2c42bece60a11dac9ba60c11c19eb40140cf2387a796f64bf471beaf204275"
     },
     {
       "path": "scripts/review-archive.mjs",
@@ -61,43 +65,47 @@
       "sha256": "9c8b0597005e17a6978eb43422c198e25e46c30648842c593b1396c76fa32ad8"
     },
     {
+      "path": "probes/decision-paths.test.ts",
+      "sha256": "d44332fa88c1d95d2216d8b5f18f0ac5acdd131ba92a170c10d64f4ceafed6fc"
+    },
+    {
       "path": "evidence/scenarios.json",
-      "sha256": "01dce1dca7d8d4bf82896dd2476e7e3e9cb1455871e0e415ea3da4ad8117b449"
+      "sha256": "c831ac465b9a4aefcfed022b7ab96ee91c4ba0e2264aa82b48621a36ca2d1c2a"
     }
   ],
   "cases": [
     {
       "title": "shared-harvest semantic evidence authority binds one physical evidence root across the complete canonical harvest-group set",
       "status": "passed",
-      "duration": 2458.5789579999996,
+      "duration": 2107.8815419999996,
       "testFile": "test/SharedHarvestSemanticEvidenceAuthority.test.ts"
     },
     {
       "title": "shared-harvest semantic evidence authority binds one authenticated file evidence to the exact two-scale receipt set and re-verifies after restart",
       "status": "passed",
-      "duration": 2605.8679169999996,
+      "duration": 2392.954041,
       "testFile": "test/SharedHarvestSemanticEvidenceAuthority.test.ts"
     },
     {
       "title": "shared-harvest semantic evidence authority rejects incomplete, overlapping, mixed-harvest, rebound, and noncanonical binding sets",
       "status": "passed",
-      "duration": 126.04062500000055,
+      "duration": 95.71320900000046,
       "testFile": "test/SharedHarvestSemanticEvidenceAuthority.test.ts"
     },
     {
       "title": "shared-harvest semantic evidence authority fails closed on cross-harvest group, root, request, load, and attestation tampering",
       "status": "passed",
-      "duration": 86.43195800000012,
+      "duration": 69.09037499999977,
       "testFile": "test/SharedHarvestSemanticEvidenceAuthority.test.ts"
     }
   ],
   "caseResults": [],
   "probeObservations": [],
   "errors": [],
-  "rawRef": "local-runs/2026-12-12/v05-2026-12-12T12-45-10-880Z/report.json",
-  "rawSha256": "187d041c093336e568f486014700aecda03c53d088865d9b37e28a04aa83480d",
-  "consoleRef": "local-runs/2026-12-12/v05-2026-12-12T12-45-10-880Z/console.txt",
-  "consoleSha256": "15e4de601a7ad165fc976e20a6e79ba7a77b51d01ab0d915ba8624e150c8769a",
+  "rawRef": "local-runs/2026-12-12/v05-2026-12-12T14-12-24-068Z/report.json",
+  "rawSha256": "40914ae9f4c00963dedf769d7d70003e03d5a1c2435f4f65d479bcd8d7977386",
+  "consoleRef": "local-runs/2026-12-12/v05-2026-12-12T14-12-24-068Z/console.txt",
+  "consoleSha256": "be9674d0d2c6603d7df831e64fde6b10c7b24019557baaea973f04897cc6acab",
   "command": {
     "executable": "node",
     "args": [
@@ -112,6 +120,6 @@
       "--outputFile=<fixed-atlas-build-report>"
     ]
   },
-  "receiptRef": "local-runs/2026-12-12/v05-2026-12-12T12-45-10-880Z/receipt.json",
-  "receiptSha256": "64fce08b6d7dbd696df731c95df3b6a2345dc39b3f270f26048e6af6bc1ff2bd"
+  "receiptRef": "local-runs/2026-12-12/v05-2026-12-12T14-12-24-068Z/receipt.json",
+  "receiptSha256": "a00485caca0000357396eada957e55670f1c87e79ffc90cd2c059264a83fd502"
 }
