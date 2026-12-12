@@ -434,6 +434,21 @@ baselineCommit: 84fa5b47a656e1fc4b0f93a069fc6ecd964f8cc5
 reviewDepth: L3
 reviewedAt: 2026-12-12
 reviewOrigin: plans/review-2026-12-12/depth.md
+dependencyGuide:
+  title: 冻结的事实怎样交给消费者？
+  lead: 从 store 追到 capture 的输入检查。consumerPort 只按存储合同重开工件，图中的类型边无法证明读取已经成功。
+  authority: 采集过程核对请求、范围和输入集合，存储层按工件身份发布且不覆盖。消费方需要匹配工件与绑定信息，投影还要单独绑定运行身份。
+  failure: 采集结束前发现输入漂移会拒绝本次结果。已存在的租约归原运行所有，换一个运行编号不能直接接管。
+  proof: [certified-capture-freeze/capture-drift-reject, certified-durable-consumption/store-immutable-publish, certified-durable-consumption/consumer-open-store, foundation-lease-state-and-replay/LEASE-5]
+  files:
+    src/service/project-context/foundation/capture.ts: [service, 采集项目事实, main]
+    src/service/project-context/foundation/store.ts: [store, 发布不可变工件, entry]
+    src/service/project-context/foundation/consumerPort.ts: [entry, 重开已认证事实, main]
+    src/service/project-context/foundation/inputClosure.ts: [domain, 核对输入集合, main]
+    src/service/project-context/foundation/nodePorts.ts: [shared, 提供文件访问, more]
+    src/service/project-context/foundation/readiness.ts: [service, 评估就绪状态, more]
+    src/service/project-context/foundation/requestV2.ts: [contract, 验证采集请求, main]
+    src/service/project-context/foundation/scope.ts: [domain, 限定范围, more]
 dependencySelection:
   - src/projectContextFoundation.ts
   - src/service/project-context/foundation/capture.ts
@@ -1153,6 +1168,16 @@ class n4 error
 
 图 ID：`dependencies-08` · F0 · 显式选择集内的实际导入；类型边不代表运行调用，动态未知保留在全量索引。
 
+**冻结的事实怎样交给消费者？**
+
+从 store 追到 capture 的输入检查。consumerPort 只按存储合同重开工件，图中的类型边无法证明读取已经成功。
+
+采集过程核对请求、范围和输入集合，存储层按工件身份发布且不覆盖。消费方需要匹配工件与绑定信息，投影还要单独绑定运行身份。
+
+采集结束前发现输入漂移会拒绝本次结果。已存在的租约归原运行所有，换一个运行编号不能直接接管。
+
+[capture-drift-reject](#e-certified-capture-freeze--capture-drift-reject) · [store-immutable-publish](#e-certified-durable-consumption--store-immutable-publish) · [consumer-open-store](#e-certified-durable-consumption--consumer-open-store) · [LEASE-5](#e-foundation-lease-state-and-replay--LEASE-5)
+
 ```mermaid
 flowchart TD
 accTitle: 文件依赖精选 · 静态关系
@@ -1165,17 +1190,17 @@ n4["foundation/nodePorts.ts"]
 n5["foundation/readiness.ts"]
 n6["foundation/requestV2.ts"]
 n7["foundation/scope.ts"]
-n0 e0@-->|"普通导入"| n3
-n0 e1@-->|"普通导入"| n6
-n0 e2@-->|"普通导入"| n7
+n0 e0@-->|"值导入"| n3
+n0 e1@-->|"值导入"| n6
+n0 e2@-->|"值导入"| n7
 n2 e3@-->|"类型导入"| n1
-n4 e4@-->|"普通导入"| n3
-n5 e5@-->|"普通导入"| n0
-n5 e6@-->|"普通导入"| n6
-n5 e7@-->|"普通导入"| n7
-n6 e8@-->|"普通导入"| n4
-n6 e9@-->|"普通导入"| n7
-n1 e10@-->|"普通导入"| n0
+n4 e4@-->|"值导入"| n3
+n5 e5@-->|"值导入"| n0
+n5 e6@-->|"值导入"| n6
+n5 e7@-->|"值导入"| n7
+n6 e8@-->|"值导入"| n4
+n6 e9@-->|"值导入"| n7
+n1 e10@-->|"值导入"| n0
 classDef entry fill:#e1f1ed,stroke:#44796b,color:#173d33
 classDef host fill:#eef0f8,stroke:#7a85a3,color:#303c5c
 classDef store fill:#e5eff7,stroke:#7596b2,color:#243e54
@@ -1192,17 +1217,17 @@ class n7 store
 
 | 边 ID | 关系 | 源码定位 | 断言关系 | case / 缺口 | 相关旅程步骤 |
 | --- | --- | --- | --- | --- | --- |
-| <a id="e-dependencies-08--dep-08-0"></a>dep-08-0 | 普通导入 | `src/service/project-context/foundation/capture.ts:52 → src/service/project-context/foundation/inputClosure.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-08--dep-08-1"></a>dep-08-1 | 普通导入 | `src/service/project-context/foundation/capture.ts:60 → src/service/project-context/foundation/requestV2.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-08--dep-08-2"></a>dep-08-2 | 普通导入 | `src/service/project-context/foundation/capture.ts:65 → src/service/project-context/foundation/scope.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-08--dep-08-0"></a>dep-08-0 | 值导入 | `src/service/project-context/foundation/capture.ts:52 → src/service/project-context/foundation/inputClosure.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-08--dep-08-1"></a>dep-08-1 | 值导入 | `src/service/project-context/foundation/capture.ts:60 → src/service/project-context/foundation/requestV2.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-08--dep-08-2"></a>dep-08-2 | 值导入 | `src/service/project-context/foundation/capture.ts:65 → src/service/project-context/foundation/scope.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
 | <a id="e-dependencies-08--dep-08-3"></a>dep-08-3 | 类型导入 | `src/service/project-context/foundation/consumerPort.ts:10 → src/service/project-context/foundation/store.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-08--dep-08-4"></a>dep-08-4 | 普通导入 | `src/service/project-context/foundation/nodePorts.ts:69 → src/service/project-context/foundation/inputClosure.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-08--dep-08-5"></a>dep-08-5 | 普通导入 | `src/service/project-context/foundation/readiness.ts:3 → src/service/project-context/foundation/capture.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-08--dep-08-6"></a>dep-08-6 | 普通导入 | `src/service/project-context/foundation/readiness.ts:16 → src/service/project-context/foundation/requestV2.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-08--dep-08-7"></a>dep-08-7 | 普通导入 | `src/service/project-context/foundation/readiness.ts:20 → src/service/project-context/foundation/scope.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-08--dep-08-8"></a>dep-08-8 | 普通导入 | `src/service/project-context/foundation/requestV2.ts:22 → src/service/project-context/foundation/nodePorts.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-08--dep-08-9"></a>dep-08-9 | 普通导入 | `src/service/project-context/foundation/requestV2.ts:24 → src/service/project-context/foundation/scope.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-08--dep-08-10"></a>dep-08-10 | 普通导入 | `src/service/project-context/foundation/store.ts:11 → src/service/project-context/foundation/capture.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-08--dep-08-4"></a>dep-08-4 | 值导入 | `src/service/project-context/foundation/nodePorts.ts:69 → src/service/project-context/foundation/inputClosure.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-08--dep-08-5"></a>dep-08-5 | 值导入 | `src/service/project-context/foundation/readiness.ts:3 → src/service/project-context/foundation/capture.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-08--dep-08-6"></a>dep-08-6 | 值导入 | `src/service/project-context/foundation/readiness.ts:16 → src/service/project-context/foundation/requestV2.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-08--dep-08-7"></a>dep-08-7 | 值导入 | `src/service/project-context/foundation/readiness.ts:20 → src/service/project-context/foundation/scope.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-08--dep-08-8"></a>dep-08-8 | 值导入 | `src/service/project-context/foundation/requestV2.ts:22 → src/service/project-context/foundation/nodePorts.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-08--dep-08-9"></a>dep-08-9 | 值导入 | `src/service/project-context/foundation/requestV2.ts:24 → src/service/project-context/foundation/scope.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-08--dep-08-10"></a>dep-08-10 | 值导入 | `src/service/project-context/foundation/store.ts:11 → src/service/project-context/foundation/capture.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
 
 ## 失败后的状态与恢复责任
 

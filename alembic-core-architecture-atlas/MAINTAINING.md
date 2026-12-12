@@ -16,8 +16,8 @@
 
 1. `maps`、`journeys`、`objects`维护解释与显式关系；Core源码/测试/配置及声明的消费者提供只读依据，原审阅和执行材料位于workspace ledger。
 2. `scripts/atlas.mjs`调用AST分析、来源规则、复审和书籍投影。`inventory:write`才显式更新派生JSON、Markdown生成区及索引；普通检查不签发新运行结论。
-3. Vite插件读取已保存的九类浏览器数据，生成轻量bootstrap及按摘要命名的资源。`dev`在内存提供资源，`build`写入`.build/site/`。
-4. `src/main.ts`按需通过loader读取资源，校验路径、身份、字节数与SHA。专题才加载Mermaid，F0按钮再加载Cytoscape/ELK。
+3. Vite插件读取已保存的十类浏览器数据，生成轻量bootstrap及按摘要命名的资源。`dev`在内存提供资源，`build`写入`.build/site/`。
+4. `src/main.ts`按需通过loader读取资源，校验路径、身份、字节数与SHA。进入专题后才加载 Mermaid 与文件依赖模块。文件依赖画布直接显示，首页不加载图形引擎。
 5. 运行证据有另一条显式路径：场景定义 → Core Vitest与Atlas probe → ledger原始材料 → 仓内便携回执 → 维护复验 → book快照。执行结果不能由页面颜色或构建产生。
 
 浏览器与维护脚本共享`book-model`、`deep-content`、`case-content`、`graph-model`等纯投影。`scripts/browser-assets.mjs`还消费`scripts/book.mjs`的导航投影；因此不能只拷贝`src/`便认为拿到了完整阅读器。
@@ -54,6 +54,7 @@
 | `provenance-inputs.json` | 原审阅/语义材料的固定SHA；provenance消费 | 原件确认后显式追加；不为消除错误重绑 |
 | `product-boundary.json` | Core package/tsconfig隔离基线 | 受控维护，不能用重写基线掩盖越界修改 |
 | `source-inventory.json` | Core路径/字节/归属/阅读投影 | `inventory:write`生成；文件页、搜索和身份检查消费 |
+| `dependency-exports.json` | `scripts/dependency-exports.mjs` 解析每个入选模块 | 文件级导出名，区别于包公开面和内部声明，随库存写入与复验 |
 | `import-graph.json` | TypeScript静态导入分析 | 生成；F0/变更影响消费，不能解释为运行调用图 |
 | `public-api.json` | Core exports政策与TS checker公开绑定 | 生成；API与搜索消费 |
 | `source-symbols.json` | 文件声明与符号索引 | 生成；搜索消费，非全部公共API |
@@ -83,7 +84,9 @@
 | `src/case-content.ts` | case结论、断言、实际观察与范围的共同投影 |
 | `src/graph-model.ts` | 正典图、Mermaid、Cytoscape与依赖精选的共同身份 |
 | `src/renderer.ts` | Mermaid渲染、净化、阅读/缩放/拖动/全屏和清理 |
-| `src/interactive-graph.ts` | 延迟Cytoscape/ELK依赖图及布局 |
+| `src/interactive-graph.ts`、`src/dependency.css` | 专题内交互画布、工具栏、状态恢复和主题 |
+| `src/dependency-scope.ts`、`src/dependency-layout.ts` | Cytoscape 有向可达范围与 ELK 分层路由，保留每一条语句的端口和折点 |
+| `src/dependency-details.ts`、`src/dependency-content.ts` | 文件导出、成员引用、业务分支与对应证据 |
 | `src/render-config.ts` | 阅读器与验证共同使用的图配置 |
 | `src/verify.ts` | 显式图形验证与固定端点回执保存 |
 | `src/styles.css` | 视口布局、主题、滚动容器与锚点 |
@@ -101,7 +104,7 @@
 | `scripts/snapshot-state.mjs` | 幂等写、checkedAt保持、唯一归属与原材料固定摘要 |
 | `scripts/book.mjs` | 读旅程/对象/场景，复验运行记录；导航和阅读稿投影 |
 | `scripts/projections.mjs` | 模块/失败/图/文件库存的Markdown生成 |
-| `scripts/browser-assets.mjs` | 九类data输入到分用途哈希资源与bootstrap |
+| `scripts/browser-assets.mjs` | 十类data输入到分用途哈希资源与bootstrap |
 | `scripts/browser-plugin.mjs` | Vite虚拟模块、资源服务、bundle输出和重载策略 |
 | `scripts/check-build.mjs` | 只读实际构建产物，检查入口预算与资源身份 |
 | `scripts/check-portable.mjs` | 临时脱离Core/ledger/消费者构建；写tmp与`.build/portable-*` |

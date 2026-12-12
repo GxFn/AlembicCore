@@ -238,6 +238,17 @@ baselineCommit: 84fa5b47a656e1fc4b0f93a069fc6ecd964f8cc5
 reviewDepth: L3
 reviewedAt: 2026-12-12
 reviewOrigin: plans/review-2026-12-12/depth.md
+dependencyGuide:
+  title: 分析入口公开了哪些能力？
+  lead: 从 analysis/index.ts 向右看。两条再导出公开调用点提取器与导入记录，只有提取器在这里直接引用降噪规则。
+  authority: 入口汇总模块，ImportRecord 保存一次导入的路径与成员信息。何时读取项目、如何调用分析器由宿主决定。这里仅画入选文件之间的连接，完整公开面见公共入口索引。
+  failure: 文件与库发生分歧时，知识服务把错误交给调用者。导入公共入口不会代为执行同步。
+  proof: [core-package-facades/package-project, r3-core-recovery-owners/r3-owner-knowledge]
+  files:
+    src/core/analysis/index.ts: [entry, 汇总分析能力, entry]
+    src/core/ast/extract/CallSiteExtractor.ts: [service, 提取调用点, main]
+    src/core/ast/extract/ImportRecord.ts: [domain, 描述导入记录, main]
+    src/core/ast/extract/CallSiteNoisePolicy.ts: [domain, 过滤噪声, main]
 dependencySelection:
   - src/index.ts
   - src/knowledge.ts
@@ -807,6 +818,16 @@ class n1 error
 
 图 ID：`dependencies-01` · F0 · 显式选择集内的实际导入；类型边不代表运行调用，动态未知保留在全量索引。
 
+**分析入口公开了哪些能力？**
+
+从 analysis/index.ts 向右看。两条再导出公开调用点提取器与导入记录，只有提取器在这里直接引用降噪规则。
+
+入口汇总模块，ImportRecord 保存一次导入的路径与成员信息。何时读取项目、如何调用分析器由宿主决定。这里仅画入选文件之间的连接，完整公开面见公共入口索引。
+
+文件与库发生分歧时，知识服务把错误交给调用者。导入公共入口不会代为执行同步。
+
+[package-project](#e-core-package-facades--package-project) · [r3-owner-knowledge](#e-r3-core-recovery-owners--r3-owner-knowledge)
+
 ```mermaid
 flowchart TD
 accTitle: 文件依赖精选 · 静态关系
@@ -815,9 +836,9 @@ n0["analysis/index.ts"]
 n1["extract/CallSiteExtractor.ts"]
 n2["extract/ImportRecord.ts"]
 n3["extract/CallSiteNoisePolicy.ts"]
-n0 e0@-->|"转导出"| n1
-n0 e1@-->|"转导出"| n2
-n1 e2@-->|"普通导入"| n3
+n0 e0@-->|"再导出"| n1
+n0 e1@-->|"再导出"| n2
+n1 e2@-->|"值导入"| n3
 classDef entry fill:#e1f1ed,stroke:#44796b,color:#173d33
 classDef host fill:#eef0f8,stroke:#7a85a3,color:#303c5c
 classDef store fill:#e5eff7,stroke:#7596b2,color:#243e54
@@ -830,9 +851,9 @@ class n3 store
 
 | 边 ID | 关系 | 源码定位 | 断言关系 | case / 缺口 | 相关旅程步骤 |
 | --- | --- | --- | --- | --- | --- |
-| <a id="e-dependencies-01--dep-01-0"></a>dep-01-0 | 转导出 | `src/core/analysis/index.ts:3 → src/core/ast/extract/CallSiteExtractor.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-01--dep-01-1"></a>dep-01-1 | 转导出 | `src/core/analysis/index.ts:4 → src/core/ast/extract/ImportRecord.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-01--dep-01-2"></a>dep-01-2 | 普通导入 | `src/core/ast/extract/CallSiteExtractor.ts:19 → src/core/ast/extract/CallSiteNoisePolicy.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-01--dep-01-0"></a>dep-01-0 | 再导出 | `src/core/analysis/index.ts:3 → src/core/ast/extract/CallSiteExtractor.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-01--dep-01-1"></a>dep-01-1 | 再导出 | `src/core/analysis/index.ts:4 → src/core/ast/extract/ImportRecord.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-01--dep-01-2"></a>dep-01-2 | 值导入 | `src/core/ast/extract/CallSiteExtractor.ts:19 → src/core/ast/extract/CallSiteNoisePolicy.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
 
 ## 失败后的状态与恢复责任
 

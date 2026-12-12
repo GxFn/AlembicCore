@@ -1,0 +1,463 @@
+/* 文件图内只表达静态导入。画布与证据共用页面主题和滚动，不遮住图来展示详情。 */
+.fd-figure {
+  min-width: 0;
+  overflow-anchor: none;
+}
+.fd-panel {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  position: relative;
+  background: var(--surface);
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--muted);
+  overflow: hidden;
+  container-type: inline-size;
+}
+.fd-panel [hidden] {
+  display: none !important;
+}
+.fd-title,
+.fd-tools,
+.fd-modes,
+.fd-actions,
+.fd-status,
+.fd-legend,
+.fd-lookup,
+.fd-legend span,
+.fd-legend i,
+.fd-panel button,
+.fd-reading a {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.fd-panel button {
+  background: transparent;
+  color: inherit;
+  font-size: 13px;
+  line-height: 1.4;
+  cursor: pointer;
+  border: none;
+  padding: 6px 8px;
+  justify-content: center;
+  border-radius: 6px;
+  white-space: nowrap;
+}
+.fd-panel button:is(:hover, :focus-visible, [aria-pressed="true"]) {
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+.fd-title {
+  padding: 9px 14px;
+  background: linear-gradient(110deg, var(--primary-soft), var(--surface) 65%);
+  border-bottom: 1px solid var(--border);
+  color: var(--primary);
+  flex-wrap: wrap;
+  gap: 6px 9px;
+}
+.fd-title strong {
+  font-size: 15px;
+  color: var(--heading);
+  font-weight: 620;
+}
+.fd-count {
+  color: var(--primary);
+  background: var(--primary-soft);
+  padding: 3px 8px;
+  border-radius: 20px;
+  font-size: 12px;
+}
+.fd-title .fd-scope {
+  color: var(--primary);
+  margin-left: auto;
+  padding: 3px 6px;
+}
+.fd-tools {
+  padding: 9px 12px;
+  background: color-mix(in srgb, var(--surface-subtle) 65%, var(--surface));
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+.fd-lookup {
+  flex: 1 1 145px;
+  padding: 5px 9px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  min-width: 0;
+  background: var(--background);
+}
+.fd-lookup:focus-within {
+  border-color: var(--primary);
+}
+.fd-panel .fd-lookup input[type="search"] {
+  padding: 0;
+  min-width: 0;
+  width: 100%;
+  font: inherit;
+  line-height: 20px;
+  color: var(--foreground);
+  outline: 0;
+  border: 0;
+  background: transparent;
+}
+.fd-modes,
+.fd-actions {
+  gap: 2px;
+}
+.fd-modes {
+  background: var(--surface-subtle);
+  border-radius: 8px;
+  padding: 2px;
+}
+.fd-modes button {
+  padding: 5px 10px;
+}
+.fd-modes [aria-pressed="true"] {
+  font-weight: 600;
+}
+.fd-actions button {
+  padding: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+.fd-percent {
+  min-width: 35px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+}
+.fd-panel .fd-find {
+  padding: 8px 12px;
+  overflow: auto;
+  max-height: 210px;
+  border-top: 1px solid var(--border);
+}
+.fd-find button,
+.fd-relations button,
+.fd-list button {
+  width: 100%;
+  justify-content: space-between;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  padding: 9px;
+  gap: 3px 12px;
+  flex-wrap: wrap;
+}
+.fd-panel small {
+  font-size: 12px;
+  color: var(--muted);
+}
+.fd-body {
+  border-block: 1px solid var(--border);
+  background: var(--background);
+}
+.fd-map {
+  min-height: 166px;
+  background: radial-gradient(var(--grid) 1px, transparent 1.3px) center center / 18px 18px;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  overflow: hidden;
+}
+.fd-map:active {
+  cursor: grabbing;
+}
+.fd-map > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+}
+.fd-map g[role="button"] {
+  cursor: pointer;
+  outline: none;
+}
+.fd-key {
+  padding: 7px 14px 9px;
+  font-size: 12px;
+  border-top: 1px solid var(--border);
+}
+.fd-key summary {
+  cursor: pointer;
+  width: fit-content;
+}
+.fd-key p {
+  font-size: 13px;
+  line-height: 1.7;
+  margin: 5px 0;
+}
+.fd-link.fd-shared:not(.fd-lit, :focus-visible, :hover) .fd-wire {
+  stroke: color-mix(in srgb, var(--diagram-edge) 58%, var(--background));
+  stroke-width: 1.25;
+}
+.fd-link[data-kind="dynamic"] .fd-wire {
+  stroke-dasharray: 14 4;
+}
+.fd-legend .fd-dynamic:before {
+  background: repeating-linear-gradient(90deg, var(--diagram-edge) 0 11px, transparent 11px 15px);
+}
+.fd-map .fd-wire {
+  stroke: var(--diagram-edge);
+  stroke-width: 1.55;
+  fill: none;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+.fd-bridge {
+  stroke: var(--background);
+  stroke-width: 7;
+  fill: none;
+  pointer-events: none;
+}
+.fd-map .fd-hit {
+  stroke: transparent;
+  stroke-width: 14;
+  fill: none;
+  pointer-events: stroke;
+}
+.fd-link[data-kind="type"] .fd-wire {
+  stroke-dasharray: 6 4;
+}
+.fd-link[data-kind="mixed"] .fd-wire {
+  stroke-dasharray: 11 3 2 3;
+}
+.fd-link[data-kind="export"] .fd-wire {
+  stroke-dasharray: 2 3;
+  stroke-linecap: round;
+}
+.fd-map .fd-file rect {
+  fill: color-mix(in srgb, var(--fill) 76%, var(--surface));
+  stroke: color-mix(in srgb, var(--tone) 75%, var(--surface));
+  stroke-width: 1.25;
+}
+.fd-map .fd-file text {
+  fill: var(--heading);
+  font:
+    500 15px -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    sans-serif;
+  text-anchor: middle;
+}
+.fd-map .fd-file .fd-caption {
+  fill: var(--tone);
+  font-size: 12px;
+}
+.fd-dim {
+  opacity: 0.22;
+}
+.fd-map g:is(:hover, :focus-visible) {
+  opacity: 1;
+}
+.fd-map:has(.fd-current) .fd-link.fd-dim:hover {
+  opacity: 0.35;
+}
+.fd-map:has(.fd-current) .fd-link.fd-dim:hover .fd-wire {
+  stroke: var(--diagram-edge);
+  stroke-width: 1.8;
+}
+.fd-file:is(.fd-current, :focus-visible, :hover) rect {
+  stroke-width: 2.6;
+  stroke: var(--tone);
+}
+.fd-file.fd-current rect {
+  fill: color-mix(in srgb, var(--tone) 24%, var(--fill));
+}
+.fd-link:is(.fd-lit, :focus-visible, :hover) .fd-wire {
+  stroke: var(--primary);
+  stroke-width: 2.25;
+}
+.fd-link:is(.fd-current, :focus-visible, :hover) .fd-wire {
+  stroke: var(--accent);
+  stroke-width: 3;
+}
+.fd-status,
+.fd-legend {
+  min-height: 36px;
+  padding: 4px 14px;
+  font-size: 12px;
+  gap: 8px 16px;
+}
+.fd-status span {
+  overflow-wrap: anywhere;
+}
+.fd-status button {
+  margin-left: auto;
+  color: var(--primary);
+  padding: 4px;
+}
+.fd-legend {
+  border-top: 1px solid var(--border);
+  flex-wrap: wrap;
+  padding-block: 9px;
+}
+.fd-legend span::before {
+  content: "";
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--tone) 55%, transparent);
+  border: 1px solid var(--tone);
+}
+.fd-legend i {
+  font-style: normal;
+}
+.fd-legend i::before {
+  content: "";
+  width: 23px;
+  height: 2px;
+  background: var(--diagram-edge);
+}
+.fd-legend .fd-type:before {
+  background: repeating-linear-gradient(90deg, var(--diagram-edge) 0 5px, transparent 5px 8px);
+}
+.fd-legend .fd-export:before {
+  background: repeating-linear-gradient(90deg, var(--diagram-edge) 0 2px, transparent 2px 5px);
+}
+.fd-legend .fd-mixed:before {
+  background: repeating-linear-gradient(
+    90deg,
+    var(--diagram-edge) 0 9px,
+    transparent 9px 12px,
+    var(--diagram-edge) 12px 14px,
+    transparent 14px 17px
+  );
+}
+.fd-list {
+  max-height: 455px;
+  padding: 10px;
+  overflow: auto;
+}
+.fd-list button + button {
+  border-top: 1px solid var(--border);
+}
+.fd-table .fd-actions button:not([data-act="list"], [data-act="screen"]),
+.fd-table output {
+  display: none;
+}
+.fd-info {
+  padding: 14px 18px;
+  max-height: 350px;
+  overflow: auto;
+  border-top: 1px solid var(--border);
+  color: var(--foreground);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.fd-info .fd-exit {
+  float: right;
+}
+.fd-info p,
+.fd-info details {
+  margin: 8px 0;
+}
+.fd-info button[data-copy] {
+  display: inline-flex;
+  color: var(--primary);
+}
+.fd-info code,
+.fd-reading code {
+  word-break: break-word;
+  font-size: 13px;
+  white-space: normal;
+}
+.fd-info > .fd-meta {
+  color: var(--muted);
+  font-size: 13px;
+  margin: 4px 0;
+}
+.fd-reading {
+  margin: 20px 0 16px;
+}
+.fd-reading > div {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  gap: 8px;
+  margin-top: 9px;
+  font-size: 14px;
+  line-height: 1.8;
+}
+.fd-reading b {
+  color: var(--heading);
+}
+.fd-reading a {
+  display: inline-flex;
+  gap: 2px;
+  margin-right: 12px;
+}
+.fd-full,
+.fd-panel:fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 1500;
+  background: var(--surface);
+  border-radius: 0;
+  overflow: auto;
+}
+body:has(.fd-full) {
+  overflow: hidden;
+}
+.fd-full:has(.fd-info:not([hidden])) .fd-map {
+  max-height: 54vh;
+}
+.fd-full .fd-info {
+  max-height: none;
+}
+@container (max-width: 750px) {
+  .fd-lookup {
+    flex-basis: 100%;
+  }
+  .fd-actions {
+    margin-left: auto;
+  }
+  .fd-tools {
+    gap: 6px;
+  }
+}
+@container (max-width: 540px) {
+  .fd-title {
+    padding: 9px 11px;
+  }
+  .fd-title .fd-scope {
+    padding: 0;
+    margin: 0;
+    text-align: left;
+  }
+  .fd-modes,
+  .fd-actions {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .fd-modes button {
+    padding: 6px;
+  }
+  .fd-tools {
+    padding: 8px 10px;
+  }
+  .fd-actions button {
+    padding: 8px 10px;
+  }
+  .fd-status,
+  .fd-legend {
+    gap: 6px 10px;
+    padding-inline: 10px;
+  }
+  .fd-info {
+    padding: 12px;
+  }
+  .fd-reading > div {
+    display: block;
+  }
+  .fd-reading b {
+    display: block;
+    margin-bottom: 2px;
+  }
+  .fd-legend i::before {
+    width: 17px;
+  }
+  .fd-table .fd-actions {
+    width: auto;
+  }
+}

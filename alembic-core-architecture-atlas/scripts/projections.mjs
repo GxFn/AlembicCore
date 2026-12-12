@@ -42,7 +42,19 @@ export function graphMarkdown(doc, imports, navigation) {
     graphs
       .map(
         (g) =>
-          `<a id="graph-${g.id}"></a>\n\n### ${g.title}\n\n图 ID：\`${g.id}\` · ${g.viewType} · ${g.description}\n\n\`\`\`mermaid\n${mermaidSource(g)}\n\`\`\`\n\n| 边 ID | 关系 | 源码定位 | 断言关系 | case / 缺口 | 相关旅程步骤 |\n| --- | --- | --- | --- | --- | --- |\n` +
+          `<a id="graph-${g.id}"></a>\n\n### ${g.title}\n\n图 ID：\`${g.id}\` · ${g.viewType} · ${g.description}\n\n${
+            g.viewType === 'F0' && doc.dependencyGuide
+              ? [
+                  '**' + doc.dependencyGuide.title + '**',
+                  doc.dependencyGuide.lead,
+                  doc.dependencyGuide.authority,
+                  doc.dependencyGuide.failure,
+                  doc.dependencyGuide.proof
+                    .map((id) => '[' + id.split('/')[1] + '](#e-' + id.replace('/', '--') + ')')
+                    .join(' · '),
+                ].join('\n\n') + '\n\n'
+              : ''
+          }\`\`\`mermaid\n${mermaidSource(g)}\n\`\`\`\n\n| 边 ID | 关系 | 源码定位 | 断言关系 | case / 缺口 | 相关旅程步骤 |\n| --- | --- | --- | --- | --- | --- |\n` +
           g.edges
             .map(
               (e) =>

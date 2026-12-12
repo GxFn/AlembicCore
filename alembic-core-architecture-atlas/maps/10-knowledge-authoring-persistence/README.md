@@ -1306,6 +1306,22 @@ baselineCommit: 84fa5b47a656e1fc4b0f93a069fc6ecd964f8cc5
 reviewDepth: L3
 reviewedAt: 2026-12-12
 reviewOrigin: plans/review-2026-12-12/depth.md
+dependencyGuide:
+  title: 知识写入和文件同步在哪里分开？
+  lead: 从 KnowledgeService 追到单条写入协调器，再看 KnowledgeSyncService 使用的文件写入器。两条路径都引用文件存储合同。
+  authority: 注入文件端口时，commitKnowledgeWrite 先操作文件，再等待数据库回调并比对条目 ID。没有端口的旧接入直接提交数据库。同步另行扫描文件，经解析和摘要检查后更新索引。
+  failure: 文件写入被拒时不会提交数据库。文件已写、数据库失败或读回 ID 不符会抛 DivergenceError。reconcileVia 只是修复建议。显式同步成功后，仍要分开看向量维护报告。
+  proof: [knowledge-create/KW-04, knowledge-recovery/KR-02, knowledge-recovery/KR-03, knowledge-recovery/KR-06, knowledge-sync-post-maintenance/ks-6]
+  files:
+    src/service/knowledge/KnowledgeService.ts: [entry, 发起条目变更, entry]
+    src/service/knowledge/commitKnowledgeWrite.ts: [service, 协调文件与数据库, main]
+    src/service/knowledge/KnowledgeFileWriter.ts: [service, 写入知识文件, main]
+    src/service/knowledge/KnowledgeSyncService.ts: [entry, 扫描与同步, main]
+    src/repository/knowledge/KnowledgeFileStore.ts: [contract, 定义文件端口, main]
+    src/knowledge.ts: [entry, 公开知识能力, more]
+    src/domain/knowledge/evidence-ledger/index.ts: [domain, 导出证据账本, more]
+    src/domain/knowledge/FieldSpec.ts: [domain, 规定字段约束, more]
+    src/domain/knowledge/index.ts: [domain, 导出知识模型, more]
 dependencySelection:
   - src/service/knowledge/KnowledgeService.ts
   - src/service/knowledge/commitKnowledgeWrite.ts
@@ -2478,6 +2494,16 @@ class n7 store
 
 图 ID：`dependencies-10` · F0 · 显式选择集内的实际导入；类型边不代表运行调用，动态未知保留在全量索引。
 
+**知识写入和文件同步在哪里分开？**
+
+从 KnowledgeService 追到单条写入协调器，再看 KnowledgeSyncService 使用的文件写入器。两条路径都引用文件存储合同。
+
+注入文件端口时，commitKnowledgeWrite 先操作文件，再等待数据库回调并比对条目 ID。没有端口的旧接入直接提交数据库。同步另行扫描文件，经解析和摘要检查后更新索引。
+
+文件写入被拒时不会提交数据库。文件已写、数据库失败或读回 ID 不符会抛 DivergenceError。reconcileVia 只是修复建议。显式同步成功后，仍要分开看向量维护报告。
+
+[KW-04](#e-knowledge-create--KW-04) · [KR-02](#e-knowledge-recovery--KR-02) · [KR-03](#e-knowledge-recovery--KR-03) · [KR-06](#e-knowledge-recovery--KR-06) · [ks-6](#e-knowledge-sync-post-maintenance--ks-6)
+
 ```mermaid
 flowchart TD
 accTitle: 文件依赖精选 · 静态关系
@@ -2491,14 +2517,14 @@ n5["src/knowledge.ts"]
 n6["evidence-ledger/index.ts"]
 n7["knowledge/FieldSpec.ts"]
 n8["knowledge/index.ts"]
-n5 e0@-->|"混合转导出"| n6
-n5 e1@-->|"转导出"| n7
-n5 e2@-->|"转导出"| n8
-n5 e3@-->|"类型转导出"| n4
+n5 e0@-->|"混合再导出"| n6
+n5 e1@-->|"再导出"| n7
+n5 e2@-->|"再导出"| n8
+n5 e3@-->|"类型再导出"| n4
 n2 e4@-->|"类型导入"| n4
 n0 e5@-->|"类型导入"| n4
-n0 e6@-->|"普通导入"| n1
-n3 e7@-->|"普通导入"| n2
+n0 e6@-->|"值导入"| n1
+n3 e7@-->|"值导入"| n2
 n1 e8@-->|"类型导入"| n4
 classDef entry fill:#e1f1ed,stroke:#44796b,color:#173d33
 classDef host fill:#eef0f8,stroke:#7a85a3,color:#303c5c
@@ -2517,14 +2543,14 @@ class n8 store
 
 | 边 ID | 关系 | 源码定位 | 断言关系 | case / 缺口 | 相关旅程步骤 |
 | --- | --- | --- | --- | --- | --- |
-| <a id="e-dependencies-10--dep-10-0"></a>dep-10-0 | 混合转导出 | `src/knowledge.ts:4 → src/domain/knowledge/evidence-ledger/index.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-10--dep-10-1"></a>dep-10-1 | 转导出 | `src/knowledge.ts:17 → src/domain/knowledge/FieldSpec.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-10--dep-10-2"></a>dep-10-2 | 转导出 | `src/knowledge.ts:35 → src/domain/knowledge/index.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-10--dep-10-3"></a>dep-10-3 | 类型转导出 | `src/knowledge.ts:152 → src/repository/knowledge/KnowledgeFileStore.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-10--dep-10-0"></a>dep-10-0 | 混合再导出 | `src/knowledge.ts:4 → src/domain/knowledge/evidence-ledger/index.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-10--dep-10-1"></a>dep-10-1 | 再导出 | `src/knowledge.ts:17 → src/domain/knowledge/FieldSpec.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-10--dep-10-2"></a>dep-10-2 | 再导出 | `src/knowledge.ts:35 → src/domain/knowledge/index.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-10--dep-10-3"></a>dep-10-3 | 类型再导出 | `src/knowledge.ts:152 → src/repository/knowledge/KnowledgeFileStore.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
 | <a id="e-dependencies-10--dep-10-4"></a>dep-10-4 | 类型导入 | `src/service/knowledge/KnowledgeFileWriter.ts:36 → src/repository/knowledge/KnowledgeFileStore.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
 | <a id="e-dependencies-10--dep-10-5"></a>dep-10-5 | 类型导入 | `src/service/knowledge/KnowledgeService.ts:4 → src/repository/knowledge/KnowledgeFileStore.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-10--dep-10-6"></a>dep-10-6 | 普通导入 | `src/service/knowledge/KnowledgeService.ts:6 → src/service/knowledge/commitKnowledgeWrite.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-10--dep-10-7"></a>dep-10-7 | 普通导入 | `src/service/knowledge/KnowledgeSyncService.ts:25 → src/service/knowledge/KnowledgeFileWriter.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-10--dep-10-6"></a>dep-10-6 | 值导入 | `src/service/knowledge/KnowledgeService.ts:6 → src/service/knowledge/commitKnowledgeWrite.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-10--dep-10-7"></a>dep-10-7 | 值导入 | `src/service/knowledge/KnowledgeSyncService.ts:25 → src/service/knowledge/KnowledgeFileWriter.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
 | <a id="e-dependencies-10--dep-10-8"></a>dep-10-8 | 类型导入 | `src/service/knowledge/commitKnowledgeWrite.ts:4 → src/repository/knowledge/KnowledgeFileStore.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
 
 ### 导入与业务判断

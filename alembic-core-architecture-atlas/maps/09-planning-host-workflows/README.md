@@ -818,6 +818,17 @@ baselineCommit: 84fa5b47a656e1fc4b0f93a069fc6ecd964f8cc5
 reviewDepth: L3
 reviewedAt: 2026-12-12
 reviewOrigin: plans/review-2026-12-12/depth.md
+dependencyGuide:
+  title: 分析输入和恢复点分别保留什么？
+  lead: 图中两组文件各自独立。任务包构造器规范项目输入，结果持久化模块引用维度检查点。两者之间的交接由宿主安排。
+  authority: 分析包限定当前任务、引用和预算。维度检查点承载中断进度，快照和报告记录结果。不能用任务包代替已经保存的进度。
+  failure: 快照或报告失败、跳过时，保留当前会话和诊断。确认两项都已写入后才清理，恢复时按任务身份重开。
+  proof: [hw-packet/hw-p3, hw-checkpoints/hw-c3, hw-checkpoints/hw-c4]
+  files:
+    src/workflows/surfaces/host-agent/briefing/HostAgentAnalysisPacketBuilder.ts: [entry, 构造任务包, main]
+    src/workflows/surfaces/persistence/WorkflowResultPersistence.ts: [store, 持久化结果, entry]
+    src/workflows/surfaces/persistence/DimensionCheckpoint.ts: [store, 保存维度进度, main]
+    src/workflows/surfaces/host-agent/briefing/analysis-packet/ProjectContextNormalize.ts: [service, 规范项目输入, main]
 dependencySelection:
   - src/workflows/surfaces/host-agent/briefing/HostAgentAnalysisPacketBuilder.ts
   - src/workflows/surfaces/host-agent/session/GenerateSession.ts
@@ -1649,6 +1660,16 @@ class n7 error
 
 图 ID：`dependencies-09` · F0 · 显式选择集内的实际导入；类型边不代表运行调用，动态未知保留在全量索引。
 
+**分析输入和恢复点分别保留什么？**
+
+图中两组文件各自独立。任务包构造器规范项目输入，结果持久化模块引用维度检查点。两者之间的交接由宿主安排。
+
+分析包限定当前任务、引用和预算。维度检查点承载中断进度，快照和报告记录结果。不能用任务包代替已经保存的进度。
+
+快照或报告失败、跳过时，保留当前会话和诊断。确认两项都已写入后才清理，恢复时按任务身份重开。
+
+[hw-p3](#e-hw-packet--hw-p3) · [hw-c3](#e-hw-checkpoints--hw-c3) · [hw-c4](#e-hw-checkpoints--hw-c4)
+
 ```mermaid
 flowchart TD
 accTitle: 文件依赖精选 · 静态关系
@@ -1657,8 +1678,8 @@ n0["briefing/HostAgentAnalysisPacketBuilder.ts"]
 n1["persistence/WorkflowResultPersistence.ts"]
 n2["persistence/DimensionCheckpoint.ts"]
 n3["analysis-packet/ProjectContextNormalize.ts"]
-n0 e0@-->|"普通导入"| n3
-n1 e1@-->|"普通导入"| n2
+n0 e0@-->|"值导入"| n3
+n1 e1@-->|"值导入"| n2
 classDef entry fill:#e1f1ed,stroke:#44796b,color:#173d33
 classDef host fill:#eef0f8,stroke:#7a85a3,color:#303c5c
 classDef store fill:#e5eff7,stroke:#7596b2,color:#243e54
@@ -1671,8 +1692,8 @@ class n3 store
 
 | 边 ID | 关系 | 源码定位 | 断言关系 | case / 缺口 | 相关旅程步骤 |
 | --- | --- | --- | --- | --- | --- |
-| <a id="e-dependencies-09--dep-09-0"></a>dep-09-0 | 普通导入 | `src/workflows/surfaces/host-agent/briefing/HostAgentAnalysisPacketBuilder.ts:15 → src/workflows/surfaces/host-agent/briefing/analysis-packet/ProjectContextNormalize.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-09--dep-09-1"></a>dep-09-1 | 普通导入 | `src/workflows/surfaces/persistence/WorkflowResultPersistence.ts:3 → src/workflows/surfaces/persistence/DimensionCheckpoint.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-09--dep-09-0"></a>dep-09-0 | 值导入 | `src/workflows/surfaces/host-agent/briefing/HostAgentAnalysisPacketBuilder.ts:15 → src/workflows/surfaces/host-agent/briefing/analysis-packet/ProjectContextNormalize.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-09--dep-09-1"></a>dep-09-1 | 值导入 | `src/workflows/surfaces/persistence/WorkflowResultPersistence.ts:3 → src/workflows/surfaces/persistence/DimensionCheckpoint.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
 
 ### 导入与业务判断
 

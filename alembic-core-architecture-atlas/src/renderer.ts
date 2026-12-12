@@ -1,7 +1,6 @@
 import { icon } from './visuals.ts';
 import mermaid from 'mermaid';
 import DOMPurify from 'dompurify';
-import type cytoscape from 'cytoscape';
 import type { Graph } from '../schemas/model.ts';
 import { mermaidSource } from './graph-model.ts';
 import { renderConfig } from './render-config.ts';
@@ -51,7 +50,6 @@ export async function mountDiagram(
   onEvidence: (id: string) => void,
 ): Promise<() => void> {
   let alive = true,
-    cy: cytoscape.Core | undefined,
     zoom = 1;
   const abort = new AbortController();
   const toolbar = document.createElement('div');
@@ -64,7 +62,6 @@ export async function mountDiagram(
   host.append(toolbar, stage);
   const observation = await renderSvg(graph, canvas);
   if (observation.missingLabels.length) throw new Error(`missing-labels:${graph.id}`);
-  let mode: 'mermaid' | 'interactive' = 'mermaid';
   // 按图的自然高度预留空间，常见流程图随正文一起滚动，超长的图仍可以平移。
   stage.style.setProperty(
     '--stage-height',
@@ -75,10 +72,6 @@ export async function mountDiagram(
   const setZoom = (scale: number) => {
     zoom = Math.max(0.15, Math.min(3, scale));
     meter.textContent = Math.round(100 * zoom) + '%';
-    if (cy) {
-      cy.zoom(zoom);
-      return;
-    }
     canvas.style.width = `${observation.width * zoom}px`;
     canvas.style.height = `${observation.height * zoom}px`;
     const svg = canvas.querySelector('svg');
@@ -96,25 +89,19 @@ export async function mountDiagram(
   }
   const fit = () => {
     selectSize('fit');
-    if (cy) cy.fit(undefined, 32);
-    else {
-      setZoom(
-        Math.min(
-          1,
-          (stage.clientWidth - 42) / observation.width,
-          (stage.clientHeight - 42) / observation.height,
-        ),
-      );
-      stage.scrollTo(0, 0);
-    }
+    setZoom(
+      Math.min(
+        1,
+        (stage.clientWidth - 42) / observation.width,
+        (stage.clientHeight - 42) / observation.height,
+      ),
+    );
+    stage.scrollTo(0, 0);
   };
   // 阅读模式优先避免横裁，同时保留可读字号。全图才允许缩到完整画布。
   const read = () => {
     selectSize('read');
-    if (cy) {
-      cy.zoom(1);
-      cy.center();
-    } else setZoom(Math.min(1, Math.max(0.68, (stage.clientWidth - 42) / observation.width)));
+    setZoom(Math.min(1, Math.max(0.68, (stage.clientWidth - 42) / observation.width)));
   };
   // 原生全屏需浏览器授权。拒绝时改用同一文档的模态层，保留图形、缩放和焦点。
   const card = host.closest<HTMLElement>('.graph-card') ?? host;
@@ -195,7 +182,7 @@ export async function mountDiagram(
   fitButton.dataset.size = 'fit';
   const changeZoom = (factor: number) => {
     selectSize('custom');
-    setZoom((cy?.zoom() ?? zoom) * factor);
+    setZoom(zoom * factor);
   };
   const decrease = button('缩小', () => changeZoom(1 / 1.2)),
     increase = button('放大', () => changeZoom(1.2));
@@ -210,71 +197,12 @@ export async function mountDiagram(
   });
   numbers.innerHTML = icon('hash', 14) + ' 编号';
   toolbar.append(numbers, readButton, fitButton, decrease, meter, increase, fullscreen);
-  if (graph.viewType === 'F0') {
-    const toggle = button('交互依赖图', async () => {
-      automatic = false;
-      if (stage.hidden) toggleList.click();
-      if (mode === 'interactive') {
-        cy?.destroy();
-        cy = undefined;
-        mode = 'mermaid';
-        canvas.style.display = '';
-        stage.querySelector('.cy-canvas')?.remove();
-        toggle.textContent = '交互依赖图';
-        toggle.setAttribute('aria-label', '交互依赖图');
-        fit();
-        return;
-      }
-      toggle.disabled = true;
-      toggle.textContent = '正在载入交互图…';
-      let target: HTMLElement | undefined;
-      try {
-        const { createInteractive } = await import('./interactive-graph.ts');
-        if (!alive || !host.isConnected) return;
-        target = document.createElement('div');
-        target.className = 'cy-canvas';
-        stage.append(target);
-        cy = createInteractive(graph, target, onEvidence, showNode);
-        if (cy.nodes().length !== graph.nodes.length || cy.edges().length !== graph.edges.length)
-          throw Error('projection-mismatch');
-        target.dataset.nodeCount = String(cy.nodes().length);
-        target.dataset.edgeCount = String(cy.edges().length);
-        canvas.style.display = 'none';
-        mode = 'interactive';
-        cy.on('zoom', () => {
-          if (cy) meter.textContent = Math.round(100 * cy.zoom()) + '%';
-        });
-        toggle.textContent = '返回静态图';
-        toggle.setAttribute('aria-label', '返回静态图');
-      } catch (error) {
-        cy?.destroy();
-        cy = undefined;
-        target?.remove();
-        if (!alive) return;
-        const message = document.createElement('p');
-        message.className = 'note warning';
-        message.textContent = `交互图加载失败，保留完整Mermaid图：${error instanceof Error ? error.message : String(error)}`;
-        host.append(message);
-        toggle.textContent = '重试交互依赖图';
-        toggle.setAttribute('aria-label', '重试交互依赖图');
-      } finally {
-        if (alive) toggle.disabled = false;
-      }
-    });
-    toolbar.prepend(toggle);
-  }
   const counts = document.createElement('span');
   counts.className = 'graph-count';
   counts.innerHTML =
     icon('tree', 15) +
     ' ' +
-    (graph.format === 'state'
-      ? '状态'
-      : graph.format === 'sequence'
-        ? '时序'
-        : graph.viewType === 'F0'
-          ? '导入'
-          : '关系') +
+    (graph.format === 'state' ? '状态' : graph.format === 'sequence' ? '时序' : '关系') +
     ' · ' +
     graph.edges.length +
     ' 条';
@@ -388,19 +316,13 @@ export async function mountDiagram(
     list.hidden = !list.hidden;
     stage.hidden = !list.hidden;
     for (const control of toolbar.querySelectorAll('button')) {
-      if (
-        control !== toggleList &&
-        control !== fullscreen &&
-        !['交互依赖图', '返回静态图'].includes(control.textContent ?? '')
-      )
-        control.hidden = !list.hidden;
+      if (control !== toggleList && control !== fullscreen) control.hidden = !list.hidden;
     }
     toggleList.textContent = list.hidden ? '逐条读' : '查看图形';
     toggleList.setAttribute('aria-label', toggleList.textContent);
     toggleList.title = toggleList.textContent;
     if (list.hidden) {
-      if (cy) cy.resize();
-      else read();
+      read();
     }
   });
   toggleList.className = 'list-switch';
@@ -428,11 +350,7 @@ export async function mountDiagram(
   stage.addEventListener(
     'pointerdown',
     (e) => {
-      if (
-        mode === 'interactive' ||
-        (e.target as Element).closest('button,[role="button"],[data-edge]')
-      )
-        return;
+      if ((e.target as Element).closest('button,[role="button"],[data-edge]')) return;
       drag = { x: e.clientX, y: e.clientY, left: stage.scrollLeft, top: stage.scrollTop };
       stage.setPointerCapture(e.pointerId);
     },
@@ -458,8 +376,7 @@ export async function mountDiagram(
   const resize = new ResizeObserver(() => {
     if (!alive) return;
     adapt();
-    if (cy) cy.resize();
-    else if (!stage.hidden && stage.clientWidth !== width) {
+    if (!stage.hidden && stage.clientWidth !== width) {
       width = stage.clientWidth;
       if (sizing === 'read') read();
       if (sizing === 'fit') fit();
@@ -471,7 +388,6 @@ export async function mountDiagram(
     closeModal();
     abort.abort();
     resize.disconnect();
-    cy?.destroy();
     host.replaceChildren();
   };
 }

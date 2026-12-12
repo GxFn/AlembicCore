@@ -15,7 +15,18 @@ export interface SourceAnchor {
   symbol: string;
   excerpt: string;
 }
+export type FileRole = 'entry' | 'domain' | 'service' | 'store' | 'shared' | 'contract';
+export interface DependencyGuide {
+  title: string;
+  lead: string;
+  authority: string;
+  failure: string;
+  proof: string[];
+  files: Record<string, [FileRole, string, 'entry' | 'main' | 'more']>;
+}
 export interface GraphNode {
+  exports?: string[];
+  declarations?: string[];
   id: string;
   label: string;
   role: string;
@@ -64,6 +75,7 @@ export interface Consumer {
   sha256?: string;
 }
 export interface AtlasDocument {
+  dependencyGuide?: DependencyGuide;
   dependencyNotes?: DependencyExplanation[];
   compare?: Comparison[];
   moduleDetails?: ModuleDetail[];

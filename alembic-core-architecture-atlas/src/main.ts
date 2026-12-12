@@ -135,6 +135,9 @@ function bindShell() {
         .querySelectorAll('.graph-card .selected')
         .forEach((b) => b.classList.remove('selected'));
       const card = document.getElementById('graph-' + graph);
+      card
+        ?.querySelector('[data-graph]')
+        ?.dispatchEvent(new CustomEvent('atlas:reveal', { detail: back.split('--')[1] }));
       const selected = card?.querySelector<HTMLElement>('[data-rel="' + CSS.escape(back) + '"]');
       selected?.classList.add('selected');
     }
@@ -268,14 +271,22 @@ function graphList(book: BookIndex) {
       .join('')
   );
 }
-function graphCard(g: Graph, nav: TopicAsset['navigation']) {
-  const dep = g.viewType === 'F0';
+function graphCard(
+  g: Graph,
+  nav: TopicAsset['navigation'],
+  guide?: AtlasDocument['dependencyGuide'],
+) {
+  if (guide)
+    return `<section class="figure fd-figure" id="graph-${g.id}">
+  <h3 id="heading-${g.id}">${esc(guide.title)}</h3><p>${esc(guide.lead)}</p>
+  <div class="graph-host" data-graph="${g.id}"></div>
+  <details class="sources"><summary>${icon('files', 16)} 导入依据<small>${g.nodes.length} 个文件 · ${g.edges.length} 条关系</small>${icon('right', 16)}</summary>${evidence(g, nav)}</details></section>`;
   return `<section class="figure" id="graph-${esc(g.id)}">
- <h3 id="heading-${esc(g.id)}">${esc(dep ? '这些文件之间有什么依赖？' : g.title)}</h3>
- <p>${esc(dep ? '线条表示文件之间的直接导入。类型引用只在编译时使用，不能据此判断程序运行时谁先调用谁。' : g.description)}</p>
+ <h3 id="heading-${esc(g.id)}">${esc(g.title)}</h3>
+ <p>${esc(g.description)}</p>
  <div class="graph-card"><div class="graph-host" data-graph="${esc(g.id)}"></div>
  <div class="edge-links" aria-label="图边证据" hidden>${g.edges.map((e) => `<button data-edge="${esc(g.id)}--${esc(e.id)}">${esc(e.id)} · ${esc(e.label)}</button>`).join('')}</div></div>
- <details class="sources"><summary>${icon('files', 16)} ${dep ? '导入依据' : '源码与测试证据'}<small>${g.nodes.length} 个节点 · ${g.edges.length} 条关系</small>${icon('right', 16)}</summary>${evidence(g, nav)}</details></section>`;
+ <details class="sources"><summary>${icon('files', 16)} 源码与测试证据<small>${g.nodes.length} 个节点 · ${g.edges.length} 条关系</small>${icon('right', 16)}</summary>${evidence(g, nav)}</details></section>`;
 }
 function evidence(g: Graph, navigation: TopicAsset['navigation']) {
   return g.edges
@@ -285,7 +296,7 @@ function evidence(g: Graph, navigation: TopicAsset['navigation']) {
         key = esc(g.id) + '--' + esc(e.id);
       const back = `<a class="graph-back" href="#${route().id}~graph-${esc(g.id)}" data-return-edge="${key}">返回原图 ↑</a>`;
       if (e.dependency) {
-        return `<article class="evidence" id="e-${key}"><header><h4>${esc(e.from.split('/').pop())} → ${esc(e.to.split('/').pop())}</h4><span class="tag">${esc(e.label)}</span>${back}</header>${dependencyEvidence(e, route().id)}</article>`;
+        return `<article class="evidence" id="e-${key}"><header><h4>${esc(e.from.split('/').pop())} → ${esc(e.to.split('/').pop())}</h4><span class="tag">${esc(e.id)} · ${esc(e.label)}</span>${back}</header>${dependencyEvidence(e, route().id)}</article>`;
       }
       const locator =
         e.source.path + (e.source.line ? ':' + e.source.line : '') + '#' + e.source.symbol;
@@ -352,17 +363,17 @@ function documentPage(d: AtlasDocument, graphs: Graph[], navigation: TopicAsset[
   // 先让读者理解场景与分歧，再按需查看每个实现函数、输入输出和定位。
   return `<h1>${esc(d.question)}</h1><p>${esc(intro)}</p><p>${esc(context)}</p>
  ${article ? '<div class="prose">' + renderMarkdown(appendix) + '</div>' : ''}
- <nav class="jump"><a href="#${d.topicId}~graphs">图解</a>${d.compare?.length ? `<a href="#${d.topicId}~${esc(d.compare[0].id)}">情境对照</a>` : ''}${decision ? `<a href="#${d.topicId}~code-walk">沿源码核对</a>` : ''}<a href="#${d.topicId}~details">实现与调用</a><a href="#${d.topicId}~recovery">失败后怎么办</a></nav>
+ <nav class="jump"><a href="#${d.topicId}~graphs">图解</a>${d.compare?.length ? `<a href="#${d.topicId}~${esc(d.compare[0].id)}">情境对照</a>` : ''}${decision ? `<a href="#${d.topicId}~code-walk">沿源码核对</a>` : ''}${dep ? `<a href="#${d.topicId}~graph-${dep.id}">文件依赖</a>` : ''}<a href="#${d.topicId}~details">实现与调用</a><a href="#${d.topicId}~recovery">失败后怎么办</a></nav>
  <div id="graphs">${flow}</div>
  ${decision ? `<section class="prose code-walk" id="code-walk"><div class="section-kicker">${icon('terminal', 16)} 沿源码核对</div>${renderMarkdown(decision)}</section>` : ''}
- <h2 id="details">实现与调用</h2>${!article ? `<details class="unit"><summary>${icon('book', 15)}深入阅读实现细节</summary><div class="prose">${renderMarkdown(appendix)}</div></details>` : ''}
+ <div id="details">${dep ? graphCard(dep, navigation, d.dependencyGuide) : ''}<h2>实现与调用</h2></div>${!article ? `<details class="unit"><summary>${icon('book', 15)}深入阅读实现细节</summary><div class="prose">${renderMarkdown(appendix)}</div></details>` : ''}
  ${documentsIndex(d, 'modules', navigation)}
  <h2 id="recovery">失败后怎么办</h2>${documentsIndex(d, 'failures', navigation)}
  ${d.risks.length ? `<details id="limitations" class="unit"><summary>${icon('shield', 16)}使用时要留意的边界</summary>${d.risks.map((r) => `<p>${esc(r)}</p>`).join('')}</details>` : ''}
  <section id="evidence"><h2>从代码继续查证</h2>
  ${d.consumerRefs.length ? `<details id="consumers" class="unit"><summary>${icon('plug', 16)}外层如何调用</summary>${d.consumerRefs.map((c) => `<p><code>${esc(c.repository)}/${esc(c.path)}</code></p><p>${esc(c.meaning)}</p><pre>${esc(c.excerpt)}</pre>`).join('')}</details>` : ''}
  <details class="unit" id="files"><summary>${icon('files', 16)}本页源码与测试 <small>${d.sourcePaths.length + d.testPaths.length} 份</small></summary>${[...d.sourcePaths, ...d.testPaths].map((p) => `<p>${sourceLink(p)}</p>`).join('')}</details>
- ${dep ? graphCard(dep, navigation) : ''}</section>
+ </section>
  <nav class="chapter-links">${prev ? `<a href="#${prev.id}">← ${esc(prev.title)}</a>` : '<a href="#intro">← 项目总览</a>'}${next ? `<a href="#${next.id}">${esc(next.title)} →</a>` : '<a href="#topics">返回专题目录 →</a>'}</nav>`;
 }
 function reveal(element: HTMLElement) {
@@ -531,7 +542,10 @@ async function renderPage(id: string) {
     for (const g of graphs) {
       const host = main.querySelector<HTMLElement>(`[data-graph="${CSS.escape(g.id)}"]`)!;
       try {
-        const cleanup = await mountDiagram(g, host, (id) => focusEvidence(`${g.id}--${id}`));
+        const cleanup =
+          g.viewType === 'F0'
+            ? await (await import('./interactive-graph.ts')).mountDependencies(g, host, d)
+            : await mountDiagram(g, host, (id) => focusEvidence(`${g.id}--${id}`));
         if (token !== generation) {
           cleanup();
           return;

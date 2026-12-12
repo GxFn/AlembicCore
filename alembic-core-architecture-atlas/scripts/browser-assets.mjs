@@ -8,6 +8,7 @@ export const browserInputFiles = {
   documents: 'documents',
   inventory: 'source-inventory',
   imports: 'import-graph',
+  fileExports: 'dependency-exports',
   api: 'public-api',
   topics: 'topic-index',
   summary: 'validation-summary',
@@ -26,6 +27,7 @@ export function readBrowserInputs(root) {
 // 正典保持完整；只在构建/serve时按用途投射，不改来源、审阅时间或回执。
 export function buildBrowserAssets(input) {
   const importSearch = [];
+  const symbols = new Map((input.symbols?.files ?? []).map((f) => [f.path, f.symbols]));
   const assets = new Map(),
     refs = {};
   function add(key, kind, identity, data) {
@@ -56,6 +58,10 @@ export function buildBrowserAssets(input) {
       input.imports.edges,
       d.dependencyNotes,
     );
+    for (const node of dependency?.nodes ?? []) {
+      node.exports = input.fileExports?.[node.id] ?? [];
+      node.declarations = symbols.get(node.id) ?? [];
+    }
     for (const edge of dependency?.edges ?? []) {
       const source = edge.dependency;
       const bindingNames = (source.bindings ?? []).map((b) => b.local).join('、');
@@ -108,7 +114,6 @@ export function buildBrowserAssets(input) {
       entryApis: j.entryApis,
     })),
   });
-  const symbols = new Map((input.symbols?.files ?? []).map((f) => [f.path, f.symbols]));
   const publicNames = new Map();
   for (const entry of input.api.entries)
     for (const module of entry.modules)

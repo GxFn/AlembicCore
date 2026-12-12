@@ -372,6 +372,22 @@ baselineCommit: 84fa5b47a656e1fc4b0f93a069fc6ecd964f8cc5
 reviewDepth: L3
 reviewedAt: 2026-12-12
 reviewOrigin: plans/review-2026-12-12/depth.md
+dependencyGuide:
+  title: 语法事实怎样变成调用目标？
+  lead: 从 fileAst 追到 analyzeFile 与调用点提取器。另一组文件通过导出表解析导入绑定，两组之间没有可直接画出的导入。
+  authority: 解析器从同一次语法树读取声明与调用位置。链接器消费这些事实，只有导出链与局部绑定能确定唯一目标时，才可把名字解析为具体声明。
+  failure: 提取异常会留下不完整标志，语法树仍应释放。继续使用结果前，核对下游是否检查了完整性，不能把空集合解释成没有调用。
+  proof: [syntax-evidence-and-tree/analyze-release, import-binding-resolution/link-resolve-site, syntax-partial-propagation/PART-1, syntax-partial-propagation/PART-5]
+  files:
+    src/core/ast/analyzeFile.ts: [service, 执行语法分析, main]
+    src/core/ast/languageRegistry.ts: [service, 选择语言解析器, main]
+    src/core/facts/fileAst.ts: [entry, 读取文件语法树, entry]
+    src/core/facts/fileSyntaxEvidence.ts: [entry, 汇总语法证据, main]
+    src/core/linking/importBindingLinker.ts: [service, 解析导入绑定, main]
+    src/core/linking/exportTable.ts: [domain, 索引导出名, main]
+    src/infrastructure/logging/Logger.ts: [shared, 记录日志, more]
+    src/core/ast/astTypes.ts: [contract, 约束语法结果, more]
+    src/core/ast/extract/CallSiteExtractor.ts: [service, 提取调用点, main]
 dependencySelection:
   - src/core/ast/analyzeFile.ts
   - src/core/ast/languageRegistry.ts
@@ -950,6 +966,16 @@ class n5 error
 
 图 ID：`dependencies-04` · F0 · 显式选择集内的实际导入；类型边不代表运行调用，动态未知保留在全量索引。
 
+**语法事实怎样变成调用目标？**
+
+从 fileAst 追到 analyzeFile 与调用点提取器。另一组文件通过导出表解析导入绑定，两组之间没有可直接画出的导入。
+
+解析器从同一次语法树读取声明与调用位置。链接器消费这些事实，只有导出链与局部绑定能确定唯一目标时，才可把名字解析为具体声明。
+
+提取异常会留下不完整标志，语法树仍应释放。继续使用结果前，核对下游是否检查了完整性，不能把空集合解释成没有调用。
+
+[analyze-release](#e-syntax-evidence-and-tree--analyze-release) · [link-resolve-site](#e-import-binding-resolution--link-resolve-site) · [PART-1](#e-syntax-partial-propagation--PART-1) · [PART-5](#e-syntax-partial-propagation--PART-5)
+
 ```mermaid
 flowchart TD
 accTitle: 文件依赖精选 · 静态关系
@@ -963,16 +989,16 @@ n5["linking/exportTable.ts"]
 n6["logging/Logger.ts"]
 n7["ast/astTypes.ts"]
 n8["extract/CallSiteExtractor.ts"]
-n0 e0@-->|"普通导入"| n6
+n0 e0@-->|"值导入"| n6
 n0 e1@-->|"类型导入"| n7
 n0 e2@-->|"混合导入"| n8
-n0 e3@-->|"普通导入"| n1
+n0 e3@-->|"值导入"| n1
 n7 e4@-->|"类型导入"| n8
-n1 e5@-->|"普通导入"| n6
+n1 e5@-->|"值导入"| n6
 n1 e6@-->|"类型导入"| n7
-n2 e7@-->|"普通导入"| n0
+n2 e7@-->|"值导入"| n0
 n2 e8@-->|"类型导入"| n8
-n2 e9@-->|"普通导入"| n1
+n2 e9@-->|"值导入"| n1
 n3 e10@-->|"混合导入"| n2
 n4 e11@-->|"混合导入"| n5
 classDef entry fill:#e1f1ed,stroke:#44796b,color:#173d33
@@ -992,16 +1018,16 @@ class n8 store
 
 | 边 ID | 关系 | 源码定位 | 断言关系 | case / 缺口 | 相关旅程步骤 |
 | --- | --- | --- | --- | --- | --- |
-| <a id="e-dependencies-04--dep-04-0"></a>dep-04-0 | 普通导入 | `src/core/ast/analyzeFile.ts:8 → src/infrastructure/logging/Logger.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-04--dep-04-0"></a>dep-04-0 | 值导入 | `src/core/ast/analyzeFile.ts:8 → src/infrastructure/logging/Logger.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
 | <a id="e-dependencies-04--dep-04-1"></a>dep-04-1 | 类型导入 | `src/core/ast/analyzeFile.ts:9 → src/core/ast/astTypes.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
 | <a id="e-dependencies-04--dep-04-2"></a>dep-04-2 | 混合导入 | `src/core/ast/analyzeFile.ts:19 → src/core/ast/extract/CallSiteExtractor.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-04--dep-04-3"></a>dep-04-3 | 普通导入 | `src/core/ast/analyzeFile.ts:30 → src/core/ast/languageRegistry.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-04--dep-04-3"></a>dep-04-3 | 值导入 | `src/core/ast/analyzeFile.ts:30 → src/core/ast/languageRegistry.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
 | <a id="e-dependencies-04--dep-04-4"></a>dep-04-4 | 类型导入 | `src/core/ast/astTypes.ts:6 → src/core/ast/extract/CallSiteExtractor.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-04--dep-04-5"></a>dep-04-5 | 普通导入 | `src/core/ast/languageRegistry.ts:9 → src/infrastructure/logging/Logger.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-04--dep-04-5"></a>dep-04-5 | 值导入 | `src/core/ast/languageRegistry.ts:9 → src/infrastructure/logging/Logger.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
 | <a id="e-dependencies-04--dep-04-6"></a>dep-04-6 | 类型导入 | `src/core/ast/languageRegistry.ts:10 → src/core/ast/astTypes.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-04--dep-04-7"></a>dep-04-7 | 普通导入 | `src/core/facts/fileAst.ts:2 → src/core/ast/analyzeFile.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-04--dep-04-7"></a>dep-04-7 | 值导入 | `src/core/facts/fileAst.ts:2 → src/core/ast/analyzeFile.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
 | <a id="e-dependencies-04--dep-04-8"></a>dep-04-8 | 类型导入 | `src/core/facts/fileAst.ts:3 → src/core/ast/extract/CallSiteExtractor.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-04--dep-04-9"></a>dep-04-9 | 普通导入 | `src/core/facts/fileAst.ts:6 → src/core/ast/languageRegistry.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-04--dep-04-9"></a>dep-04-9 | 值导入 | `src/core/facts/fileAst.ts:6 → src/core/ast/languageRegistry.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
 | <a id="e-dependencies-04--dep-04-10"></a>dep-04-10 | 混合导入 | `src/core/facts/fileSyntaxEvidence.ts:6 → src/core/facts/fileAst.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
 | <a id="e-dependencies-04--dep-04-11"></a>dep-04-11 | 混合导入 | `src/core/linking/importBindingLinker.ts:6 → src/core/linking/exportTable.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
 

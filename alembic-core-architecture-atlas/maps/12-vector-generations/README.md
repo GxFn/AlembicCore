@@ -411,6 +411,22 @@ baselineCommit: 84fa5b47a656e1fc4b0f93a069fc6ecd964f8cc5
 reviewDepth: L3
 reviewedAt: 2026-12-12
 reviewOrigin: plans/review-2026-12-12/depth.md
+dependencyGuide:
+  title: 新向量写入后，谁决定它可见？
+  lead: 从 SyncCoordinator 追到版本构建与区域索引。索引端口只约定如何读写向量，当前版本由切换流程决定。
+  authority: RecipeVectorGeneration 构建候选版本，区域索引负责分块与写入。核实候选后再比对旧版本并切换，读取方按当前版本选择可见数据。
+  failure: 构建异常后重新读取当前版本。局部写入不能证明切换成功。文件索引另有写前日志，持久化失败的批次回到队首等待处理。
+  proof: [vector-generation-visibility/VG-05, vector-generation-visibility/VG-06, vector-generation-visibility/VG-08, r3-file-index-and-wal/V3-E7]
+  files:
+    src/service/vector/RecipeVectorGeneration.ts: [service, 构建并核验版本, main]
+    src/service/vector/RecipeRegionVectorIndex.ts: [service, 建立区域索引, main]
+    src/service/vector/VectorIndexPorts.ts: [contract, 规定索引读写, main]
+    src/service/vector/SyncCoordinator.ts: [entry, 协调同步, entry]
+    src/infrastructure/vector/HnswVectorAdapter.ts: [store, 存取向量, more]
+    src/vector.ts: [entry, 导出向量能力, more]
+    src/shared/PathGuard.ts: [shared, 校验文件路径, more]
+    src/shared/WeightedRrfAccumulator.ts: [shared, 合并排名, more]
+    src/infrastructure/vector/VectorMetadataFilter.ts: [shared, 过滤向量元数据, more]
 dependencySelection:
   - src/service/vector/RecipeVectorGeneration.ts
   - src/service/vector/RecipeRegionVectorIndex.ts
@@ -948,6 +964,16 @@ class n7 error
 
 图 ID：`dependencies-12` · F0 · 显式选择集内的实际导入；类型边不代表运行调用，动态未知保留在全量索引。
 
+**新向量写入后，谁决定它可见？**
+
+从 SyncCoordinator 追到版本构建与区域索引。索引端口只约定如何读写向量，当前版本由切换流程决定。
+
+RecipeVectorGeneration 构建候选版本，区域索引负责分块与写入。核实候选后再比对旧版本并切换，读取方按当前版本选择可见数据。
+
+构建异常后重新读取当前版本。局部写入不能证明切换成功。文件索引另有写前日志，持久化失败的批次回到队首等待处理。
+
+[VG-05](#e-vector-generation-visibility--VG-05) · [VG-06](#e-vector-generation-visibility--VG-06) · [VG-08](#e-vector-generation-visibility--VG-08) · [V3-E7](#e-r3-file-index-and-wal--V3-E7)
+
 ```mermaid
 flowchart TD
 accTitle: 文件依赖精选 · 静态关系
@@ -961,24 +987,24 @@ n5["src/vector.ts"]
 n6["shared/PathGuard.ts"]
 n7["shared/WeightedRrfAccumulator.ts"]
 n8["vector/VectorMetadataFilter.ts"]
-n4 e0@-->|"普通导入"| n6
-n4 e1@-->|"普通导入"| n7
-n4 e2@-->|"普通导入"| n8
+n4 e0@-->|"值导入"| n6
+n4 e1@-->|"值导入"| n7
+n4 e2@-->|"值导入"| n8
 n1 e3@-->|"类型导入"| n2
 n0 e4@-->|"混合导入"| n1
 n0 e5@-->|"类型导入"| n2
 n3 e6@-->|"混合导入"| n1
 n3 e7@-->|"混合导入"| n0
 n3 e8@-->|"类型导入"| n2
-n5 e9@-->|"普通导入"| n4
-n5 e10@-->|"转导出"| n4
-n5 e11@-->|"类型转导出"| n1
-n5 e12@-->|"转导出"| n1
-n5 e13@-->|"转导出"| n0
-n5 e14@-->|"类型转导出"| n3
-n5 e15@-->|"转导出"| n3
-n5 e16@-->|"类型转导出"| n2
-n5 e17@-->|"转导出"| n2
+n5 e9@-->|"值导入"| n4
+n5 e10@-->|"再导出"| n4
+n5 e11@-->|"类型再导出"| n1
+n5 e12@-->|"再导出"| n1
+n5 e13@-->|"再导出"| n0
+n5 e14@-->|"类型再导出"| n3
+n5 e15@-->|"再导出"| n3
+n5 e16@-->|"类型再导出"| n2
+n5 e17@-->|"再导出"| n2
 classDef entry fill:#e1f1ed,stroke:#44796b,color:#173d33
 classDef host fill:#eef0f8,stroke:#7a85a3,color:#303c5c
 classDef store fill:#e5eff7,stroke:#7596b2,color:#243e54
@@ -996,24 +1022,24 @@ class n8 store
 
 | 边 ID | 关系 | 源码定位 | 断言关系 | case / 缺口 | 相关旅程步骤 |
 | --- | --- | --- | --- | --- | --- |
-| <a id="e-dependencies-12--dep-12-0"></a>dep-12-0 | 普通导入 | `src/infrastructure/vector/HnswVectorAdapter.ts:20 → src/shared/PathGuard.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-12--dep-12-1"></a>dep-12-1 | 普通导入 | `src/infrastructure/vector/HnswVectorAdapter.ts:21 → src/shared/WeightedRrfAccumulator.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-12--dep-12-2"></a>dep-12-2 | 普通导入 | `src/infrastructure/vector/HnswVectorAdapter.ts:28 → src/infrastructure/vector/VectorMetadataFilter.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-12--dep-12-0"></a>dep-12-0 | 值导入 | `src/infrastructure/vector/HnswVectorAdapter.ts:20 → src/shared/PathGuard.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-12--dep-12-1"></a>dep-12-1 | 值导入 | `src/infrastructure/vector/HnswVectorAdapter.ts:21 → src/shared/WeightedRrfAccumulator.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-12--dep-12-2"></a>dep-12-2 | 值导入 | `src/infrastructure/vector/HnswVectorAdapter.ts:28 → src/infrastructure/vector/VectorMetadataFilter.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
 | <a id="e-dependencies-12--dep-12-3"></a>dep-12-3 | 类型导入 | `src/service/vector/RecipeRegionVectorIndex.ts:9 → src/service/vector/VectorIndexPorts.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
 | <a id="e-dependencies-12--dep-12-4"></a>dep-12-4 | 混合导入 | `src/service/vector/RecipeVectorGeneration.ts:6 → src/service/vector/RecipeRegionVectorIndex.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
 | <a id="e-dependencies-12--dep-12-5"></a>dep-12-5 | 类型导入 | `src/service/vector/RecipeVectorGeneration.ts:14 → src/service/vector/VectorIndexPorts.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
 | <a id="e-dependencies-12--dep-12-6"></a>dep-12-6 | 混合导入 | `src/service/vector/SyncCoordinator.ts:24 → src/service/vector/RecipeRegionVectorIndex.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
 | <a id="e-dependencies-12--dep-12-7"></a>dep-12-7 | 混合导入 | `src/service/vector/SyncCoordinator.ts:30 → src/service/vector/RecipeVectorGeneration.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
 | <a id="e-dependencies-12--dep-12-8"></a>dep-12-8 | 类型导入 | `src/service/vector/SyncCoordinator.ts:35 → src/service/vector/VectorIndexPorts.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-12--dep-12-9"></a>dep-12-9 | 普通导入 | `src/vector.ts:1 → src/infrastructure/vector/HnswVectorAdapter.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-12--dep-12-10"></a>dep-12-10 | 转导出 | `src/vector.ts:32 → src/infrastructure/vector/HnswVectorAdapter.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-12--dep-12-11"></a>dep-12-11 | 类型转导出 | `src/vector.ts:56 → src/service/vector/RecipeRegionVectorIndex.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-12--dep-12-12"></a>dep-12-12 | 转导出 | `src/vector.ts:74 → src/service/vector/RecipeRegionVectorIndex.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-12--dep-12-13"></a>dep-12-13 | 转导出 | `src/vector.ts:84 → src/service/vector/RecipeVectorGeneration.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-12--dep-12-14"></a>dep-12-14 | 类型转导出 | `src/vector.ts:85 → src/service/vector/SyncCoordinator.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-12--dep-12-15"></a>dep-12-15 | 转导出 | `src/vector.ts:90 → src/service/vector/SyncCoordinator.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-12--dep-12-16"></a>dep-12-16 | 类型转导出 | `src/vector.ts:94 → src/service/vector/VectorIndexPorts.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-12--dep-12-17"></a>dep-12-17 | 转导出 | `src/vector.ts:103 → src/service/vector/VectorIndexPorts.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-12--dep-12-9"></a>dep-12-9 | 值导入 | `src/vector.ts:1 → src/infrastructure/vector/HnswVectorAdapter.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-12--dep-12-10"></a>dep-12-10 | 再导出 | `src/vector.ts:32 → src/infrastructure/vector/HnswVectorAdapter.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-12--dep-12-11"></a>dep-12-11 | 类型再导出 | `src/vector.ts:56 → src/service/vector/RecipeRegionVectorIndex.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-12--dep-12-12"></a>dep-12-12 | 再导出 | `src/vector.ts:74 → src/service/vector/RecipeRegionVectorIndex.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-12--dep-12-13"></a>dep-12-13 | 再导出 | `src/vector.ts:84 → src/service/vector/RecipeVectorGeneration.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-12--dep-12-14"></a>dep-12-14 | 类型再导出 | `src/vector.ts:85 → src/service/vector/SyncCoordinator.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-12--dep-12-15"></a>dep-12-15 | 再导出 | `src/vector.ts:90 → src/service/vector/SyncCoordinator.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-12--dep-12-16"></a>dep-12-16 | 类型再导出 | `src/vector.ts:94 → src/service/vector/VectorIndexPorts.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-12--dep-12-17"></a>dep-12-17 | 再导出 | `src/vector.ts:103 → src/service/vector/VectorIndexPorts.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
 
 ## 失败后的状态与恢复责任
 

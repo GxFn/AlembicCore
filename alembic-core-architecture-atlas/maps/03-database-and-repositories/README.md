@@ -371,6 +371,23 @@ baselineCommit: 84fa5b47a656e1fc4b0f93a069fc6ecd964f8cc5
 reviewDepth: L3
 reviewedAt: 2026-12-12
 reviewOrigin: plans/review-2026-12-12/depth.md
+dependencyGuide:
+  title: 连接和仓储怎样共用同一份表定义？
+  lead: 沿打开入口和仓储工厂两侧追到 Drizzle。连接管理数据库实例，知识仓储借连接读写记录，两者依赖同一套表定义。
+  authority: openAlembicDatabase 默认等待迁移完成。repositories.ts 负责装配，KnowledgeRepositoryImpl 通过 Drizzle 操作 knowledge_entries。同一对文件可同时有普通导入和纯类型导入。
+  failure: 迁移失败要关闭连接。另一条失败路径发生在文件已成功、数据库提交失败之后，此时需要检查分歧明细，由调用者安排同步。
+  proof: [database-open-and-bind/open-connect, database-open-and-bind/migration-close, knowledge-uow-partial-compensation/UOW-R5]
+  files:
+    src/infrastructure/database/openAlembicDatabase.ts: [entry, 打开数据库, entry]
+    src/infrastructure/database/DatabaseConnection.ts: [store, 管理连接, main]
+    src/infrastructure/database/drizzle/index.ts: [store, 绑定表结构, main]
+    src/infrastructure/database/drizzle/schema.ts: [domain, 定义数据库表, main]
+    src/repositories.ts: [entry, 组装仓储, main]
+    src/repository/knowledge/KnowledgeRepositoryImpl.ts: [store, 读写知识条目, main]
+    src/repository/sync/SyncRepoAdapter.ts: [store, 适配同步写入, more]
+    src/shared/isOwnDevRepo.ts: [shared, 识别开发仓库, more]
+    src/shared/PathGuard.ts: [shared, 检查写入目录, more]
+    src/shared/WorkspaceResolver.ts: [shared, 解析数据目录, more]
 dependencySelection:
   - src/infrastructure/database/openAlembicDatabase.ts
   - src/infrastructure/database/DatabaseConnection.ts
@@ -978,6 +995,16 @@ class n5 host
 
 图 ID：`dependencies-03` · F0 · 显式选择集内的实际导入；类型边不代表运行调用，动态未知保留在全量索引。
 
+**连接和仓储怎样共用同一份表定义？**
+
+沿打开入口和仓储工厂两侧追到 Drizzle。连接管理数据库实例，知识仓储借连接读写记录，两者依赖同一套表定义。
+
+openAlembicDatabase 默认等待迁移完成。repositories.ts 负责装配，KnowledgeRepositoryImpl 通过 Drizzle 操作 knowledge_entries。同一对文件可同时有普通导入和纯类型导入。
+
+迁移失败要关闭连接。另一条失败路径发生在文件已成功、数据库提交失败之后，此时需要检查分歧明细，由调用者安排同步。
+
+[open-connect](#e-database-open-and-bind--open-connect) · [migration-close](#e-database-open-and-bind--migration-close) · [UOW-R5](#e-knowledge-uow-partial-compensation--UOW-R5)
+
 ```mermaid
 flowchart TD
 accTitle: 文件依赖精选 · 静态关系
@@ -992,20 +1019,20 @@ n6["sync/SyncRepoAdapter.ts"]
 n7["shared/isOwnDevRepo.ts"]
 n8["shared/PathGuard.ts"]
 n9["shared/WorkspaceResolver.ts"]
-n1 e0@-->|"普通导入"| n7
-n1 e1@-->|"普通导入"| n8
+n1 e0@-->|"值导入"| n7
+n1 e1@-->|"值导入"| n8
 n1 e2@-->|"类型导入"| n9
 n1 e3@-->|"混合导入"| n2
-n2 e4@-->|"普通导入"| n3
+n2 e4@-->|"值导入"| n3
 n0 e5@-->|"类型导入"| n9
 n0 e6@-->|"混合导入"| n1
 n0 e7@-->|"类型导入"| n2
-n4 e8@-->|"普通导入"| n5
+n4 e8@-->|"值导入"| n5
 n4 e9@-->|"混合导入"| n6
 n5 e10@-->|"类型导入"| n2
-n5 e11@-->|"普通导入"| n2
-n5 e12@-->|"普通导入"| n3
-n8 e13@-->|"普通导入"| n7
+n5 e11@-->|"值导入"| n2
+n5 e12@-->|"值导入"| n3
+n8 e13@-->|"值导入"| n7
 classDef entry fill:#e1f1ed,stroke:#44796b,color:#173d33
 classDef host fill:#eef0f8,stroke:#7a85a3,color:#303c5c
 classDef store fill:#e5eff7,stroke:#7596b2,color:#243e54
@@ -1024,20 +1051,20 @@ class n9 store
 
 | 边 ID | 关系 | 源码定位 | 断言关系 | case / 缺口 | 相关旅程步骤 |
 | --- | --- | --- | --- | --- | --- |
-| <a id="e-dependencies-03--dep-03-0"></a>dep-03-0 | 普通导入 | `src/infrastructure/database/DatabaseConnection.ts:9 → src/shared/isOwnDevRepo.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-03--dep-03-1"></a>dep-03-1 | 普通导入 | `src/infrastructure/database/DatabaseConnection.ts:10 → src/shared/PathGuard.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-03--dep-03-0"></a>dep-03-0 | 值导入 | `src/infrastructure/database/DatabaseConnection.ts:9 → src/shared/isOwnDevRepo.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-03--dep-03-1"></a>dep-03-1 | 值导入 | `src/infrastructure/database/DatabaseConnection.ts:10 → src/shared/PathGuard.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
 | <a id="e-dependencies-03--dep-03-2"></a>dep-03-2 | 类型导入 | `src/infrastructure/database/DatabaseConnection.ts:11 → src/shared/WorkspaceResolver.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
 | <a id="e-dependencies-03--dep-03-3"></a>dep-03-3 | 混合导入 | `src/infrastructure/database/DatabaseConnection.ts:12 → src/infrastructure/database/drizzle/index.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-03--dep-03-4"></a>dep-03-4 | 普通导入 | `src/infrastructure/database/drizzle/index.ts:11 → src/infrastructure/database/drizzle/schema.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-03--dep-03-4"></a>dep-03-4 | 值导入 | `src/infrastructure/database/drizzle/index.ts:11 → src/infrastructure/database/drizzle/schema.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
 | <a id="e-dependencies-03--dep-03-5"></a>dep-03-5 | 类型导入 | `src/infrastructure/database/openAlembicDatabase.ts:1 → src/shared/WorkspaceResolver.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
 | <a id="e-dependencies-03--dep-03-6"></a>dep-03-6 | 混合导入 | `src/infrastructure/database/openAlembicDatabase.ts:2 → src/infrastructure/database/DatabaseConnection.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
 | <a id="e-dependencies-03--dep-03-7"></a>dep-03-7 | 类型导入 | `src/infrastructure/database/openAlembicDatabase.ts:3 → src/infrastructure/database/drizzle/index.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-03--dep-03-8"></a>dep-03-8 | 普通导入 | `src/repositories.ts:72 → src/repository/knowledge/KnowledgeRepositoryImpl.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-03--dep-03-8"></a>dep-03-8 | 值导入 | `src/repositories.ts:72 → src/repository/knowledge/KnowledgeRepositoryImpl.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
 | <a id="e-dependencies-03--dep-03-9"></a>dep-03-9 | 混合导入 | `src/repositories.ts:102 → src/repository/sync/SyncRepoAdapter.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
 | <a id="e-dependencies-03--dep-03-10"></a>dep-03-10 | 类型导入 | `src/repository/knowledge/KnowledgeRepositoryImpl.ts:6 → src/infrastructure/database/drizzle/index.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-03--dep-03-11"></a>dep-03-11 | 普通导入 | `src/repository/knowledge/KnowledgeRepositoryImpl.ts:7 → src/infrastructure/database/drizzle/index.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-03--dep-03-12"></a>dep-03-12 | 普通导入 | `src/repository/knowledge/KnowledgeRepositoryImpl.ts:8 → src/infrastructure/database/drizzle/schema.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-03--dep-03-13"></a>dep-03-13 | 普通导入 | `src/shared/PathGuard.ts:27 → src/shared/isOwnDevRepo.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-03--dep-03-11"></a>dep-03-11 | 值导入 | `src/repository/knowledge/KnowledgeRepositoryImpl.ts:7 → src/infrastructure/database/drizzle/index.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-03--dep-03-12"></a>dep-03-12 | 值导入 | `src/repository/knowledge/KnowledgeRepositoryImpl.ts:8 → src/infrastructure/database/drizzle/schema.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-03--dep-03-13"></a>dep-03-13 | 值导入 | `src/shared/PathGuard.ts:27 → src/shared/isOwnDevRepo.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
 
 ## 失败后的状态与恢复责任
 

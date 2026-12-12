@@ -369,6 +369,19 @@ baselineCommit: 84fa5b47a656e1fc4b0f93a069fc6ecd964f8cc5
 reviewDepth: L3
 reviewedAt: 2026-12-12
 reviewOrigin: plans/review-2026-12-12/depth.md
+dependencyGuide:
+  title: 谁选择项目发现器，谁选择规则？
+  lead: 分别从 DiscovererRegistry 和 EnhancementGuardRules 读起。前者管理发现会话，后者根据框架和语言挑选规则。
+  authority: DiscovererSession 协调共享发现器的使用。增强模块的 index.ts 同时导入和再导出 EnhancementRegistry，真正的规则选择要看 Guard 如何解析规则包。
+  failure: 没有专用实现命中时可以走通用发现器。严格模式缺少要求的工厂会拒绝执行，取消或输入变化也要单独处理。
+  proof: [discovery-choice/registry-generic-fallback, framework-to-rules/guard-select-packs, discoverer-session-reader-and-cancel/DISC-R1, discoverer-session-reader-and-cancel/DISC-R5]
+  files:
+    src/core/discovery/DiscovererRegistry.ts: [entry, 选择发现器, main]
+    src/core/discovery/DiscovererSession.ts: [service, 协调发现会话, main]
+    src/core/enhancement/detectFrameworks.ts: [service, 识别框架, main]
+    src/core/enhancement/index.ts: [entry, 装配增强能力, main]
+    src/core/enhancement/EnhancementRegistry.ts: [store, 登记增强包, main]
+    src/service/guard/EnhancementGuardRules.ts: [service, 挑选检查规则, entry]
 dependencySelection:
   - src/core/discovery/DiscovererRegistry.ts
   - src/core/discovery/DiscovererSession.ts
@@ -942,6 +955,16 @@ class n4 error
 
 图 ID：`dependencies-05` · F0 · 显式选择集内的实际导入；类型边不代表运行调用，动态未知保留在全量索引。
 
+**谁选择项目发现器，谁选择规则？**
+
+分别从 DiscovererRegistry 和 EnhancementGuardRules 读起。前者管理发现会话，后者根据框架和语言挑选规则。
+
+DiscovererSession 协调共享发现器的使用。增强模块的 index.ts 同时导入和再导出 EnhancementRegistry，真正的规则选择要看 Guard 如何解析规则包。
+
+没有专用实现命中时可以走通用发现器。严格模式缺少要求的工厂会拒绝执行，取消或输入变化也要单独处理。
+
+[registry-generic-fallback](#e-discovery-choice--registry-generic-fallback) · [guard-select-packs](#e-framework-to-rules--guard-select-packs) · [DISC-R1](#e-discoverer-session-reader-and-cancel--DISC-R1) · [DISC-R5](#e-discoverer-session-reader-and-cancel--DISC-R5)
+
 ```mermaid
 flowchart TD
 accTitle: 文件依赖精选 · 静态关系
@@ -952,11 +975,11 @@ n2["enhancement/detectFrameworks.ts"]
 n3["enhancement/index.ts"]
 n4["enhancement/EnhancementRegistry.ts"]
 n5["guard/EnhancementGuardRules.ts"]
-n0 e0@-->|"普通导入"| n1
-n3 e1@-->|"普通导入"| n4
-n3 e2@-->|"转导出"| n4
+n0 e0@-->|"值导入"| n1
+n3 e1@-->|"值导入"| n4
+n3 e2@-->|"再导出"| n4
 n5 e3@-->|"混合导入"| n2
-n5 e4@-->|"普通导入"| n3
+n5 e4@-->|"值导入"| n3
 classDef entry fill:#e1f1ed,stroke:#44796b,color:#173d33
 classDef host fill:#eef0f8,stroke:#7a85a3,color:#303c5c
 classDef store fill:#e5eff7,stroke:#7596b2,color:#243e54
@@ -971,11 +994,11 @@ class n5 store
 
 | 边 ID | 关系 | 源码定位 | 断言关系 | case / 缺口 | 相关旅程步骤 |
 | --- | --- | --- | --- | --- | --- |
-| <a id="e-dependencies-05--dep-05-0"></a>dep-05-0 | 普通导入 | `src/core/discovery/DiscovererRegistry.ts:16 → src/core/discovery/DiscovererSession.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-05--dep-05-1"></a>dep-05-1 | 普通导入 | `src/core/enhancement/index.ts:11 → src/core/enhancement/EnhancementRegistry.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-05--dep-05-2"></a>dep-05-2 | 转导出 | `src/core/enhancement/index.ts:75 → src/core/enhancement/EnhancementRegistry.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-05--dep-05-0"></a>dep-05-0 | 值导入 | `src/core/discovery/DiscovererRegistry.ts:16 → src/core/discovery/DiscovererSession.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-05--dep-05-1"></a>dep-05-1 | 值导入 | `src/core/enhancement/index.ts:11 → src/core/enhancement/EnhancementRegistry.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-05--dep-05-2"></a>dep-05-2 | 再导出 | `src/core/enhancement/index.ts:75 → src/core/enhancement/EnhancementRegistry.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
 | <a id="e-dependencies-05--dep-05-3"></a>dep-05-3 | 混合导入 | `src/service/guard/EnhancementGuardRules.ts:14 → src/core/enhancement/detectFrameworks.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-05--dep-05-4"></a>dep-05-4 | 普通导入 | `src/service/guard/EnhancementGuardRules.ts:19 → src/core/enhancement/index.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-05--dep-05-4"></a>dep-05-4 | 值导入 | `src/service/guard/EnhancementGuardRules.ts:19 → src/core/enhancement/index.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
 
 ## 失败后的状态与恢复责任
 

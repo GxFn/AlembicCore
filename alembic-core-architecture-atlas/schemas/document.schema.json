@@ -20,7 +20,8 @@
     "reviewedAt",
     "dependencySelection",
     "moduleDetails",
-    "failureModes"
+    "failureModes",
+    "dependencyGuide"
   ],
   "properties": {
     "topicId": {
@@ -104,6 +105,76 @@
       "minItems": 1,
       "items": {
         "type": "object"
+      }
+    },
+    "dependencyGuide": {
+      "type": "object",
+      "required": [
+        "title",
+        "lead",
+        "authority",
+        "failure",
+        "proof",
+        "files"
+      ],
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 6
+        },
+        "lead": {
+          "type": "string",
+          "minLength": 6
+        },
+        "authority": {
+          "type": "string",
+          "minLength": 6
+        },
+        "failure": {
+          "type": "string",
+          "minLength": 6
+        },
+        "proof": {
+          "type": "array",
+          "uniqueItems": true,
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "pattern": "^[^/]+/[^/]+$"
+          }
+        },
+        "files": {
+          "type": "object",
+          "minProperties": 2,
+          "additionalProperties": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 3,
+            "items": [
+              {
+                "enum": [
+                  "entry",
+                  "domain",
+                  "service",
+                  "store",
+                  "shared",
+                  "contract"
+                ]
+              },
+              {
+                "type": "string",
+                "minLength": 2
+              },
+              {
+                "enum": [
+                  "entry",
+                  "main",
+                  "more"
+                ]
+              }
+            ]
+          }
+        }
       }
     }
   }

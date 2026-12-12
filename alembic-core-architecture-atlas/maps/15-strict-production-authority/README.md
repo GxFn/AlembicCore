@@ -1946,6 +1946,22 @@ baselineCommit: 84fa5b47a656e1fc4b0f93a069fc6ecd964f8cc5
 reviewDepth: L3
 reviewedAt: 2026-12-12
 reviewOrigin: plans/review-2026-12-12/depth.md
+dependencyGuide:
+  title: 严格生产如何从事实走到写入授权？
+  lead: 从 StrictProductionAuthority 追到事实执行、语义复核和持久化合同。写入网关消费授权，最终可服务状态还要另行核验。
+  authority: 事实执行按计划产生证据，复核检查请求身份。持久化用已准备的身份检查目标记录，已有内容完全吻合时可复用，冲突时停止。
+  failure: 返回错误前写入可能已经生效。保留原身份并重读目标，按原请求显式重试。持久化回执本身无法证明宿主已经安装并切换。
+  proof: [strict-authority/st-a1, strict-prepared-replay/pr-4, strict-prepared-replay/pr-11, strict-prepared-replay/pr-13, strict-final-serving/st-c1]
+  files:
+    src/service/production/StrictProductionAuthority.ts: [entry, 核准生产请求, entry]
+    src/service/production/StrictFactExecution.ts: [service, 执行事实检查, main]
+    src/service/production/ProductionPersistenceContracts.ts: [contract, 约束持久化身份, main]
+    src/service/production/StrictAnalysisContracts.ts: [contract, 校验分析合同, more]
+    src/service/production/DurableSemanticDispositionReviewAuthority.ts: [service, 复核持久证据, main]
+    src/service/production/SemanticDispositionReviewExecution.ts: [service, 执行语义处置, main]
+    src/service/plan/intent/coldStartProductionPlan.ts: [domain, 构造生产计划, more]
+    src/service/production/PrivateCorpusRevisionResolver.ts: [store, 定位私有版本, more]
+    src/service/knowledge/RecipeProductionGateway.ts: [entry, 接收写入授权, main]
 dependencySelection:
   - src/service/production/StrictProductionAuthority.ts
   - src/service/production/StrictFactExecution.ts
@@ -3960,6 +3976,16 @@ class n8 host
 
 图 ID：`dependencies-15` · F0 · 显式选择集内的实际导入；类型边不代表运行调用，动态未知保留在全量索引。
 
+**严格生产如何从事实走到写入授权？**
+
+从 StrictProductionAuthority 追到事实执行、语义复核和持久化合同。写入网关消费授权，最终可服务状态还要另行核验。
+
+事实执行按计划产生证据，复核检查请求身份。持久化用已准备的身份检查目标记录，已有内容完全吻合时可复用，冲突时停止。
+
+返回错误前写入可能已经生效。保留原身份并重读目标，按原请求显式重试。持久化回执本身无法证明宿主已经安装并切换。
+
+[st-a1](#e-strict-authority--st-a1) · [pr-4](#e-strict-prepared-replay--pr-4) · [pr-11](#e-strict-prepared-replay--pr-11) · [pr-13](#e-strict-prepared-replay--pr-13) · [st-c1](#e-strict-final-serving--st-c1)
+
 ```mermaid
 flowchart TD
 accTitle: 文件依赖精选 · 静态关系
@@ -3977,7 +4003,7 @@ n8 e0@-->|"混合导入"| n2
 n4 e1@-->|"类型导入"| n2
 n4 e2@-->|"混合导入"| n5
 n4 e3@-->|"混合导入"| n3
-n2 e4@-->|"普通导入"| n7
+n2 e4@-->|"值导入"| n7
 n5 e5@-->|"混合导入"| n2
 n5 e6@-->|"混合导入"| n3
 n5 e7@-->|"混合导入"| n1
@@ -4011,7 +4037,7 @@ class n8 store
 | <a id="e-dependencies-15--dep-15-1"></a>dep-15-1 | 类型导入 | `src/service/production/DurableSemanticDispositionReviewAuthority.ts:8 → src/service/production/ProductionPersistenceContracts.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
 | <a id="e-dependencies-15--dep-15-2"></a>dep-15-2 | 混合导入 | `src/service/production/DurableSemanticDispositionReviewAuthority.ts:9 → src/service/production/SemanticDispositionReviewExecution.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
 | <a id="e-dependencies-15--dep-15-3"></a>dep-15-3 | 混合导入 | `src/service/production/DurableSemanticDispositionReviewAuthority.ts:43 → src/service/production/StrictAnalysisContracts.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-15--dep-15-4"></a>dep-15-4 | 普通导入 | `src/service/production/ProductionPersistenceContracts.ts:20 → src/service/production/PrivateCorpusRevisionResolver.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-15--dep-15-4"></a>dep-15-4 | 值导入 | `src/service/production/ProductionPersistenceContracts.ts:20 → src/service/production/PrivateCorpusRevisionResolver.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
 | <a id="e-dependencies-15--dep-15-5"></a>dep-15-5 | 混合导入 | `src/service/production/SemanticDispositionReviewExecution.ts:8 → src/service/production/ProductionPersistenceContracts.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
 | <a id="e-dependencies-15--dep-15-6"></a>dep-15-6 | 混合导入 | `src/service/production/SemanticDispositionReviewExecution.ts:17 → src/service/production/StrictAnalysisContracts.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
 | <a id="e-dependencies-15--dep-15-7"></a>dep-15-7 | 混合导入 | `src/service/production/SemanticDispositionReviewExecution.ts:30 → src/service/production/StrictFactExecution.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |

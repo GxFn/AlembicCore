@@ -621,6 +621,18 @@ baselineCommit: 84fa5b47a656e1fc4b0f93a069fc6ecd964f8cc5
 reviewDepth: L3
 reviewedAt: 2026-12-12
 reviewOrigin: plans/review-2026-12-12/depth.md
+dependencyGuide:
+  title: 候选命中经过哪些核对才能展示？
+  lead: 从 SearchEngine 的类型边读检索端口。另一组仓储与表定义维护来源引用。两组之间没有直接导入，来源引用也不能替代当前条目。
+  authority: 接入 KnowledgeRetrieval 时，先按条目 ID 去重并回读当前记录，再依据生命周期筛选、合并名次。recipe_source_refs 保存来源关系，条目当前状态取自知识记录。
+  failure: 一路召回失败时可保留健康通道。读回失败不能放行原始命中，取消要单独抛出。预算用尽即停止扩大候选窗口。
+  proof: [retrieval-live-truth/RT-04, rank-after-readback/RANK-05, r3-retrieval-stop-and-degrade/Q3-E2, r3-retrieval-stop-and-degrade/Q3-E4, r3-retrieval-stop-and-degrade/Q3-E5]
+  files:
+    src/service/search/KnowledgeRetrieval.ts: [service, 回读并筛选候选, main]
+    src/service/search/SearchEngine.ts: [entry, 接入检索端口, entry]
+    src/repository/sourceref/RecipeSourceRefRepository.ts: [store, 读写来源引用, main]
+    src/infrastructure/database/drizzle/index.ts: [store, 绑定表结构, main]
+    src/infrastructure/database/drizzle/schema.ts: [domain, 定义存储表, main]
 dependencySelection:
   - src/service/search/KnowledgeRetrieval.ts
   - src/service/recipe-context/handlers/search.ts
@@ -1157,6 +1169,16 @@ class n5 error
 
 图 ID：`dependencies-11` · F0 · 显式选择集内的实际导入；类型边不代表运行调用，动态未知保留在全量索引。
 
+**候选命中经过哪些核对才能展示？**
+
+从 SearchEngine 的类型边读检索端口。另一组仓储与表定义维护来源引用。两组之间没有直接导入，来源引用也不能替代当前条目。
+
+接入 KnowledgeRetrieval 时，先按条目 ID 去重并回读当前记录，再依据生命周期筛选、合并名次。recipe_source_refs 保存来源关系，条目当前状态取自知识记录。
+
+一路召回失败时可保留健康通道。读回失败不能放行原始命中，取消要单独抛出。预算用尽即停止扩大候选窗口。
+
+[RT-04](#e-retrieval-live-truth--RT-04) · [RANK-05](#e-rank-after-readback--RANK-05) · [Q3-E2](#e-r3-retrieval-stop-and-degrade--Q3-E2) · [Q3-E4](#e-r3-retrieval-stop-and-degrade--Q3-E4) · [Q3-E5](#e-r3-retrieval-stop-and-degrade--Q3-E5)
+
 ```mermaid
 flowchart TD
 accTitle: 文件依赖精选 · 静态关系
@@ -1166,9 +1188,9 @@ n1["search/SearchEngine.ts"]
 n2["sourceref/RecipeSourceRefRepository.ts"]
 n3["drizzle/index.ts"]
 n4["drizzle/schema.ts"]
-n3 e0@-->|"普通导入"| n4
+n3 e0@-->|"值导入"| n4
 n2 e1@-->|"类型导入"| n3
-n2 e2@-->|"普通导入"| n4
+n2 e2@-->|"值导入"| n4
 n1 e3@-->|"类型导入"| n0
 classDef entry fill:#e1f1ed,stroke:#44796b,color:#173d33
 classDef host fill:#eef0f8,stroke:#7a85a3,color:#303c5c
@@ -1183,9 +1205,9 @@ class n4 store
 
 | 边 ID | 关系 | 源码定位 | 断言关系 | case / 缺口 | 相关旅程步骤 |
 | --- | --- | --- | --- | --- | --- |
-| <a id="e-dependencies-11--dep-11-0"></a>dep-11-0 | 普通导入 | `src/infrastructure/database/drizzle/index.ts:11 → src/infrastructure/database/drizzle/schema.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-11--dep-11-0"></a>dep-11-0 | 值导入 | `src/infrastructure/database/drizzle/index.ts:11 → src/infrastructure/database/drizzle/schema.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
 | <a id="e-dependencies-11--dep-11-1"></a>dep-11-1 | 类型导入 | `src/repository/sourceref/RecipeSourceRefRepository.ts:11 → src/infrastructure/database/drizzle/index.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-11--dep-11-2"></a>dep-11-2 | 普通导入 | `src/repository/sourceref/RecipeSourceRefRepository.ts:12 → src/infrastructure/database/drizzle/schema.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-11--dep-11-2"></a>dep-11-2 | 值导入 | `src/repository/sourceref/RecipeSourceRefRepository.ts:12 → src/infrastructure/database/drizzle/schema.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
 | <a id="e-dependencies-11--dep-11-3"></a>dep-11-3 | 类型导入 | `src/service/search/SearchEngine.ts:24 → src/service/search/KnowledgeRetrieval.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
 
 ### 导入与业务判断

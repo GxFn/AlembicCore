@@ -307,6 +307,38 @@
     "reviewDepth": "L3",
     "reviewedAt": "2026-12-12",
     "reviewOrigin": "plans/review-2026-12-12/depth.md",
+    "dependencyGuide": {
+      "title": "分析入口公开了哪些能力？",
+      "lead": "从 analysis/index.ts 向右看。两条再导出公开调用点提取器与导入记录，只有提取器在这里直接引用降噪规则。",
+      "authority": "入口汇总模块，ImportRecord 保存一次导入的路径与成员信息。何时读取项目、如何调用分析器由宿主决定。这里仅画入选文件之间的连接，完整公开面见公共入口索引。",
+      "failure": "文件与库发生分歧时，知识服务把错误交给调用者。导入公共入口不会代为执行同步。",
+      "proof": [
+        "core-package-facades/package-project",
+        "r3-core-recovery-owners/r3-owner-knowledge"
+      ],
+      "files": {
+        "src/core/analysis/index.ts": [
+          "entry",
+          "汇总分析能力",
+          "entry"
+        ],
+        "src/core/ast/extract/CallSiteExtractor.ts": [
+          "service",
+          "提取调用点",
+          "main"
+        ],
+        "src/core/ast/extract/ImportRecord.ts": [
+          "domain",
+          "描述导入记录",
+          "main"
+        ],
+        "src/core/ast/extract/CallSiteNoisePolicy.ts": [
+          "domain",
+          "过滤噪声",
+          "main"
+        ]
+      }
+    },
     "dependencySelection": [
       "src/index.ts",
       "src/knowledge.ts",
@@ -1044,6 +1076,69 @@
     "reviewDepth": "L3",
     "reviewedAt": "2026-12-12",
     "reviewOrigin": "plans/review-2026-12-12/depth.md",
+    "dependencyGuide": {
+      "title": "一条写入路径由谁决定？",
+      "lead": "先看 WriteZone 如何引用路径检查与工作区解析。两条指向 WorkspaceResolver 的线分别对应类型声明和按需加载。",
+      "authority": "WorkspaceResolver 根据项目归属确定根目录，WriteZone 对具体操作检查边界。配置加载和源码快照各自读取输入，在这组文件中没有通向写入操作的直接边。",
+      "failure": "移动前先检查两端。只有 EXDEV 才转入复制路径，复制成功后才删除源文件。失败时分别核对源和目标是否存在。",
+      "proof": [
+        "workspace-write-coordinate/zone-guard",
+        "writezone-cross-device-move/WZ-R3",
+        "writezone-cross-device-move/WZ-R4"
+      ],
+      "files": {
+        "src/shared/WorkspaceResolver.ts": [
+          "entry",
+          "解析工作区",
+          "main"
+        ],
+        "src/shared/ProjectRegistry.ts": [
+          "store",
+          "登记项目",
+          "main"
+        ],
+        "src/shared/ProjectScope.ts": [
+          "domain",
+          "判断项目归属",
+          "main"
+        ],
+        "src/shared/PathGuard.ts": [
+          "shared",
+          "检查路径",
+          "main"
+        ],
+        "src/infrastructure/io/WriteZone.ts": [
+          "entry",
+          "控制文件写入",
+          "entry"
+        ],
+        "src/infrastructure/config/ConfigLoader.ts": [
+          "service",
+          "读取配置",
+          "more"
+        ],
+        "src/shared/WorkspaceSettingsStore.ts": [
+          "store",
+          "存储工作区设置",
+          "more"
+        ],
+        "src/infrastructure/io/ProjectSourceReader.ts": [
+          "shared",
+          "读取项目源码",
+          "more"
+        ],
+        "src/infrastructure/io/ProjectInputSnapshot.ts": [
+          "service",
+          "采集输入快照",
+          "more"
+        ],
+        "src/shared/schemas/config.ts": [
+          "contract",
+          "定义配置结构",
+          "more"
+        ]
+      }
+    },
     "dependencySelection": [
       "src/shared/WorkspaceResolver.ts",
       "src/shared/ProjectRegistry.ts",
@@ -1873,6 +1968,69 @@
     "reviewDepth": "L3",
     "reviewedAt": "2026-12-12",
     "reviewOrigin": "plans/review-2026-12-12/depth.md",
+    "dependencyGuide": {
+      "title": "连接和仓储怎样共用同一份表定义？",
+      "lead": "沿打开入口和仓储工厂两侧追到 Drizzle。连接管理数据库实例，知识仓储借连接读写记录，两者依赖同一套表定义。",
+      "authority": "openAlembicDatabase 默认等待迁移完成。repositories.ts 负责装配，KnowledgeRepositoryImpl 通过 Drizzle 操作 knowledge_entries。同一对文件可同时有普通导入和纯类型导入。",
+      "failure": "迁移失败要关闭连接。另一条失败路径发生在文件已成功、数据库提交失败之后，此时需要检查分歧明细，由调用者安排同步。",
+      "proof": [
+        "database-open-and-bind/open-connect",
+        "database-open-and-bind/migration-close",
+        "knowledge-uow-partial-compensation/UOW-R5"
+      ],
+      "files": {
+        "src/infrastructure/database/openAlembicDatabase.ts": [
+          "entry",
+          "打开数据库",
+          "entry"
+        ],
+        "src/infrastructure/database/DatabaseConnection.ts": [
+          "store",
+          "管理连接",
+          "main"
+        ],
+        "src/infrastructure/database/drizzle/index.ts": [
+          "store",
+          "绑定表结构",
+          "main"
+        ],
+        "src/infrastructure/database/drizzle/schema.ts": [
+          "domain",
+          "定义数据库表",
+          "main"
+        ],
+        "src/repositories.ts": [
+          "entry",
+          "组装仓储",
+          "main"
+        ],
+        "src/repository/knowledge/KnowledgeRepositoryImpl.ts": [
+          "store",
+          "读写知识条目",
+          "main"
+        ],
+        "src/repository/sync/SyncRepoAdapter.ts": [
+          "store",
+          "适配同步写入",
+          "more"
+        ],
+        "src/shared/isOwnDevRepo.ts": [
+          "shared",
+          "识别开发仓库",
+          "more"
+        ],
+        "src/shared/PathGuard.ts": [
+          "shared",
+          "检查写入目录",
+          "more"
+        ],
+        "src/shared/WorkspaceResolver.ts": [
+          "shared",
+          "解析数据目录",
+          "more"
+        ]
+      }
+    },
     "dependencySelection": [
       "src/infrastructure/database/openAlembicDatabase.ts",
       "src/infrastructure/database/DatabaseConnection.ts",
@@ -2721,6 +2879,65 @@
     "reviewDepth": "L3",
     "reviewedAt": "2026-12-12",
     "reviewOrigin": "plans/review-2026-12-12/depth.md",
+    "dependencyGuide": {
+      "title": "语法事实怎样变成调用目标？",
+      "lead": "从 fileAst 追到 analyzeFile 与调用点提取器。另一组文件通过导出表解析导入绑定，两组之间没有可直接画出的导入。",
+      "authority": "解析器从同一次语法树读取声明与调用位置。链接器消费这些事实，只有导出链与局部绑定能确定唯一目标时，才可把名字解析为具体声明。",
+      "failure": "提取异常会留下不完整标志，语法树仍应释放。继续使用结果前，核对下游是否检查了完整性，不能把空集合解释成没有调用。",
+      "proof": [
+        "syntax-evidence-and-tree/analyze-release",
+        "import-binding-resolution/link-resolve-site",
+        "syntax-partial-propagation/PART-1",
+        "syntax-partial-propagation/PART-5"
+      ],
+      "files": {
+        "src/core/ast/analyzeFile.ts": [
+          "service",
+          "执行语法分析",
+          "main"
+        ],
+        "src/core/ast/languageRegistry.ts": [
+          "service",
+          "选择语言解析器",
+          "main"
+        ],
+        "src/core/facts/fileAst.ts": [
+          "entry",
+          "读取文件语法树",
+          "entry"
+        ],
+        "src/core/facts/fileSyntaxEvidence.ts": [
+          "entry",
+          "汇总语法证据",
+          "main"
+        ],
+        "src/core/linking/importBindingLinker.ts": [
+          "service",
+          "解析导入绑定",
+          "main"
+        ],
+        "src/core/linking/exportTable.ts": [
+          "domain",
+          "索引导出名",
+          "main"
+        ],
+        "src/infrastructure/logging/Logger.ts": [
+          "shared",
+          "记录日志",
+          "more"
+        ],
+        "src/core/ast/astTypes.ts": [
+          "contract",
+          "约束语法结果",
+          "more"
+        ],
+        "src/core/ast/extract/CallSiteExtractor.ts": [
+          "service",
+          "提取调用点",
+          "main"
+        ]
+      }
+    },
     "dependencySelection": [
       "src/core/ast/analyzeFile.ts",
       "src/core/ast/languageRegistry.ts",
@@ -3575,6 +3792,50 @@
     "reviewDepth": "L3",
     "reviewedAt": "2026-12-12",
     "reviewOrigin": "plans/review-2026-12-12/depth.md",
+    "dependencyGuide": {
+      "title": "谁选择项目发现器，谁选择规则？",
+      "lead": "分别从 DiscovererRegistry 和 EnhancementGuardRules 读起。前者管理发现会话，后者根据框架和语言挑选规则。",
+      "authority": "DiscovererSession 协调共享发现器的使用。增强模块的 index.ts 同时导入和再导出 EnhancementRegistry，真正的规则选择要看 Guard 如何解析规则包。",
+      "failure": "没有专用实现命中时可以走通用发现器。严格模式缺少要求的工厂会拒绝执行，取消或输入变化也要单独处理。",
+      "proof": [
+        "discovery-choice/registry-generic-fallback",
+        "framework-to-rules/guard-select-packs",
+        "discoverer-session-reader-and-cancel/DISC-R1",
+        "discoverer-session-reader-and-cancel/DISC-R5"
+      ],
+      "files": {
+        "src/core/discovery/DiscovererRegistry.ts": [
+          "entry",
+          "选择发现器",
+          "main"
+        ],
+        "src/core/discovery/DiscovererSession.ts": [
+          "service",
+          "协调发现会话",
+          "main"
+        ],
+        "src/core/enhancement/detectFrameworks.ts": [
+          "service",
+          "识别框架",
+          "main"
+        ],
+        "src/core/enhancement/index.ts": [
+          "entry",
+          "装配增强能力",
+          "main"
+        ],
+        "src/core/enhancement/EnhancementRegistry.ts": [
+          "store",
+          "登记增强包",
+          "main"
+        ],
+        "src/service/guard/EnhancementGuardRules.ts": [
+          "service",
+          "挑选检查规则",
+          "entry"
+        ]
+      }
+    },
     "dependencySelection": [
       "src/core/discovery/DiscovererRegistry.ts",
       "src/core/discovery/DiscovererSession.ts",
@@ -4631,6 +4892,70 @@
     "reviewDepth": "L3",
     "reviewedAt": "2026-12-12",
     "reviewOrigin": "plans/review-2026-12-12/depth.md",
+    "dependencyGuide": {
+      "title": "查询从哪里进入，又从哪里返回？",
+      "lead": "从 ProjectContextService 进入请求接口。分派器根据请求类型选处理方法，响应模块统一整理返回数据和引用。",
+      "authority": "project-context.ts 对外提供服务和会话入口。文件分析会话缓存本次读取的语法事实，响应只引用这批结果。下一次独立查询可能读到新版本。",
+      "failure": "回调抛错后仍需关闭会话并等待在途工作结束，再向上抛出。释放完成只说明资源已归还，查询结果仍取决于原分支。",
+      "proof": [
+        "pc-request/pc-r3",
+        "pc-request/pc-r4",
+        "pc-session/pc-s5",
+        "pc-handler-facts/pch-4"
+      ],
+      "files": {
+        "src/service/project-context/ProjectContextService.ts": [
+          "entry",
+          "提供项目查询",
+          "entry"
+        ],
+        "src/service/project-context/interface/projectContext.ts": [
+          "entry",
+          "规范查询接口",
+          "main"
+        ],
+        "src/service/project-context/interface/dispatch.ts": [
+          "service",
+          "分派处理方法",
+          "main"
+        ],
+        "src/project-context.ts": [
+          "entry",
+          "公开查询入口",
+          "more"
+        ],
+        "src/service/project-context/analysis/FileAnalysisSession.ts": [
+          "store",
+          "缓存文件分析",
+          "main"
+        ],
+        "src/service/project-context/analysis/codeGraphSession.ts": [
+          "service",
+          "管理图查询会话",
+          "more"
+        ],
+        "src/service/project-context/sourceSlice/fileAccess.ts": [
+          "shared",
+          "访问源码",
+          "more"
+        ],
+        "src/service/project-context/interface/request.ts": [
+          "contract",
+          "约束请求",
+          "main"
+        ],
+        "src/service/project-context/interface/response.ts": [
+          "contract",
+          "组装响应",
+          "main"
+        ],
+        "src/core/facts/parserLanguage.ts": [
+          "shared",
+          "识别解析语言",
+          "more"
+        ]
+      }
+    },
     "dependencySelection": [
       "src/service/project-context/ProjectContextService.ts",
       "src/service/project-context/interface/projectContext.ts",
@@ -5796,6 +6121,65 @@
     "reviewDepth": "L3",
     "reviewedAt": "2026-12-12",
     "reviewOrigin": "plans/review-2026-12-12/depth.md",
+    "dependencyGuide": {
+      "title": "查询读到的是哪一代源码关系？",
+      "lead": "从 ProjectRelations 分开看刷新和查询。前者安排索引更新，后者读取仓储中已有的一代，查询本身不会触发构建。",
+      "authority": "SourceGraphIndexer 清点并分析文件，再链接关系。仓储保存分代快照。查询服务消费快照，展示正文前还要用引用里的摘要核对当前文件。",
+      "failure": "解析超限可能留下部分事实。旧关系仍能说明当时的分析结果，摘要不匹配时不能用旧行号截取今天的正文。",
+      "proof": [
+        "sg-build/sg-b3",
+        "sg-refresh/sg-r3",
+        "sg-evidence/sg-e3",
+        "sg-partial-conservation/sgp-1"
+      ],
+      "files": {
+        "src/service/project-context/relations/ProjectRelations.ts": [
+          "entry",
+          "查询项目关系",
+          "entry"
+        ],
+        "src/service/source-graph/SourceGraphIndexer.ts": [
+          "service",
+          "构建索引",
+          "more"
+        ],
+        "src/service/source-graph/SourceGraphLifecycle.ts": [
+          "service",
+          "协调刷新",
+          "main"
+        ],
+        "src/repository/source-graph/SourceGraphRepository.ts": [
+          "store",
+          "保存分代快照",
+          "main"
+        ],
+        "src/service/source-graph/SourceGraphFileAnalyzer.ts": [
+          "service",
+          "分析单文件",
+          "more"
+        ],
+        "src/service/source-graph/SourceGraphQueryService.ts": [
+          "service",
+          "读取关系",
+          "main"
+        ],
+        "src/service/source-graph/SourceGraphService.ts": [
+          "service",
+          "协调构建和查询",
+          "more"
+        ],
+        "src/service/source-graph/SourceGraphLinker.ts": [
+          "service",
+          "链接符号",
+          "more"
+        ],
+        "src/service/source-graph/SourceGraphInventory.ts": [
+          "service",
+          "清点输入文件",
+          "more"
+        ]
+      }
+    },
     "dependencySelection": [
       "src/service/project-context/relations/ProjectRelations.ts",
       "src/service/source-graph/SourceGraphIndexer.ts",
@@ -6865,6 +7249,60 @@
     "reviewDepth": "L3",
     "reviewedAt": "2026-12-12",
     "reviewOrigin": "plans/review-2026-12-12/depth.md",
+    "dependencyGuide": {
+      "title": "冻结的事实怎样交给消费者？",
+      "lead": "从 store 追到 capture 的输入检查。consumerPort 只按存储合同重开工件，图中的类型边无法证明读取已经成功。",
+      "authority": "采集过程核对请求、范围和输入集合，存储层按工件身份发布且不覆盖。消费方需要匹配工件与绑定信息，投影还要单独绑定运行身份。",
+      "failure": "采集结束前发现输入漂移会拒绝本次结果。已存在的租约归原运行所有，换一个运行编号不能直接接管。",
+      "proof": [
+        "certified-capture-freeze/capture-drift-reject",
+        "certified-durable-consumption/store-immutable-publish",
+        "certified-durable-consumption/consumer-open-store",
+        "foundation-lease-state-and-replay/LEASE-5"
+      ],
+      "files": {
+        "src/service/project-context/foundation/capture.ts": [
+          "service",
+          "采集项目事实",
+          "main"
+        ],
+        "src/service/project-context/foundation/store.ts": [
+          "store",
+          "发布不可变工件",
+          "entry"
+        ],
+        "src/service/project-context/foundation/consumerPort.ts": [
+          "entry",
+          "重开已认证事实",
+          "main"
+        ],
+        "src/service/project-context/foundation/inputClosure.ts": [
+          "domain",
+          "核对输入集合",
+          "main"
+        ],
+        "src/service/project-context/foundation/nodePorts.ts": [
+          "shared",
+          "提供文件访问",
+          "more"
+        ],
+        "src/service/project-context/foundation/readiness.ts": [
+          "service",
+          "评估就绪状态",
+          "more"
+        ],
+        "src/service/project-context/foundation/requestV2.ts": [
+          "contract",
+          "验证采集请求",
+          "main"
+        ],
+        "src/service/project-context/foundation/scope.ts": [
+          "domain",
+          "限定范围",
+          "more"
+        ]
+      }
+    },
     "dependencySelection": [
       "src/projectContextFoundation.ts",
       "src/service/project-context/foundation/capture.ts",
@@ -8387,6 +8825,39 @@
     "reviewDepth": "L3",
     "reviewedAt": "2026-12-12",
     "reviewOrigin": "plans/review-2026-12-12/depth.md",
+    "dependencyGuide": {
+      "title": "分析输入和恢复点分别保留什么？",
+      "lead": "图中两组文件各自独立。任务包构造器规范项目输入，结果持久化模块引用维度检查点。两者之间的交接由宿主安排。",
+      "authority": "分析包限定当前任务、引用和预算。维度检查点承载中断进度，快照和报告记录结果。不能用任务包代替已经保存的进度。",
+      "failure": "快照或报告失败、跳过时，保留当前会话和诊断。确认两项都已写入后才清理，恢复时按任务身份重开。",
+      "proof": [
+        "hw-packet/hw-p3",
+        "hw-checkpoints/hw-c3",
+        "hw-checkpoints/hw-c4"
+      ],
+      "files": {
+        "src/workflows/surfaces/host-agent/briefing/HostAgentAnalysisPacketBuilder.ts": [
+          "entry",
+          "构造任务包",
+          "main"
+        ],
+        "src/workflows/surfaces/persistence/WorkflowResultPersistence.ts": [
+          "store",
+          "持久化结果",
+          "entry"
+        ],
+        "src/workflows/surfaces/persistence/DimensionCheckpoint.ts": [
+          "store",
+          "保存维度进度",
+          "main"
+        ],
+        "src/workflows/surfaces/host-agent/briefing/analysis-packet/ProjectContextNormalize.ts": [
+          "service",
+          "规范项目输入",
+          "main"
+        ]
+      }
+    },
     "dependencySelection": [
       "src/workflows/surfaces/host-agent/briefing/HostAgentAnalysisPacketBuilder.ts",
       "src/workflows/surfaces/host-agent/session/GenerateSession.ts",
@@ -10658,6 +11129,66 @@
     "reviewDepth": "L3",
     "reviewedAt": "2026-12-12",
     "reviewOrigin": "plans/review-2026-12-12/depth.md",
+    "dependencyGuide": {
+      "title": "知识写入和文件同步在哪里分开？",
+      "lead": "从 KnowledgeService 追到单条写入协调器，再看 KnowledgeSyncService 使用的文件写入器。两条路径都引用文件存储合同。",
+      "authority": "注入文件端口时，commitKnowledgeWrite 先操作文件，再等待数据库回调并比对条目 ID。没有端口的旧接入直接提交数据库。同步另行扫描文件，经解析和摘要检查后更新索引。",
+      "failure": "文件写入被拒时不会提交数据库。文件已写、数据库失败或读回 ID 不符会抛 DivergenceError。reconcileVia 只是修复建议。显式同步成功后，仍要分开看向量维护报告。",
+      "proof": [
+        "knowledge-create/KW-04",
+        "knowledge-recovery/KR-02",
+        "knowledge-recovery/KR-03",
+        "knowledge-recovery/KR-06",
+        "knowledge-sync-post-maintenance/ks-6"
+      ],
+      "files": {
+        "src/service/knowledge/KnowledgeService.ts": [
+          "entry",
+          "发起条目变更",
+          "entry"
+        ],
+        "src/service/knowledge/commitKnowledgeWrite.ts": [
+          "service",
+          "协调文件与数据库",
+          "main"
+        ],
+        "src/service/knowledge/KnowledgeFileWriter.ts": [
+          "service",
+          "写入知识文件",
+          "main"
+        ],
+        "src/service/knowledge/KnowledgeSyncService.ts": [
+          "entry",
+          "扫描与同步",
+          "main"
+        ],
+        "src/repository/knowledge/KnowledgeFileStore.ts": [
+          "contract",
+          "定义文件端口",
+          "main"
+        ],
+        "src/knowledge.ts": [
+          "entry",
+          "公开知识能力",
+          "more"
+        ],
+        "src/domain/knowledge/evidence-ledger/index.ts": [
+          "domain",
+          "导出证据账本",
+          "more"
+        ],
+        "src/domain/knowledge/FieldSpec.ts": [
+          "domain",
+          "规定字段约束",
+          "more"
+        ],
+        "src/domain/knowledge/index.ts": [
+          "domain",
+          "导出知识模型",
+          "more"
+        ]
+      }
+    },
     "dependencySelection": [
       "src/service/knowledge/KnowledgeService.ts",
       "src/service/knowledge/commitKnowledgeWrite.ts",
@@ -12277,6 +12808,46 @@
     "reviewDepth": "L3",
     "reviewedAt": "2026-12-12",
     "reviewOrigin": "plans/review-2026-12-12/depth.md",
+    "dependencyGuide": {
+      "title": "候选命中经过哪些核对才能展示？",
+      "lead": "从 SearchEngine 的类型边读检索端口。另一组仓储与表定义维护来源引用。两组之间没有直接导入，来源引用也不能替代当前条目。",
+      "authority": "接入 KnowledgeRetrieval 时，先按条目 ID 去重并回读当前记录，再依据生命周期筛选、合并名次。recipe_source_refs 保存来源关系，条目当前状态取自知识记录。",
+      "failure": "一路召回失败时可保留健康通道。读回失败不能放行原始命中，取消要单独抛出。预算用尽即停止扩大候选窗口。",
+      "proof": [
+        "retrieval-live-truth/RT-04",
+        "rank-after-readback/RANK-05",
+        "r3-retrieval-stop-and-degrade/Q3-E2",
+        "r3-retrieval-stop-and-degrade/Q3-E4",
+        "r3-retrieval-stop-and-degrade/Q3-E5"
+      ],
+      "files": {
+        "src/service/search/KnowledgeRetrieval.ts": [
+          "service",
+          "回读并筛选候选",
+          "main"
+        ],
+        "src/service/search/SearchEngine.ts": [
+          "entry",
+          "接入检索端口",
+          "entry"
+        ],
+        "src/repository/sourceref/RecipeSourceRefRepository.ts": [
+          "store",
+          "读写来源引用",
+          "main"
+        ],
+        "src/infrastructure/database/drizzle/index.ts": [
+          "store",
+          "绑定表结构",
+          "main"
+        ],
+        "src/infrastructure/database/drizzle/schema.ts": [
+          "domain",
+          "定义存储表",
+          "main"
+        ]
+      }
+    },
     "dependencySelection": [
       "src/service/search/KnowledgeRetrieval.ts",
       "src/service/recipe-context/handlers/search.ts",
@@ -13116,6 +13687,65 @@
     "reviewDepth": "L3",
     "reviewedAt": "2026-12-12",
     "reviewOrigin": "plans/review-2026-12-12/depth.md",
+    "dependencyGuide": {
+      "title": "新向量写入后，谁决定它可见？",
+      "lead": "从 SyncCoordinator 追到版本构建与区域索引。索引端口只约定如何读写向量，当前版本由切换流程决定。",
+      "authority": "RecipeVectorGeneration 构建候选版本，区域索引负责分块与写入。核实候选后再比对旧版本并切换，读取方按当前版本选择可见数据。",
+      "failure": "构建异常后重新读取当前版本。局部写入不能证明切换成功。文件索引另有写前日志，持久化失败的批次回到队首等待处理。",
+      "proof": [
+        "vector-generation-visibility/VG-05",
+        "vector-generation-visibility/VG-06",
+        "vector-generation-visibility/VG-08",
+        "r3-file-index-and-wal/V3-E7"
+      ],
+      "files": {
+        "src/service/vector/RecipeVectorGeneration.ts": [
+          "service",
+          "构建并核验版本",
+          "main"
+        ],
+        "src/service/vector/RecipeRegionVectorIndex.ts": [
+          "service",
+          "建立区域索引",
+          "main"
+        ],
+        "src/service/vector/VectorIndexPorts.ts": [
+          "contract",
+          "规定索引读写",
+          "main"
+        ],
+        "src/service/vector/SyncCoordinator.ts": [
+          "entry",
+          "协调同步",
+          "entry"
+        ],
+        "src/infrastructure/vector/HnswVectorAdapter.ts": [
+          "store",
+          "存取向量",
+          "more"
+        ],
+        "src/vector.ts": [
+          "entry",
+          "导出向量能力",
+          "more"
+        ],
+        "src/shared/PathGuard.ts": [
+          "shared",
+          "校验文件路径",
+          "more"
+        ],
+        "src/shared/WeightedRrfAccumulator.ts": [
+          "shared",
+          "合并排名",
+          "more"
+        ],
+        "src/infrastructure/vector/VectorMetadataFilter.ts": [
+          "shared",
+          "过滤向量元数据",
+          "more"
+        ]
+      }
+    },
     "dependencySelection": [
       "src/service/vector/RecipeVectorGeneration.ts",
       "src/service/vector/RecipeRegionVectorIndex.ts",
@@ -14138,6 +14768,71 @@
     "reviewDepth": "L3",
     "reviewedAt": "2026-12-12",
     "reviewOrigin": "plans/review-2026-12-12/depth.md",
+    "dependencyGuide": {
+      "title": "Guard 怎样区分违规消失和检查缺失？",
+      "lead": "从 guard.ts 进入检查引擎。引擎读取持久化约束，收集器保留无法判断的项目。反馈模块比较两份报告。",
+      "authority": "GuardCheckEngine 读取 knowledge_entries 中的 constraints.guards。知识仓储接收规则和 boundary-constraint，备用适配器只读 kind 为 rule 的记录。index.ts 重新导出引擎与反馈模块，执行顺序要查调用方。",
+      "failure": "查询或约束解析失败可能让自定义规则缺席。模式无法编译时可记录不确定项。两次报告的差集只说明本次未再报告，先核对规则来源和执行能力再认定修复。",
+      "proof": [
+        "guard-source-selection/RULE-03",
+        "guard-source-selection/RULE-04",
+        "guard-source-selection/RULE-05",
+        "r3-guard-uncertainty/G3-E2",
+        "r3-guard-uncertainty/G3-E5"
+      ],
+      "files": {
+        "src/service/guard/GuardCheckEngine.ts": [
+          "service",
+          "执行规则检查",
+          "entry"
+        ],
+        "src/service/guard/GuardFeedbackLoop.ts": [
+          "service",
+          "比较违规报告",
+          "main"
+        ],
+        "src/service/guard/GuardService.ts": [
+          "service",
+          "提供检查服务",
+          "main"
+        ],
+        "src/service/guard/UncertaintyCollector.ts": [
+          "store",
+          "记录不确定项",
+          "main"
+        ],
+        "src/guard.ts": [
+          "entry",
+          "组装规则检查",
+          "main"
+        ],
+        "src/events.ts": [
+          "contract",
+          "定义事件",
+          "more"
+        ],
+        "src/search.ts": [
+          "entry",
+          "接入搜索",
+          "more"
+        ],
+        "src/service/guard/index.ts": [
+          "entry",
+          "汇总检查模块",
+          "main"
+        ],
+        "src/service/search/SearchEngine.ts": [
+          "service",
+          "执行检索",
+          "more"
+        ],
+        "src/service/search/SearchTypes.ts": [
+          "contract",
+          "约束检索响应",
+          "more"
+        ]
+      }
+    },
     "dependencySelection": [
       "src/service/guard/GuardCheckEngine.ts",
       "src/service/guard/GuardFeedbackLoop.ts",
@@ -15587,6 +16282,70 @@
     "reviewDepth": "L3",
     "reviewedAt": "2026-12-12",
     "reviewOrigin": "plans/review-2026-12-12/depth.md",
+    "dependencyGuide": {
+      "title": "谁受理提案，谁改正文？",
+      "lead": "网关受理提案，执行器处理已存提案。两者都依赖状态机，执行器另从宿主取得正文补丁服务。",
+      "authority": "从 ProposalExecutor 读更新分支。ContentPatcher 处理正文，LifecycleStateMachine 校验并持久化状态。ConsolidationAdvisor 取候选、算相似度，只给出建议。网关与执行器通过提案记录交接，图上没有直接导入线。",
+      "failure": "补丁抛错时执行器可把结果视为空。普通更新可能恢复已发布并记为已执行，合并无改动则拒绝。先按条目 ID 读回正文与状态，再决定是否重试。",
+      "proof": [
+        "proposal-update-and-failure/PR-02",
+        "proposal-update-and-failure/PR-04",
+        "proposal-update-and-failure/PR-08",
+        "comparison-pool/POOL-02"
+      ],
+      "files": {
+        "src/service/sustain/ProposalExecutor.ts": [
+          "entry",
+          "执行提案",
+          "entry"
+        ],
+        "src/service/sustain/LifecycleStateMachine.ts": [
+          "store",
+          "校验并写入状态",
+          "main"
+        ],
+        "src/service/sustain/ContentPatcher.ts": [
+          "store",
+          "应用正文补丁",
+          "main"
+        ],
+        "src/service/sustain/ProposalGateway.ts": [
+          "entry",
+          "受理提案",
+          "main"
+        ],
+        "src/service/sustain/StagingManager.ts": [
+          "store",
+          "处理暂存到期",
+          "more"
+        ],
+        "src/service/sustain/RecipeImpactPlanner.ts": [
+          "service",
+          "评估影响范围",
+          "main"
+        ],
+        "src/service/sustain/ConsolidationAdvisor.ts": [
+          "service",
+          "给出融合建议",
+          "main"
+        ],
+        "src/domain/knowledge/Lifecycle.ts": [
+          "domain",
+          "生命周期规则",
+          "main"
+        ],
+        "src/domain/similarity/RecipeSimilarity.ts": [
+          "domain",
+          "计算相似度",
+          "main"
+        ],
+        "src/infrastructure/logging/Logger.ts": [
+          "shared",
+          "记录日志",
+          "more"
+        ]
+      }
+    },
     "dependencySelection": [
       "src/service/sustain/ProposalExecutor.ts",
       "src/service/sustain/LifecycleStateMachine.ts",
@@ -18728,6 +19487,66 @@
     "reviewDepth": "L3",
     "reviewedAt": "2026-12-12",
     "reviewOrigin": "plans/review-2026-12-12/depth.md",
+    "dependencyGuide": {
+      "title": "严格生产如何从事实走到写入授权？",
+      "lead": "从 StrictProductionAuthority 追到事实执行、语义复核和持久化合同。写入网关消费授权，最终可服务状态还要另行核验。",
+      "authority": "事实执行按计划产生证据，复核检查请求身份。持久化用已准备的身份检查目标记录，已有内容完全吻合时可复用，冲突时停止。",
+      "failure": "返回错误前写入可能已经生效。保留原身份并重读目标，按原请求显式重试。持久化回执本身无法证明宿主已经安装并切换。",
+      "proof": [
+        "strict-authority/st-a1",
+        "strict-prepared-replay/pr-4",
+        "strict-prepared-replay/pr-11",
+        "strict-prepared-replay/pr-13",
+        "strict-final-serving/st-c1"
+      ],
+      "files": {
+        "src/service/production/StrictProductionAuthority.ts": [
+          "entry",
+          "核准生产请求",
+          "entry"
+        ],
+        "src/service/production/StrictFactExecution.ts": [
+          "service",
+          "执行事实检查",
+          "main"
+        ],
+        "src/service/production/ProductionPersistenceContracts.ts": [
+          "contract",
+          "约束持久化身份",
+          "main"
+        ],
+        "src/service/production/StrictAnalysisContracts.ts": [
+          "contract",
+          "校验分析合同",
+          "more"
+        ],
+        "src/service/production/DurableSemanticDispositionReviewAuthority.ts": [
+          "service",
+          "复核持久证据",
+          "main"
+        ],
+        "src/service/production/SemanticDispositionReviewExecution.ts": [
+          "service",
+          "执行语义处置",
+          "main"
+        ],
+        "src/service/plan/intent/coldStartProductionPlan.ts": [
+          "domain",
+          "构造生产计划",
+          "more"
+        ],
+        "src/service/production/PrivateCorpusRevisionResolver.ts": [
+          "store",
+          "定位私有版本",
+          "more"
+        ],
+        "src/service/knowledge/RecipeProductionGateway.ts": [
+          "entry",
+          "接收写入授权",
+          "main"
+        ]
+      }
+    },
     "dependencySelection": [
       "src/service/production/StrictProductionAuthority.ts",
       "src/service/production/StrictFactExecution.ts",
@@ -20834,6 +21653,60 @@
     "reviewDepth": "L3",
     "reviewedAt": "2026-12-12",
     "reviewOrigin": "plans/review-2026-12-12/depth.md",
+    "dependencyGuide": {
+      "title": "作业状态和信号通知怎样分工？",
+      "lead": "一组文件围绕 JobStore 保存作业记录，另一组围绕 SignalBus 订阅与转发。类型边描述接入要求，两组之间没有直接导入。",
+      "authority": "作业记录用于核对最终状态。SignalBridge 将信号转给事件系统，聚合和追踪模块各自消费信号，事件到达不能替代状态读回。",
+      "failure": "终态受保护，排队中也可直接结束。遇到退出超时，应检查资源释放和最后持久化的状态，不能凭一次通知判断清理已经完成。",
+      "proof": [
+        "job-terminal-protection/JB-07",
+        "events-signals-waiting/EV-01",
+        "events-signals-waiting/EV-04",
+        "r3-shutdown-resource-ownership/R3-E5"
+      ],
+      "files": {
+        "src/daemon/JobStore.ts": [
+          "store",
+          "维护作业记录",
+          "main"
+        ],
+        "src/infrastructure/event/EventBus.ts": [
+          "service",
+          "分发事件",
+          "main"
+        ],
+        "src/infrastructure/signal/SignalBus.ts": [
+          "service",
+          "发布信号",
+          "main"
+        ],
+        "src/infrastructure/signal/SignalBridge.ts": [
+          "entry",
+          "桥接信号与事件",
+          "entry"
+        ],
+        "src/daemon/DaemonState.ts": [
+          "store",
+          "保存进程状态",
+          "main"
+        ],
+        "src/daemon/ResidentServiceContracts.ts": [
+          "contract",
+          "约束常驻服务",
+          "main"
+        ],
+        "src/infrastructure/signal/SignalTraceWriter.ts": [
+          "store",
+          "写入信号追踪",
+          "main"
+        ],
+        "src/infrastructure/signal/SignalAggregator.ts": [
+          "service",
+          "汇总信号",
+          "main"
+        ]
+      }
+    },
     "dependencySelection": [
       "src/daemon/JobStore.ts",
       "src/infrastructure/event/EventBus.ts",
@@ -21717,6 +22590,29 @@
     "reviewDepth": "L3",
     "reviewedAt": "2026-12-12",
     "reviewOrigin": "plans/review-2026-12-12/depth.md",
+    "dependencyGuide": {
+      "title": "跨进程恢复探针从哪里读取迁移清单？",
+      "lead": "本页选集只覆盖一条按需导入。探针在运行到 import() 时请求数据库包入口，随后读取迁移清单用于计算摘要。",
+      "authority": "进程 A 初始化私有版本并写入会话，进程 B 按同一身份重开。工作区入口执行恢复，数据库入口提供清单。图中只显示两个入选文件的直接关系。",
+      "failure": "能加载入口只说明模块可解析。探针还需比较恢复后的记录与数据库摘要。发布检查有独立的失败退出条件，不能从这条导入推断发布通过。",
+      "proof": [
+        "consumer-import-verification/CI-01",
+        "consumer-import-verification/CI-04",
+        "r3-release-readiness-gates/r3-release-exit"
+      ],
+      "files": {
+        "scripts/probe-private-revision-rehydrate.mjs": [
+          "entry",
+          "验证跨进程重开",
+          "entry"
+        ],
+        "src/database.ts": [
+          "entry",
+          "导出数据库能力",
+          "main"
+        ]
+      }
+    },
     "dependencySelection": [
       "scripts/probe-private-revision-rehydrate.mjs",
       "src/database.ts"

@@ -595,6 +595,22 @@ baselineCommit: 84fa5b47a656e1fc4b0f93a069fc6ecd964f8cc5
 reviewDepth: L3
 reviewedAt: 2026-12-12
 reviewOrigin: plans/review-2026-12-12/depth.md
+dependencyGuide:
+  title: 查询读到的是哪一代源码关系？
+  lead: 从 ProjectRelations 分开看刷新和查询。前者安排索引更新，后者读取仓储中已有的一代，查询本身不会触发构建。
+  authority: SourceGraphIndexer 清点并分析文件，再链接关系。仓储保存分代快照。查询服务消费快照，展示正文前还要用引用里的摘要核对当前文件。
+  failure: 解析超限可能留下部分事实。旧关系仍能说明当时的分析结果，摘要不匹配时不能用旧行号截取今天的正文。
+  proof: [sg-build/sg-b3, sg-refresh/sg-r3, sg-evidence/sg-e3, sg-partial-conservation/sgp-1]
+  files:
+    src/service/project-context/relations/ProjectRelations.ts: [entry, 查询项目关系, entry]
+    src/service/source-graph/SourceGraphIndexer.ts: [service, 构建索引, more]
+    src/service/source-graph/SourceGraphLifecycle.ts: [service, 协调刷新, main]
+    src/repository/source-graph/SourceGraphRepository.ts: [store, 保存分代快照, main]
+    src/service/source-graph/SourceGraphFileAnalyzer.ts: [service, 分析单文件, more]
+    src/service/source-graph/SourceGraphQueryService.ts: [service, 读取关系, main]
+    src/service/source-graph/SourceGraphService.ts: [service, 协调构建和查询, more]
+    src/service/source-graph/SourceGraphLinker.ts: [service, 链接符号, more]
+    src/service/source-graph/SourceGraphInventory.ts: [service, 清点输入文件, more]
 dependencySelection:
   - src/service/project-context/relations/ProjectRelations.ts
   - src/service/source-graph/SourceGraphIndexer.ts
@@ -1374,6 +1390,16 @@ classDef error fill:#fff0d9,stroke:#b68a3a,color:#634d29
 
 图 ID：`dependencies-07` · F0 · 显式选择集内的实际导入；类型边不代表运行调用，动态未知保留在全量索引。
 
+**查询读到的是哪一代源码关系？**
+
+从 ProjectRelations 分开看刷新和查询。前者安排索引更新，后者读取仓储中已有的一代，查询本身不会触发构建。
+
+SourceGraphIndexer 清点并分析文件，再链接关系。仓储保存分代快照。查询服务消费快照，展示正文前还要用引用里的摘要核对当前文件。
+
+解析超限可能留下部分事实。旧关系仍能说明当时的分析结果，摘要不匹配时不能用旧行号截取今天的正文。
+
+[sg-b3](#e-sg-build--sg-b3) · [sg-r3](#e-sg-refresh--sg-r3) · [sg-e3](#e-sg-evidence--sg-e3) · [sgp-1](#e-sg-partial-conservation--sgp-1)
+
 ```mermaid
 flowchart TD
 accTitle: 文件依赖精选 · 静态关系
@@ -1387,17 +1413,17 @@ n5["source-graph/SourceGraphQueryService.ts"]
 n6["source-graph/SourceGraphService.ts"]
 n7["source-graph/SourceGraphLinker.ts"]
 n8["source-graph/SourceGraphInventory.ts"]
-n0 e0@-->|"普通导入"| n3
-n0 e1@-->|"普通导入"| n2
-n0 e2@-->|"普通导入"| n5
+n0 e0@-->|"值导入"| n3
+n0 e1@-->|"值导入"| n2
+n0 e2@-->|"值导入"| n5
 n1 e3@-->|"类型导入"| n3
 n1 e4@-->|"混合导入"| n4
-n1 e5@-->|"普通导入"| n8
+n1 e5@-->|"值导入"| n8
 n1 e6@-->|"混合导入"| n7
 n8 e7@-->|"类型导入"| n4
 n2 e8@-->|"类型导入"| n3
 n2 e9@-->|"类型导入"| n1
-n2 e10@-->|"普通导入"| n6
+n2 e10@-->|"值导入"| n6
 n7 e11@-->|"类型导入"| n4
 n5 e12@-->|"类型导入"| n3
 n6 e13@-->|"类型导入"| n3
@@ -1420,17 +1446,17 @@ class n8 store
 
 | 边 ID | 关系 | 源码定位 | 断言关系 | case / 缺口 | 相关旅程步骤 |
 | --- | --- | --- | --- | --- | --- |
-| <a id="e-dependencies-07--dep-07-0"></a>dep-07-0 | 普通导入 | `src/service/project-context/relations/ProjectRelations.ts:34 → src/repository/source-graph/SourceGraphRepository.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-07--dep-07-1"></a>dep-07-1 | 普通导入 | `src/service/project-context/relations/ProjectRelations.ts:36 → src/service/source-graph/SourceGraphLifecycle.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-07--dep-07-2"></a>dep-07-2 | 普通导入 | `src/service/project-context/relations/ProjectRelations.ts:37 → src/service/source-graph/SourceGraphQueryService.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-07--dep-07-0"></a>dep-07-0 | 值导入 | `src/service/project-context/relations/ProjectRelations.ts:34 → src/repository/source-graph/SourceGraphRepository.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-07--dep-07-1"></a>dep-07-1 | 值导入 | `src/service/project-context/relations/ProjectRelations.ts:36 → src/service/source-graph/SourceGraphLifecycle.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-07--dep-07-2"></a>dep-07-2 | 值导入 | `src/service/project-context/relations/ProjectRelations.ts:37 → src/service/source-graph/SourceGraphQueryService.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
 | <a id="e-dependencies-07--dep-07-3"></a>dep-07-3 | 类型导入 | `src/service/source-graph/SourceGraphIndexer.ts:23 → src/repository/source-graph/SourceGraphRepository.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
 | <a id="e-dependencies-07--dep-07-4"></a>dep-07-4 | 混合导入 | `src/service/source-graph/SourceGraphIndexer.ts:25 → src/service/source-graph/SourceGraphFileAnalyzer.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-07--dep-07-5"></a>dep-07-5 | 普通导入 | `src/service/source-graph/SourceGraphIndexer.ts:41 → src/service/source-graph/SourceGraphInventory.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-07--dep-07-5"></a>dep-07-5 | 值导入 | `src/service/source-graph/SourceGraphIndexer.ts:41 → src/service/source-graph/SourceGraphInventory.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
 | <a id="e-dependencies-07--dep-07-6"></a>dep-07-6 | 混合导入 | `src/service/source-graph/SourceGraphIndexer.ts:46 → src/service/source-graph/SourceGraphLinker.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
 | <a id="e-dependencies-07--dep-07-7"></a>dep-07-7 | 类型导入 | `src/service/source-graph/SourceGraphInventory.ts:9 → src/service/source-graph/SourceGraphFileAnalyzer.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
 | <a id="e-dependencies-07--dep-07-8"></a>dep-07-8 | 类型导入 | `src/service/source-graph/SourceGraphLifecycle.ts:6 → src/repository/source-graph/SourceGraphRepository.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
 | <a id="e-dependencies-07--dep-07-9"></a>dep-07-9 | 类型导入 | `src/service/source-graph/SourceGraphLifecycle.ts:7 → src/service/source-graph/SourceGraphIndexer.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-07--dep-07-10"></a>dep-07-10 | 普通导入 | `src/service/source-graph/SourceGraphLifecycle.ts:13 → src/service/source-graph/SourceGraphService.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-07--dep-07-10"></a>dep-07-10 | 值导入 | `src/service/source-graph/SourceGraphLifecycle.ts:13 → src/service/source-graph/SourceGraphService.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
 | <a id="e-dependencies-07--dep-07-11"></a>dep-07-11 | 类型导入 | `src/service/source-graph/SourceGraphLinker.ts:20 → src/service/source-graph/SourceGraphFileAnalyzer.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
 | <a id="e-dependencies-07--dep-07-12"></a>dep-07-12 | 类型导入 | `src/service/source-graph/SourceGraphQueryService.ts:40 → src/repository/source-graph/SourceGraphRepository.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
 | <a id="e-dependencies-07--dep-07-13"></a>dep-07-13 | 类型导入 | `src/service/source-graph/SourceGraphService.ts:8 → src/repository/source-graph/SourceGraphRepository.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |

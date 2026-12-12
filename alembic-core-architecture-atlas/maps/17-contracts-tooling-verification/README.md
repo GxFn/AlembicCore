@@ -406,6 +406,15 @@ baselineCommit: 84fa5b47a656e1fc4b0f93a069fc6ecd964f8cc5
 reviewDepth: L3
 reviewedAt: 2026-12-12
 reviewOrigin: plans/review-2026-12-12/depth.md
+dependencyGuide:
+  title: 跨进程恢复探针从哪里读取迁移清单？
+  lead: 本页选集只覆盖一条按需导入。探针在运行到 import() 时请求数据库包入口，随后读取迁移清单用于计算摘要。
+  authority: 进程 A 初始化私有版本并写入会话，进程 B 按同一身份重开。工作区入口执行恢复，数据库入口提供清单。图中只显示两个入选文件的直接关系。
+  failure: 能加载入口只说明模块可解析。探针还需比较恢复后的记录与数据库摘要。发布检查有独立的失败退出条件，不能从这条导入推断发布通过。
+  proof: [consumer-import-verification/CI-01, consumer-import-verification/CI-04, r3-release-readiness-gates/r3-release-exit]
+  files:
+    scripts/probe-private-revision-rehydrate.mjs: [entry, 验证跨进程重开, entry]
+    src/database.ts: [entry, 导出数据库能力, main]
 dependencySelection:
   - scripts/probe-private-revision-rehydrate.mjs
   - src/database.ts
@@ -927,6 +936,16 @@ class n6 error
 ### 文件依赖精选 · 静态关系
 
 图 ID：`dependencies-17` · F0 · 显式选择集内的实际导入；类型边不代表运行调用，动态未知保留在全量索引。
+
+**跨进程恢复探针从哪里读取迁移清单？**
+
+本页选集只覆盖一条按需导入。探针在运行到 import() 时请求数据库包入口，随后读取迁移清单用于计算摘要。
+
+进程 A 初始化私有版本并写入会话，进程 B 按同一身份重开。工作区入口执行恢复，数据库入口提供清单。图中只显示两个入选文件的直接关系。
+
+能加载入口只说明模块可解析。探针还需比较恢复后的记录与数据库摘要。发布检查有独立的失败退出条件，不能从这条导入推断发布通过。
+
+[CI-01](#e-consumer-import-verification--CI-01) · [CI-04](#e-consumer-import-verification--CI-04) · [r3-release-exit](#e-r3-release-readiness-gates--r3-release-exit)
 
 ```mermaid
 flowchart TD

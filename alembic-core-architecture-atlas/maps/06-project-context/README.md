@@ -550,6 +550,23 @@ baselineCommit: 84fa5b47a656e1fc4b0f93a069fc6ecd964f8cc5
 reviewDepth: L3
 reviewedAt: 2026-12-12
 reviewOrigin: plans/review-2026-12-12/depth.md
+dependencyGuide:
+  title: 查询从哪里进入，又从哪里返回？
+  lead: 从 ProjectContextService 进入请求接口。分派器根据请求类型选处理方法，响应模块统一整理返回数据和引用。
+  authority: project-context.ts 对外提供服务和会话入口。文件分析会话缓存本次读取的语法事实，响应只引用这批结果。下一次独立查询可能读到新版本。
+  failure: 回调抛错后仍需关闭会话并等待在途工作结束，再向上抛出。释放完成只说明资源已归还，查询结果仍取决于原分支。
+  proof: [pc-request/pc-r3, pc-request/pc-r4, pc-session/pc-s5, pc-handler-facts/pch-4]
+  files:
+    src/service/project-context/ProjectContextService.ts: [entry, 提供项目查询, entry]
+    src/service/project-context/interface/projectContext.ts: [entry, 规范查询接口, main]
+    src/service/project-context/interface/dispatch.ts: [service, 分派处理方法, main]
+    src/project-context.ts: [entry, 公开查询入口, more]
+    src/service/project-context/analysis/FileAnalysisSession.ts: [store, 缓存文件分析, main]
+    src/service/project-context/analysis/codeGraphSession.ts: [service, 管理图查询会话, more]
+    src/service/project-context/sourceSlice/fileAccess.ts: [shared, 访问源码, more]
+    src/service/project-context/interface/request.ts: [contract, 约束请求, main]
+    src/service/project-context/interface/response.ts: [contract, 组装响应, main]
+    src/core/facts/parserLanguage.ts: [shared, 识别解析语言, more]
 dependencySelection:
   - src/service/project-context/ProjectContextService.ts
   - src/service/project-context/interface/projectContext.ts
@@ -1197,6 +1214,16 @@ classDef error fill:#fff0d9,stroke:#b68a3a,color:#634d29
 
 图 ID：`dependencies-06` · F0 · 显式选择集内的实际导入；类型边不代表运行调用，动态未知保留在全量索引。
 
+**查询从哪里进入，又从哪里返回？**
+
+从 ProjectContextService 进入请求接口。分派器根据请求类型选处理方法，响应模块统一整理返回数据和引用。
+
+project-context.ts 对外提供服务和会话入口。文件分析会话缓存本次读取的语法事实，响应只引用这批结果。下一次独立查询可能读到新版本。
+
+回调抛错后仍需关闭会话并等待在途工作结束，再向上抛出。释放完成只说明资源已归还，查询结果仍取决于原分支。
+
+[pc-r3](#e-pc-request--pc-r3) · [pc-r4](#e-pc-request--pc-r4) · [pc-s5](#e-pc-session--pc-s5) · [pch-4](#e-pc-handler-facts--pch-4)
+
 ```mermaid
 flowchart TD
 accTitle: 文件依赖精选 · 静态关系
@@ -1211,18 +1238,18 @@ n6["sourceSlice/fileAccess.ts"]
 n7["interface/request.ts"]
 n8["interface/response.ts"]
 n9["facts/parserLanguage.ts"]
-n3 e0@-->|"转导出"| n9
-n3 e1@-->|"混合转导出"| n5
-n3 e2@-->|"转导出"| n0
-n0 e3@-->|"普通导入"| n4
-n0 e4@-->|"普通导入"| n1
+n3 e0@-->|"再导出"| n9
+n3 e1@-->|"混合再导出"| n5
+n3 e2@-->|"再导出"| n0
+n0 e3@-->|"值导入"| n4
+n0 e4@-->|"值导入"| n1
 n4 e5@-->|"类型导入"| n6
-n5 e6@-->|"普通导入"| n0
-n2 e7@-->|"普通导入"| n8
-n1 e8@-->|"普通导入"| n2
-n1 e9@-->|"普通导入"| n7
-n1 e10@-->|"普通导入"| n8
-n6 e11@-->|"普通导入"| n9
+n5 e6@-->|"值导入"| n0
+n2 e7@-->|"值导入"| n8
+n1 e8@-->|"值导入"| n2
+n1 e9@-->|"值导入"| n7
+n1 e10@-->|"值导入"| n8
+n6 e11@-->|"值导入"| n9
 n6 e12@-->|"类型导入"| n4
 classDef entry fill:#e1f1ed,stroke:#44796b,color:#173d33
 classDef host fill:#eef0f8,stroke:#7a85a3,color:#303c5c
@@ -1242,18 +1269,18 @@ class n9 store
 
 | 边 ID | 关系 | 源码定位 | 断言关系 | case / 缺口 | 相关旅程步骤 |
 | --- | --- | --- | --- | --- | --- |
-| <a id="e-dependencies-06--dep-06-0"></a>dep-06-0 | 转导出 | `src/project-context.ts:3 → src/core/facts/parserLanguage.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-06--dep-06-1"></a>dep-06-1 | 混合转导出 | `src/project-context.ts:95 → src/service/project-context/analysis/codeGraphSession.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-06--dep-06-2"></a>dep-06-2 | 转导出 | `src/project-context.ts:101 → src/service/project-context/ProjectContextService.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-06--dep-06-3"></a>dep-06-3 | 普通导入 | `src/service/project-context/ProjectContextService.ts:9 → src/service/project-context/analysis/FileAnalysisSession.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-06--dep-06-4"></a>dep-06-4 | 普通导入 | `src/service/project-context/ProjectContextService.ts:19 → src/service/project-context/interface/projectContext.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-06--dep-06-0"></a>dep-06-0 | 再导出 | `src/project-context.ts:3 → src/core/facts/parserLanguage.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-06--dep-06-1"></a>dep-06-1 | 混合再导出 | `src/project-context.ts:95 → src/service/project-context/analysis/codeGraphSession.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-06--dep-06-2"></a>dep-06-2 | 再导出 | `src/project-context.ts:101 → src/service/project-context/ProjectContextService.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-06--dep-06-3"></a>dep-06-3 | 值导入 | `src/service/project-context/ProjectContextService.ts:9 → src/service/project-context/analysis/FileAnalysisSession.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-06--dep-06-4"></a>dep-06-4 | 值导入 | `src/service/project-context/ProjectContextService.ts:19 → src/service/project-context/interface/projectContext.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
 | <a id="e-dependencies-06--dep-06-5"></a>dep-06-5 | 类型导入 | `src/service/project-context/analysis/FileAnalysisSession.ts:14 → src/service/project-context/sourceSlice/fileAccess.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-06--dep-06-6"></a>dep-06-6 | 普通导入 | `src/service/project-context/analysis/codeGraphSession.ts:11 → src/service/project-context/ProjectContextService.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-06--dep-06-7"></a>dep-06-7 | 普通导入 | `src/service/project-context/interface/dispatch.ts:12 → src/service/project-context/interface/response.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-06--dep-06-8"></a>dep-06-8 | 普通导入 | `src/service/project-context/interface/projectContext.ts:8 → src/service/project-context/interface/dispatch.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-06--dep-06-9"></a>dep-06-9 | 普通导入 | `src/service/project-context/interface/projectContext.ts:9 → src/service/project-context/interface/request.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-06--dep-06-10"></a>dep-06-10 | 普通导入 | `src/service/project-context/interface/projectContext.ts:10 → src/service/project-context/interface/response.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-06--dep-06-11"></a>dep-06-11 | 普通导入 | `src/service/project-context/sourceSlice/fileAccess.ts:3 → src/core/facts/parserLanguage.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-06--dep-06-6"></a>dep-06-6 | 值导入 | `src/service/project-context/analysis/codeGraphSession.ts:11 → src/service/project-context/ProjectContextService.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-06--dep-06-7"></a>dep-06-7 | 值导入 | `src/service/project-context/interface/dispatch.ts:12 → src/service/project-context/interface/response.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-06--dep-06-8"></a>dep-06-8 | 值导入 | `src/service/project-context/interface/projectContext.ts:8 → src/service/project-context/interface/dispatch.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-06--dep-06-9"></a>dep-06-9 | 值导入 | `src/service/project-context/interface/projectContext.ts:9 → src/service/project-context/interface/request.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-06--dep-06-10"></a>dep-06-10 | 值导入 | `src/service/project-context/interface/projectContext.ts:10 → src/service/project-context/interface/response.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-06--dep-06-11"></a>dep-06-11 | 值导入 | `src/service/project-context/sourceSlice/fileAccess.ts:3 → src/core/facts/parserLanguage.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
 | <a id="e-dependencies-06--dep-06-12"></a>dep-06-12 | 类型导入 | `src/service/project-context/sourceSlice/fileAccess.ts:9 → src/service/project-context/analysis/FileAnalysisSession.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
 
 ## 失败后的状态与恢复责任

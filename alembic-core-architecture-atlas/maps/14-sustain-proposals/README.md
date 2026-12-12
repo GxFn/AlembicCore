@@ -934,6 +934,23 @@ baselineCommit: 84fa5b47a656e1fc4b0f93a069fc6ecd964f8cc5
 reviewDepth: L3
 reviewedAt: 2026-12-12
 reviewOrigin: plans/review-2026-12-12/depth.md
+dependencyGuide:
+  title: 谁受理提案，谁改正文？
+  lead: 网关受理提案，执行器处理已存提案。两者都依赖状态机，执行器另从宿主取得正文补丁服务。
+  authority: 从 ProposalExecutor 读更新分支。ContentPatcher 处理正文，LifecycleStateMachine 校验并持久化状态。ConsolidationAdvisor 取候选、算相似度，只给出建议。网关与执行器通过提案记录交接，图上没有直接导入线。
+  failure: 补丁抛错时执行器可把结果视为空。普通更新可能恢复已发布并记为已执行，合并无改动则拒绝。先按条目 ID 读回正文与状态，再决定是否重试。
+  proof: [proposal-update-and-failure/PR-02, proposal-update-and-failure/PR-04, proposal-update-and-failure/PR-08, comparison-pool/POOL-02]
+  files:
+    src/service/sustain/ProposalExecutor.ts: [entry, 执行提案, entry]
+    src/service/sustain/LifecycleStateMachine.ts: [store, 校验并写入状态, main]
+    src/service/sustain/ContentPatcher.ts: [store, 应用正文补丁, main]
+    src/service/sustain/ProposalGateway.ts: [entry, 受理提案, main]
+    src/service/sustain/StagingManager.ts: [store, 处理暂存到期, more]
+    src/service/sustain/RecipeImpactPlanner.ts: [service, 评估影响范围, main]
+    src/service/sustain/ConsolidationAdvisor.ts: [service, 给出融合建议, main]
+    src/domain/knowledge/Lifecycle.ts: [domain, 生命周期规则, main]
+    src/domain/similarity/RecipeSimilarity.ts: [domain, 计算相似度, main]
+    src/infrastructure/logging/Logger.ts: [shared, 记录日志, more]
 dependencySelection:
   - src/service/sustain/ProposalExecutor.ts
   - src/service/sustain/LifecycleStateMachine.ts
@@ -1868,6 +1885,16 @@ class n6 store
 
 图 ID：`dependencies-14` · F0 · 显式选择集内的实际导入；类型边不代表运行调用，动态未知保留在全量索引。
 
+**谁受理提案，谁改正文？**
+
+网关受理提案，执行器处理已存提案。两者都依赖状态机，执行器另从宿主取得正文补丁服务。
+
+从 ProposalExecutor 读更新分支。ContentPatcher 处理正文，LifecycleStateMachine 校验并持久化状态。ConsolidationAdvisor 取候选、算相似度，只给出建议。网关与执行器通过提案记录交接，图上没有直接导入线。
+
+补丁抛错时执行器可把结果视为空。普通更新可能恢复已发布并记为已执行，合并无改动则拒绝。先按条目 ID 读回正文与状态，再决定是否重试。
+
+[PR-02](#e-proposal-update-and-failure--PR-02) · [PR-04](#e-proposal-update-and-failure--PR-04) · [PR-08](#e-proposal-update-and-failure--PR-08) · [POOL-02](#e-comparison-pool--POOL-02)
+
 ```mermaid
 flowchart TD
 accTitle: 文件依赖精选 · 静态关系
@@ -1882,22 +1909,22 @@ n6["sustain/ConsolidationAdvisor.ts"]
 n7["knowledge/Lifecycle.ts"]
 n8["similarity/RecipeSimilarity.ts"]
 n9["logging/Logger.ts"]
-n6 e0@-->|"普通导入"| n7
+n6 e0@-->|"值导入"| n7
 n6 e1@-->|"混合导入"| n8
-n6 e2@-->|"普通导入"| n9
-n2 e3@-->|"普通导入"| n9
-n1 e4@-->|"普通导入"| n7
-n1 e5@-->|"普通导入"| n9
+n6 e2@-->|"值导入"| n9
+n2 e3@-->|"值导入"| n9
+n1 e4@-->|"值导入"| n7
+n1 e5@-->|"值导入"| n9
 n0 e6@-->|"混合导入"| n8
-n0 e7@-->|"普通导入"| n9
+n0 e7@-->|"值导入"| n9
 n0 e8@-->|"类型导入"| n2
 n0 e9@-->|"类型导入"| n1
-n3 e10@-->|"普通导入"| n9
+n3 e10@-->|"值导入"| n9
 n3 e11@-->|"类型导入"| n1
-n5 e12@-->|"普通导入"| n7
-n5 e13@-->|"普通导入"| n9
+n5 e12@-->|"值导入"| n7
+n5 e13@-->|"值导入"| n9
 n5 e14@-->|"类型导入"| n3
-n4 e15@-->|"普通导入"| n9
+n4 e15@-->|"值导入"| n9
 classDef entry fill:#e1f1ed,stroke:#44796b,color:#173d33
 classDef host fill:#eef0f8,stroke:#7a85a3,color:#303c5c
 classDef store fill:#e5eff7,stroke:#7596b2,color:#243e54
@@ -1916,22 +1943,22 @@ class n9 store
 
 | 边 ID | 关系 | 源码定位 | 断言关系 | case / 缺口 | 相关旅程步骤 |
 | --- | --- | --- | --- | --- | --- |
-| <a id="e-dependencies-14--dep-14-0"></a>dep-14-0 | 普通导入 | `src/service/sustain/ConsolidationAdvisor.ts:18 → src/domain/knowledge/Lifecycle.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-14--dep-14-0"></a>dep-14-0 | 值导入 | `src/service/sustain/ConsolidationAdvisor.ts:18 → src/domain/knowledge/Lifecycle.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
 | <a id="e-dependencies-14--dep-14-1"></a>dep-14-1 | 混合导入 | `src/service/sustain/ConsolidationAdvisor.ts:19 → src/domain/similarity/RecipeSimilarity.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-14--dep-14-2"></a>dep-14-2 | 普通导入 | `src/service/sustain/ConsolidationAdvisor.ts:25 → src/infrastructure/logging/Logger.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-14--dep-14-3"></a>dep-14-3 | 普通导入 | `src/service/sustain/ContentPatcher.ts:22 → src/infrastructure/logging/Logger.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-14--dep-14-4"></a>dep-14-4 | 普通导入 | `src/service/sustain/LifecycleStateMachine.ts:23 → src/domain/knowledge/Lifecycle.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-14--dep-14-5"></a>dep-14-5 | 普通导入 | `src/service/sustain/LifecycleStateMachine.ts:24 → src/infrastructure/logging/Logger.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-14--dep-14-2"></a>dep-14-2 | 值导入 | `src/service/sustain/ConsolidationAdvisor.ts:25 → src/infrastructure/logging/Logger.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-14--dep-14-3"></a>dep-14-3 | 值导入 | `src/service/sustain/ContentPatcher.ts:22 → src/infrastructure/logging/Logger.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-14--dep-14-4"></a>dep-14-4 | 值导入 | `src/service/sustain/LifecycleStateMachine.ts:23 → src/domain/knowledge/Lifecycle.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-14--dep-14-5"></a>dep-14-5 | 值导入 | `src/service/sustain/LifecycleStateMachine.ts:24 → src/infrastructure/logging/Logger.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
 | <a id="e-dependencies-14--dep-14-6"></a>dep-14-6 | 混合导入 | `src/service/sustain/ProposalExecutor.ts:21 → src/domain/similarity/RecipeSimilarity.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-14--dep-14-7"></a>dep-14-7 | 普通导入 | `src/service/sustain/ProposalExecutor.ts:26 → src/infrastructure/logging/Logger.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-14--dep-14-7"></a>dep-14-7 | 值导入 | `src/service/sustain/ProposalExecutor.ts:26 → src/infrastructure/logging/Logger.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
 | <a id="e-dependencies-14--dep-14-8"></a>dep-14-8 | 类型导入 | `src/service/sustain/ProposalExecutor.ts:35 → src/service/sustain/ContentPatcher.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
 | <a id="e-dependencies-14--dep-14-9"></a>dep-14-9 | 类型导入 | `src/service/sustain/ProposalExecutor.ts:36 → src/service/sustain/LifecycleStateMachine.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-14--dep-14-10"></a>dep-14-10 | 普通导入 | `src/service/sustain/ProposalGateway.ts:17 → src/infrastructure/logging/Logger.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-14--dep-14-10"></a>dep-14-10 | 值导入 | `src/service/sustain/ProposalGateway.ts:17 → src/infrastructure/logging/Logger.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
 | <a id="e-dependencies-14--dep-14-11"></a>dep-14-11 | 类型导入 | `src/service/sustain/ProposalGateway.ts:23 → src/service/sustain/LifecycleStateMachine.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-14--dep-14-12"></a>dep-14-12 | 普通导入 | `src/service/sustain/RecipeImpactPlanner.ts:16 → src/domain/knowledge/Lifecycle.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-14--dep-14-13"></a>dep-14-13 | 普通导入 | `src/service/sustain/RecipeImpactPlanner.ts:17 → src/infrastructure/logging/Logger.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-14--dep-14-12"></a>dep-14-12 | 值导入 | `src/service/sustain/RecipeImpactPlanner.ts:16 → src/domain/knowledge/Lifecycle.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-14--dep-14-13"></a>dep-14-13 | 值导入 | `src/service/sustain/RecipeImpactPlanner.ts:17 → src/infrastructure/logging/Logger.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
 | <a id="e-dependencies-14--dep-14-14"></a>dep-14-14 | 类型导入 | `src/service/sustain/RecipeImpactPlanner.ts:27 → src/service/sustain/ProposalGateway.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-14--dep-14-15"></a>dep-14-15 | 普通导入 | `src/service/sustain/StagingManager.ts:15 → src/infrastructure/logging/Logger.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-14--dep-14-15"></a>dep-14-15 | 值导入 | `src/service/sustain/StagingManager.ts:15 → src/infrastructure/logging/Logger.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
 
 ### 导入与业务判断
 

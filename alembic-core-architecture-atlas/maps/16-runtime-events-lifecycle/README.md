@@ -399,6 +399,21 @@ baselineCommit: 84fa5b47a656e1fc4b0f93a069fc6ecd964f8cc5
 reviewDepth: L3
 reviewedAt: 2026-12-12
 reviewOrigin: plans/review-2026-12-12/depth.md
+dependencyGuide:
+  title: 作业状态和信号通知怎样分工？
+  lead: 一组文件围绕 JobStore 保存作业记录，另一组围绕 SignalBus 订阅与转发。类型边描述接入要求，两组之间没有直接导入。
+  authority: 作业记录用于核对最终状态。SignalBridge 将信号转给事件系统，聚合和追踪模块各自消费信号，事件到达不能替代状态读回。
+  failure: 终态受保护，排队中也可直接结束。遇到退出超时，应检查资源释放和最后持久化的状态，不能凭一次通知判断清理已经完成。
+  proof: [job-terminal-protection/JB-07, events-signals-waiting/EV-01, events-signals-waiting/EV-04, r3-shutdown-resource-ownership/R3-E5]
+  files:
+    src/daemon/JobStore.ts: [store, 维护作业记录, main]
+    src/infrastructure/event/EventBus.ts: [service, 分发事件, main]
+    src/infrastructure/signal/SignalBus.ts: [service, 发布信号, main]
+    src/infrastructure/signal/SignalBridge.ts: [entry, 桥接信号与事件, entry]
+    src/daemon/DaemonState.ts: [store, 保存进程状态, main]
+    src/daemon/ResidentServiceContracts.ts: [contract, 约束常驻服务, main]
+    src/infrastructure/signal/SignalTraceWriter.ts: [store, 写入信号追踪, main]
+    src/infrastructure/signal/SignalAggregator.ts: [service, 汇总信号, main]
 dependencySelection:
   - src/daemon/JobStore.ts
   - src/infrastructure/event/EventBus.ts
@@ -937,6 +952,16 @@ class n5 error
 
 图 ID：`dependencies-16` · F0 · 显式选择集内的实际导入；类型边不代表运行调用，动态未知保留在全量索引。
 
+**作业状态和信号通知怎样分工？**
+
+一组文件围绕 JobStore 保存作业记录，另一组围绕 SignalBus 订阅与转发。类型边描述接入要求，两组之间没有直接导入。
+
+作业记录用于核对最终状态。SignalBridge 将信号转给事件系统，聚合和追踪模块各自消费信号，事件到达不能替代状态读回。
+
+终态受保护，排队中也可直接结束。遇到退出超时，应检查资源释放和最后持久化的状态，不能凭一次通知判断清理已经完成。
+
+[JB-07](#e-job-terminal-protection--JB-07) · [EV-01](#e-events-signals-waiting--EV-01) · [EV-04](#e-events-signals-waiting--EV-04) · [R3-E5](#e-r3-shutdown-resource-ownership--R3-E5)
+
 ```mermaid
 flowchart TD
 accTitle: 文件依赖精选 · 静态关系
@@ -949,7 +974,7 @@ n4["daemon/DaemonState.ts"]
 n5["daemon/ResidentServiceContracts.ts"]
 n6["signal/SignalTraceWriter.ts"]
 n7["signal/SignalAggregator.ts"]
-n0 e0@-->|"普通导入"| n4
+n0 e0@-->|"值导入"| n4
 n5 e1@-->|"类型导入"| n0
 n7 e2@-->|"类型导入"| n2
 n3 e3@-->|"类型导入"| n1
@@ -971,7 +996,7 @@ class n7 store
 
 | 边 ID | 关系 | 源码定位 | 断言关系 | case / 缺口 | 相关旅程步骤 |
 | --- | --- | --- | --- | --- | --- |
-| <a id="e-dependencies-16--dep-16-0"></a>dep-16-0 | 普通导入 | `src/daemon/JobStore.ts:11 → src/daemon/DaemonState.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-16--dep-16-0"></a>dep-16-0 | 值导入 | `src/daemon/JobStore.ts:11 → src/daemon/DaemonState.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
 | <a id="e-dependencies-16--dep-16-1"></a>dep-16-1 | 类型导入 | `src/daemon/ResidentServiceContracts.ts:1 → src/daemon/JobStore.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
 | <a id="e-dependencies-16--dep-16-2"></a>dep-16-2 | 类型导入 | `src/infrastructure/signal/SignalAggregator.ts:14 → src/infrastructure/signal/SignalBus.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
 | <a id="e-dependencies-16--dep-16-3"></a>dep-16-3 | 类型导入 | `src/infrastructure/signal/SignalBridge.ts:10 → src/infrastructure/event/EventBus.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |

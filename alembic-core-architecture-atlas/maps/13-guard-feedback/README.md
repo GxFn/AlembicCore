@@ -481,6 +481,23 @@ baselineCommit: 84fa5b47a656e1fc4b0f93a069fc6ecd964f8cc5
 reviewDepth: L3
 reviewedAt: 2026-12-12
 reviewOrigin: plans/review-2026-12-12/depth.md
+dependencyGuide:
+  title: Guard 怎样区分违规消失和检查缺失？
+  lead: 从 guard.ts 进入检查引擎。引擎读取持久化约束，收集器保留无法判断的项目。反馈模块比较两份报告。
+  authority: GuardCheckEngine 读取 knowledge_entries 中的 constraints.guards。知识仓储接收规则和 boundary-constraint，备用适配器只读 kind 为 rule 的记录。index.ts 重新导出引擎与反馈模块，执行顺序要查调用方。
+  failure: 查询或约束解析失败可能让自定义规则缺席。模式无法编译时可记录不确定项。两次报告的差集只说明本次未再报告，先核对规则来源和执行能力再认定修复。
+  proof: [guard-source-selection/RULE-03, guard-source-selection/RULE-04, guard-source-selection/RULE-05, r3-guard-uncertainty/G3-E2, r3-guard-uncertainty/G3-E5]
+  files:
+    src/service/guard/GuardCheckEngine.ts: [service, 执行规则检查, entry]
+    src/service/guard/GuardFeedbackLoop.ts: [service, 比较违规报告, main]
+    src/service/guard/GuardService.ts: [service, 提供检查服务, main]
+    src/service/guard/UncertaintyCollector.ts: [store, 记录不确定项, main]
+    src/guard.ts: [entry, 组装规则检查, main]
+    src/events.ts: [contract, 定义事件, more]
+    src/search.ts: [entry, 接入搜索, more]
+    src/service/guard/index.ts: [entry, 汇总检查模块, main]
+    src/service/search/SearchEngine.ts: [service, 执行检索, more]
+    src/service/search/SearchTypes.ts: [contract, 约束检索响应, more]
 dependencySelection:
   - src/service/guard/GuardCheckEngine.ts
   - src/service/guard/GuardFeedbackLoop.ts
@@ -978,6 +995,16 @@ class n4 store
 
 图 ID：`dependencies-13` · F0 · 显式选择集内的实际导入；类型边不代表运行调用，动态未知保留在全量索引。
 
+**Guard 怎样区分违规消失和检查缺失？**
+
+从 guard.ts 进入检查引擎。引擎读取持久化约束，收集器保留无法判断的项目。反馈模块比较两份报告。
+
+GuardCheckEngine 读取 knowledge_entries 中的 constraints.guards。知识仓储接收规则和 boundary-constraint，备用适配器只读 kind 为 rule 的记录。index.ts 重新导出引擎与反馈模块，执行顺序要查调用方。
+
+查询或约束解析失败可能让自定义规则缺席。模式无法编译时可记录不确定项。两次报告的差集只说明本次未再报告，先核对规则来源和执行能力再认定修复。
+
+[RULE-03](#e-guard-source-selection--RULE-03) · [RULE-04](#e-guard-source-selection--RULE-04) · [RULE-05](#e-guard-source-selection--RULE-05) · [G3-E2](#e-r3-guard-uncertainty--G3-E2) · [G3-E5](#e-r3-guard-uncertainty--G3-E5)
+
 ```mermaid
 flowchart TD
 accTitle: 文件依赖精选 · 静态关系
@@ -994,22 +1021,22 @@ n8["search/SearchEngine.ts"]
 n9["search/SearchTypes.ts"]
 n4 e0@-->|"类型导入"| n5
 n4 e1@-->|"类型导入"| n6
-n4 e2@-->|"普通导入"| n0
-n4 e3@-->|"转导出"| n7
-n6 e4@-->|"普通导入"| n8
+n4 e2@-->|"值导入"| n0
+n4 e3@-->|"再导出"| n7
+n6 e4@-->|"值导入"| n8
 n6 e5@-->|"类型导入"| n9
-n6 e6@-->|"类型转导出"| n9
-n6 e7@-->|"转导出"| n9
+n6 e6@-->|"类型再导出"| n9
+n6 e7@-->|"再导出"| n9
 n0 e8@-->|"类型导入"| n3
-n0 e9@-->|"普通导入"| n3
-n7 e10@-->|"转导出"| n0
-n7 e11@-->|"转导出"| n1
-n7 e12@-->|"转导出"| n2
-n7 e13@-->|"转导出"| n3
+n0 e9@-->|"值导入"| n3
+n7 e10@-->|"再导出"| n0
+n7 e11@-->|"再导出"| n1
+n7 e12@-->|"再导出"| n2
+n7 e13@-->|"再导出"| n3
 n8 e14@-->|"类型导入"| n9
-n8 e15@-->|"普通导入"| n9
-n8 e16@-->|"类型转导出"| n9
-n8 e17@-->|"转导出"| n9
+n8 e15@-->|"值导入"| n9
+n8 e16@-->|"类型再导出"| n9
+n8 e17@-->|"再导出"| n9
 classDef entry fill:#e1f1ed,stroke:#44796b,color:#173d33
 classDef host fill:#eef0f8,stroke:#7a85a3,color:#303c5c
 classDef store fill:#e5eff7,stroke:#7596b2,color:#243e54
@@ -1030,22 +1057,22 @@ class n9 store
 | --- | --- | --- | --- | --- | --- |
 | <a id="e-dependencies-13--dep-13-0"></a>dep-13-0 | 类型导入 | `src/guard.ts:1 → src/events.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
 | <a id="e-dependencies-13--dep-13-1"></a>dep-13-1 | 类型导入 | `src/guard.ts:2 → src/search.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-13--dep-13-2"></a>dep-13-2 | 普通导入 | `src/guard.ts:3 → src/service/guard/GuardCheckEngine.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-13--dep-13-3"></a>dep-13-3 | 转导出 | `src/guard.ts:5 → src/service/guard/index.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-13--dep-13-4"></a>dep-13-4 | 普通导入 | `src/search.ts:1 → src/service/search/SearchEngine.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-13--dep-13-2"></a>dep-13-2 | 值导入 | `src/guard.ts:3 → src/service/guard/GuardCheckEngine.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-13--dep-13-3"></a>dep-13-3 | 再导出 | `src/guard.ts:5 → src/service/guard/index.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-13--dep-13-4"></a>dep-13-4 | 值导入 | `src/search.ts:1 → src/service/search/SearchEngine.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
 | <a id="e-dependencies-13--dep-13-5"></a>dep-13-5 | 类型导入 | `src/search.ts:2 → src/service/search/SearchTypes.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-13--dep-13-6"></a>dep-13-6 | 类型转导出 | `src/search.ts:61 → src/service/search/SearchTypes.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-13--dep-13-7"></a>dep-13-7 | 转导出 | `src/search.ts:88 → src/service/search/SearchTypes.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-13--dep-13-6"></a>dep-13-6 | 类型再导出 | `src/search.ts:61 → src/service/search/SearchTypes.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-13--dep-13-7"></a>dep-13-7 | 再导出 | `src/search.ts:88 → src/service/search/SearchTypes.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
 | <a id="e-dependencies-13--dep-13-8"></a>dep-13-8 | 类型导入 | `src/service/guard/GuardCheckEngine.ts:25 → src/service/guard/UncertaintyCollector.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-13--dep-13-9"></a>dep-13-9 | 普通导入 | `src/service/guard/GuardCheckEngine.ts:26 → src/service/guard/UncertaintyCollector.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-13--dep-13-10"></a>dep-13-10 | 转导出 | `src/service/guard/index.ts:3 → src/service/guard/GuardCheckEngine.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-13--dep-13-11"></a>dep-13-11 | 转导出 | `src/service/guard/index.ts:6 → src/service/guard/GuardFeedbackLoop.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-13--dep-13-12"></a>dep-13-12 | 转导出 | `src/service/guard/index.ts:8 → src/service/guard/GuardService.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-13--dep-13-13"></a>dep-13-13 | 转导出 | `src/service/guard/index.ts:10 → src/service/guard/UncertaintyCollector.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-13--dep-13-9"></a>dep-13-9 | 值导入 | `src/service/guard/GuardCheckEngine.ts:26 → src/service/guard/UncertaintyCollector.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-13--dep-13-10"></a>dep-13-10 | 再导出 | `src/service/guard/index.ts:3 → src/service/guard/GuardCheckEngine.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-13--dep-13-11"></a>dep-13-11 | 再导出 | `src/service/guard/index.ts:6 → src/service/guard/GuardFeedbackLoop.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-13--dep-13-12"></a>dep-13-12 | 再导出 | `src/service/guard/index.ts:8 → src/service/guard/GuardService.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-13--dep-13-13"></a>dep-13-13 | 再导出 | `src/service/guard/index.ts:10 → src/service/guard/UncertaintyCollector.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
 | <a id="e-dependencies-13--dep-13-14"></a>dep-13-14 | 类型导入 | `src/service/search/SearchEngine.ts:27 → src/service/search/SearchTypes.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-13--dep-13-15"></a>dep-13-15 | 普通导入 | `src/service/search/SearchEngine.ts:47 → src/service/search/SearchTypes.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-13--dep-13-16"></a>dep-13-16 | 类型转导出 | `src/service/search/SearchEngine.ts:50 → src/service/search/SearchTypes.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
-| <a id="e-dependencies-13--dep-13-17"></a>dep-13-17 | 转导出 | `src/service/search/SearchEngine.ts:75 → src/service/search/SearchTypes.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-13--dep-13-15"></a>dep-13-15 | 值导入 | `src/service/search/SearchEngine.ts:47 → src/service/search/SearchTypes.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-13--dep-13-16"></a>dep-13-16 | 类型再导出 | `src/service/search/SearchEngine.ts:50 → src/service/search/SearchTypes.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
+| <a id="e-dependencies-13--dep-13-17"></a>dep-13-17 | 再导出 | `src/service/search/SearchEngine.ts:75 → src/service/search/SearchTypes.ts` | none | TypeScript AST 静态导入事实，不主张运行调用或断言覆盖。 |  |
 
 ### 导入与业务判断
 
