@@ -1,7 +1,7 @@
 ---
 topicId: "16"
-title: 运行时契约与观测
-question: 任务取消了，迟到的成功消息还能改结果吗？
+title: 作业与运行状态
+question: 任务取消后，迟到的成功消息还能改结果吗？
 compare:
   - id: case-16-1
     title: 遇到迟到的结果，哪条记录算数？
@@ -66,33 +66,33 @@ risks:
   - shutdown只清理注册hooks；SignalBridge/trace订阅寿命不能由Aggregator.dispose测试替代证明。
 diagrams:
   - id: job-terminal-protection
-    title: 作业状态与晚到结果保护
+    title: "为什么终态要受到保护？"
     viewType: S0
-    description: Core保存job状态和终态保护，宿主显式执行worker与重启恢复。
+    description: "从排队到运行再到结束，每次写入都受当前状态约束。重启时只处理仍在排队或执行的任务。"
     nodes:
       - id: host
-        label: 宿主调用JobStore
+        label: "宿主创建任务"
         role: boundary
       - id: queued
-        label: queued
+        label: "排队中"
         role: state
       - id: running
-        label: running
+        label: "运行中"
         role: state
       - id: terminal
-        label: completed/failed/cancelled
+        label: "已完成、失败或取消"
         role: state
       - id: interrupted
-        label: 宿主选择中断恢复
+        label: "中断恢复"
         role: recovery
       - id: file
-        label: 临时JSON→rename
+        label: "保存作业记录"
         role: persistence
     edges:
       - id: JB-01
         from: host
         to: queued
-        label: create构造queued
+        label: "创建记录"
         kind: state
         source:
           path: src/daemon/JobStore.ts
@@ -110,7 +110,7 @@ diagrams:
       - id: JB-02
         from: queued
         to: running
-        label: markRunning只接queued
+        label: "只从排队中启动"
         kind: state
         source:
           path: src/daemon/JobStore.ts
@@ -128,7 +128,7 @@ diagrams:
       - id: JB-03
         from: running
         to: terminal
-        label: complete/fail/cancel经update
+        label: "提交结果"
         kind: call
         source:
           path: src/daemon/JobStore.ts
@@ -146,7 +146,7 @@ diagrams:
       - id: JB-04
         from: terminal
         to: terminal
-        label: 晚到结果保留现有终态
+        label: "保留原终态"
         kind: state
         source:
           path: src/daemon/JobStore.ts
@@ -164,7 +164,7 @@ diagrams:
       - id: JB-05
         from: interrupted
         to: terminal
-        label: 仅活动任务标failed
+        label: "将活动任务标为失败"
         kind: recovery
         source:
           path: src/daemon/JobStore.ts
@@ -181,7 +181,7 @@ diagrams:
       - id: JB-06
         from: queued
         to: file
-        label: create通过#write保存
+        label: "写入临时文件再改名"
         kind: call
         source:
           path: src/daemon/JobStore.ts
@@ -197,9 +197,9 @@ diagrams:
             'bs_1' } });"
           scenarioKind: positive
   - id: events-signals-waiting
-    title: 信号桥接与事件等待语义
+    title: "发出事件和等到处理结束有何不同？"
     viewType: F1
-    description: 订阅绑定与实际发射分别标注；同步emit与串行await的emitAsync是两种消费承诺。
+    description: "普通通知触发监听器。需要逐个等待异步监听器完成时，必须使用对应的异步入口。"
     nodes:
       - id: signal
         label: SignalBus
@@ -294,8 +294,8 @@ diagrams:
           assertionExcerpt: expect(order).toEqual([1, 2]);
           scenarioKind: positive
   - id: r3-shutdown-resource-ownership
-    title: 关闭hook的顺序、失败隔离与强退
-    description: 这里只画shutdown真实执行；TimerRegistry/DB/vector必须由宿主注册合适hook，不虚构自动发现或调用。
+    title: "关闭资源时怎样处理错误？"
+    description: "按注册顺序的反向逐个执行清理函数。一项失败仍尝试后续清理，到达期限时可以强制结束。"
     viewType: R0
     nodes:
       - id: host
@@ -639,7 +639,9 @@ failureModes:
       - ./events
 ---
 
-持久化作业有自己的状态，事件负责通知观察者。一个任务结束后仍可能收到异步完成回调。写入时重新检查终态，避免后到的通知覆盖已经确认的结果。
+不能。异步回调可能晚于取消操作到达。写入结果时要重读任务状态，已经结束的任务保留原来的结局。
+
+任务状态保存在作业记录中。事件用来通知其他组件，监听器何时处理完和作业何时结束需要分别判断。管理进程的责任在宿主。
 
 ## Core保存合同与状态，宿主拥有进程
 
@@ -789,26 +791,26 @@ SignalTraceWriter另将信号按类型追加JSONL，拒绝路径型type；写入
 
 <a id="graph-job-terminal-protection"></a>
 
-### 作业状态与晚到结果保护
+### 为什么终态要受到保护？
 
-图 ID：`job-terminal-protection` · S0 · Core保存job状态和终态保护，宿主显式执行worker与重启恢复。
+图 ID：`job-terminal-protection` · S0 · 从排队到运行再到结束，每次写入都受当前状态约束。重启时只处理仍在排队或执行的任务。
 
 ```mermaid
 flowchart TD
-accTitle: 作业状态与晚到结果保护
-accDescr: Core保存job状态和终态保护，宿主显式执行worker与重启恢复。
-n0["宿主调用JobStore"]
-n1["queued"]
-n2["running"]
-n3["completed/failed/cancelled"]
-n4["宿主选择中断恢复"]
-n5["临时JSON→rename"]
-n0 e0@-->|"create构造queued"| n1
-n1 e1@-->|"markRunning只接queued"| n2
-n2 e2@-->|"complete/fail/cancel经update"| n3
-n3 e3@-->|"晚到结果保留现有终态"| n3
-n4 e4@-->|"仅活动任务标failed"| n3
-n1 e5@-->|"create通过#write保存"| n5
+accTitle: 为什么终态要受到保护？
+accDescr: 从排队到运行再到结束，每次写入都受当前状态约束。重启时只处理仍在排队或执行的任务。
+n0["宿主创建任务"]
+n1["排队中"]
+n2["运行中"]
+n3["已完成、失败或取消"]
+n4["中断恢复"]
+n5["保存作业记录"]
+n0 e0@-->|"创建记录"| n1
+n1 e1@-->|"只从排队中启动"| n2
+n2 e2@-->|"提交结果"| n3
+n3 e3@-->|"保留原终态"| n3
+n4 e4@-->|"将活动任务标为失败"| n3
+n1 e5@-->|"写入临时文件再改名"| n5
 classDef entry fill:#e1f1ed,stroke:#44796b,color:#173d33
 classDef host fill:#eef0f8,stroke:#7a85a3,color:#303c5c
 classDef store fill:#e5eff7,stroke:#7596b2,color:#243e54
@@ -820,23 +822,23 @@ class n5 store
 
 | 边 ID | 关系 | 源码定位 | 断言关系 | case / 缺口 | 相关旅程步骤 |
 | --- | --- | --- | --- | --- | --- |
-| <a id="e-job-terminal-protection--JB-01"></a>JB-01 | create构造queued | `src/daemon/JobStore.ts#JobStore` | direct | persists daemon jobs and lists newest first |  |
-| <a id="e-job-terminal-protection--JB-02"></a>JB-02 | markRunning只接queued | `src/daemon/JobStore.ts#JobStore` | direct | persists daemon jobs and lists newest first |  |
-| <a id="e-job-terminal-protection--JB-03"></a>JB-03 | complete/fail/cancel经update | `src/daemon/JobStore.ts#JobStore` | direct | persists daemon jobs and lists newest first |  |
-| <a id="e-job-terminal-protection--JB-04"></a>JB-04 | 晚到结果保留现有终态 | `src/daemon/JobStore.ts#JobStore` | direct | does not allow terminal jobs to be overwritten by late workers |  |
-| <a id="e-job-terminal-protection--JB-05"></a>JB-05 | 仅活动任务标failed | `src/daemon/JobStore.ts#JobStore` | direct | marks queued and running jobs interrupted without touching terminal jobs |  |
-| <a id="e-job-terminal-protection--JB-06"></a>JB-06 | create通过#write保存 | `src/daemon/JobStore.ts#JobStore` | direct | persists daemon jobs and lists newest first |  |
+| <a id="e-job-terminal-protection--JB-01"></a>JB-01 | 创建记录 | `src/daemon/JobStore.ts#JobStore` | direct | persists daemon jobs and lists newest first |  |
+| <a id="e-job-terminal-protection--JB-02"></a>JB-02 | 只从排队中启动 | `src/daemon/JobStore.ts#JobStore` | direct | persists daemon jobs and lists newest first |  |
+| <a id="e-job-terminal-protection--JB-03"></a>JB-03 | 提交结果 | `src/daemon/JobStore.ts#JobStore` | direct | persists daemon jobs and lists newest first |  |
+| <a id="e-job-terminal-protection--JB-04"></a>JB-04 | 保留原终态 | `src/daemon/JobStore.ts#JobStore` | direct | does not allow terminal jobs to be overwritten by late workers |  |
+| <a id="e-job-terminal-protection--JB-05"></a>JB-05 | 将活动任务标为失败 | `src/daemon/JobStore.ts#JobStore` | direct | marks queued and running jobs interrupted without touching terminal jobs |  |
+| <a id="e-job-terminal-protection--JB-06"></a>JB-06 | 写入临时文件再改名 | `src/daemon/JobStore.ts#JobStore` | direct | persists daemon jobs and lists newest first |  |
 
 <a id="graph-events-signals-waiting"></a>
 
-### 信号桥接与事件等待语义
+### 发出事件和等到处理结束有何不同？
 
-图 ID：`events-signals-waiting` · F1 · 订阅绑定与实际发射分别标注；同步emit与串行await的emitAsync是两种消费承诺。
+图 ID：`events-signals-waiting` · F1 · 普通通知触发监听器。需要逐个等待异步监听器完成时，必须使用对应的异步入口。
 
 ```mermaid
 flowchart TD
-accTitle: 信号桥接与事件等待语义
-accDescr: 订阅绑定与实际发射分别标注；同步emit与串行await的emitAsync是两种消费承诺。
+accTitle: 发出事件和等到处理结束有何不同？
+accDescr: 普通通知触发监听器。需要逐个等待异步监听器完成时，必须使用对应的异步入口。
 n0["SignalBus"]
 n1["SignalBridge"]
 n2["EventBus"]
@@ -861,14 +863,14 @@ classDef error fill:#fff0d9,stroke:#b68a3a,color:#634d29
 
 <a id="graph-r3-shutdown-resource-ownership"></a>
 
-### 关闭hook的顺序、失败隔离与强退
+### 关闭资源时怎样处理错误？
 
-图 ID：`r3-shutdown-resource-ownership` · R0 · 这里只画shutdown真实执行；TimerRegistry/DB/vector必须由宿主注册合适hook，不虚构自动发现或调用。
+图 ID：`r3-shutdown-resource-ownership` · R0 · 按注册顺序的反向逐个执行清理函数。一项失败仍尝试后续清理，到达期限时可以强制结束。
 
 ```mermaid
 flowchart TD
-accTitle: 关闭hook的顺序、失败隔离与强退
-accDescr: 这里只画shutdown真实执行；TimerRegistry/DB/vector必须由宿主注册合适hook，不虚构自动发现或调用。
+accTitle: 关闭资源时怎样处理错误？
+accDescr: 按注册顺序的反向逐个执行清理函数。一项失败仍尝试后续清理，到达期限时可以强制结束。
 n0["宿主register/install"]
 n1["execute防重入"]
 n2["逆注册顺序await hooks"]

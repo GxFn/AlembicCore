@@ -1,7 +1,7 @@
 ---
 topicId: "04"
-title: 语法、文件事实与链接
-question: 看到了函数，能断定它调用了谁吗？
+title: 语法、符号与调用
+question: 看到一个函数名，能确定调用了谁吗？
 compare:
   - id: case-04-1
     title: 找不到调用关系，有哪几种解释？
@@ -78,33 +78,33 @@ risks:
   - 内部事实和链接层由 ProjectContext/SourceGraph 消费，不为未公开目录发明 package 入口。
 diagrams:
   - id: syntax-evidence-and-tree
-    title: 同次语法观察与 Tree 释放
+    title: "一次解析能提供哪些信息"
     viewType: F1
-    description: readFileAst 保留 completeness；analyzeFile 无论成功或 walker 抛错都释放自己的 Tree。
+    description: "先确认语言可以解析，再看观察器是否完整提取了需要的信息。成功和异常两条路径最后都要释放语法树。"
     nodes:
       - id: evidence
-        label: readFileSyntaxEvidence
+        label: "读取文件"
         role: service
         path: src/core/facts/fileSyntaxEvidence.ts
         symbol: readFileSyntaxEvidence
       - id: facts
-        label: readFileAst
+        label: "生成语法树"
         role: service
         path: src/core/facts/fileAst.ts
         symbol: readFileAst
       - id: analyze
-        label: analyzeFile + grammar walker
+        label: "提取声明与调用"
         role: service
         path: src/core/ast/analyzeFile.ts
         symbol: analyzeFile
       - id: released
-        label: "finally: Tree.delete"
+        label: "释放语法树"
         role: state
     edges:
       - id: evidence-read-ast
         from: evidence
         to: facts
-        label: 一次 AST 支撑各投影
+        label: "统一解析一次"
         kind: call
         source:
           path: src/core/facts/fileSyntaxEvidence.ts
@@ -122,7 +122,7 @@ diagrams:
       - id: facts-analyze
         from: facts
         to: analyze
-        label: 通过 observer 捕获完整性
+        label: "记录提取是否完整"
         kind: call
         source:
           path: src/core/facts/fileAst.ts
@@ -140,7 +140,7 @@ diagrams:
       - id: analyze-release
         from: analyze
         to: released
-        label: 成功和异常后释放 Tree
+        label: "成功或异常都清理"
         kind: call
         source:
           path: src/core/ast/analyzeFile.ts
@@ -157,9 +157,9 @@ diagrams:
           assertionExcerpt: expect(deleteTree).toHaveBeenCalledTimes(1);
           scenarioKind: negative
   - id: import-binding-resolution
-    title: 词法导入绑定到导出声明
+    title: "沿导入找到实现"
     viewType: F1
-    description: 正常 barrel 链可解析；R05 的私有同名抢占属于已确认限制。
+    description: "从调用位置查找唯一绑定，再沿别名和转导出查找声明。多种解释都成立时，不能凭名称挑选其中一个目标。"
     nodes:
       - id: link
         label: linkImportBoundCallSites
@@ -235,8 +235,8 @@ diagrams:
           scenarioKind: positive
           reason: project helper 构造真实 AST 与 ModuleGraphAccess，fixture.link 再调用链接器；它没有覆盖私有同名遮蔽反例。
   - id: syntax-partial-propagation
-    title: 调用提取不完整如何流向不同消费者
-    description: 同一complete=false在普通、严格与持久索引路径有不同结果；R06保留为现状。
+    title: "空结果和未完成有什么不同"
+    description: "调用位置没提取完整时，严格读取会拒绝交出看似完整的调用流。另一条消费路径检查的条件较少，要按具体入口解释空结果。"
     viewType: F1
     nodes:
       - id: extract
@@ -655,7 +655,9 @@ failureModes:
     apiRefs: []
 ---
 
-解析器先在单个文件里找声明与调用位置。链接器再沿导入和导出寻找目标。一个名字可能对应多个声明，某个语言插件也可能只完成了一部分提取。读结果时要区分声明、调用位置和已确认的跨文件关系。
+两个模块都可以声明名为 request 的函数。只找到这个词，还不足以判断调用来自哪个模块。先看当前文件的声明和导入，再沿导出关系寻找目标。
+
+同一份代码只解析一次，符号和调用位置都从这次结果提取。分析树用完后释放。读到部分声明，并不能保证所有调用位置也提取完整。
 
 ## 实现与调用边界
 
@@ -747,9 +749,9 @@ Grammar初始化和增强包初始化不能混淆：前者有loading Promise和r
 | 状态与副作用 | 返回plain观察值，不保留Tree；catch把walker等异常变成failed |
 | 能力边界 | ready仅表示摘要可用；calls complete可以false。取消/输入版本由上层会话负责。 |
 
-关联：[file-flow怎样复用安全读取与同版本语法事实](../06-project-context/README.md#graph-pc-handler-facts) · [F04-call-extractor-partial · 可选调用点extractor抛错](README.md#f-F04-call-extractor-partial)
+关联：[符号和调用如何对应](../06-project-context/README.md#graph-pc-handler-facts) · [F04-call-extractor-partial · 可选调用点extractor抛错](README.md#f-F04-call-extractor-partial)
 
-返回业务旅程：[从源码读取到关系证据与认证工件 · live 路径：安全读取与同版本语法事实](../../journeys/j02.md#J02-02)
+返回业务旅程：[怎样查到一行代码的来历？ · live 路径：安全读取与同版本语法事实](../../journeys/j02.md#J02-02)
 
 <a id="m-M04-04" class="stable-anchor"></a>
 <a id="file-syntax共用与file-flow形态防线" class="stable-anchor"></a>
@@ -766,9 +768,9 @@ Grammar初始化和增强包初始化不能混淆：前者有loading Promise和r
 | 状态与副作用 | 独立复制range，消费者不共享可变AST tree |
 | 能力边界 | 形态预算先决定是否提取调用；超长/压缩内容降级不等于证明没有imports/calls。 |
 
-关联：[file-flow怎样复用安全读取与同版本语法事实](../06-project-context/README.md#graph-pc-handler-facts)
+关联：[符号和调用如何对应](../06-project-context/README.md#graph-pc-handler-facts)
 
-返回业务旅程：[从源码读取到关系证据与认证工件 · live 路径：安全读取与同版本语法事实](../../journeys/j02.md#J02-02)
+返回业务旅程：[怎样查到一行代码的来历？ · live 路径：安全读取与同版本语法事实](../../journeys/j02.md#J02-02)
 
 <a id="m-M04-05" class="stable-anchor"></a>
 <a id="file-flow投影保留complete与legacy摘要" class="stable-anchor"></a>
@@ -802,9 +804,9 @@ Grammar初始化和增强包初始化不能混淆：前者有loading Promise和r
 | 状态与副作用 | 只通过access读取/记忆化/诊断；linker不直接扫描磁盘 |
 | 能力边界 | 相对逃逸与外部包分开；conventional回填必须降证据级别；MAX_EXTENDS/工作区展开预算限制不能用猜测补全。 |
 
-关联：[file-flow怎样复用安全读取与同版本语法事实](../06-project-context/README.md#graph-pc-handler-facts) · [session正常返回、失败与finally排空释放](../06-project-context/README.md#graph-pc-session) · [严格reader装配与旧实例取消排空](../05-discovery-and-intelligence/README.md#graph-discoverer-session-reader-and-cancel)
+关联：[符号和调用如何对应](../06-project-context/README.md#graph-pc-handler-facts) · [同一批查询如何结束](../06-project-context/README.md#graph-pc-session) · [为什么取消后还需要等待](../05-discovery-and-intelligence/README.md#graph-discoverer-session-reader-and-cancel)
 
-返回业务旅程：[从源码读取到关系证据与认证工件 · live session：链接事实后检查闭包并释放](../../journeys/j02.md#J02-03)
+返回业务旅程：[怎样查到一行代码的来历？ · live session：链接事实后检查闭包并释放](../../journeys/j02.md#J02-03)
 
 <a id="m-M04-07" class="stable-anchor"></a>
 <a id="export-resolver有界转发与当前私有遮蔽缺口" class="stable-anchor"></a>
@@ -821,9 +823,9 @@ Grammar初始化和增强包初始化不能混淆：前者有loading Promise和r
 | 状态与副作用 | 无写入；调用access.declarations/resolveModule |
 | 能力边界 | R05仍存在：localNameFor同名回退未验证export，私有声明可能早于star转发命中；AST公共API checker不可复用其错误输出自证。 |
 
-关联：[file-flow怎样复用安全读取与同版本语法事实](../06-project-context/README.md#graph-pc-handler-facts) · [session正常返回、失败与finally排空释放](../06-project-context/README.md#graph-pc-session) · [严格reader装配与旧实例取消排空](../05-discovery-and-intelligence/README.md#graph-discoverer-session-reader-and-cancel) · [F04-ambiguous-export · 导出别名多义、star有多个不同目标、循环或超过深度](README.md#f-F04-ambiguous-export)
+关联：[符号和调用如何对应](../06-project-context/README.md#graph-pc-handler-facts) · [同一批查询如何结束](../06-project-context/README.md#graph-pc-session) · [为什么取消后还需要等待](../05-discovery-and-intelligence/README.md#graph-discoverer-session-reader-and-cancel) · [F04-ambiguous-export · 导出别名多义、star有多个不同目标、循环或超过深度](README.md#f-F04-ambiguous-export)
 
-返回业务旅程：[从源码读取到关系证据与认证工件 · live session：链接事实后检查闭包并释放](../../journeys/j02.md#J02-03)
+返回业务旅程：[怎样查到一行代码的来历？ · live session：链接事实后检查闭包并释放](../../journeys/j02.md#J02-03)
 
 
 ## 生成的图与逐边依据
@@ -832,21 +834,21 @@ Grammar初始化和增强包初始化不能混淆：前者有loading Promise和r
 
 <a id="graph-syntax-evidence-and-tree"></a>
 
-### 同次语法观察与 Tree 释放
+### 一次解析能提供哪些信息
 
-图 ID：`syntax-evidence-and-tree` · F1 · readFileAst 保留 completeness；analyzeFile 无论成功或 walker 抛错都释放自己的 Tree。
+图 ID：`syntax-evidence-and-tree` · F1 · 先确认语言可以解析，再看观察器是否完整提取了需要的信息。成功和异常两条路径最后都要释放语法树。
 
 ```mermaid
 flowchart TD
-accTitle: 同次语法观察与 Tree 释放
-accDescr: readFileAst 保留 completeness；analyzeFile 无论成功或 walker 抛错都释放自己的 Tree。
-n0["readFileSyntaxEvidence"]
-n1["readFileAst"]
-n2["analyzeFile + grammar walker"]
-n3["finally: Tree.delete"]
-n0 e0@-->|"一次 AST 支撑各投影"| n1
-n1 e1@-->|"通过 observer 捕获完整性"| n2
-n2 e2@-->|"成功和异常后释放 Tree"| n3
+accTitle: 一次解析能提供哪些信息
+accDescr: 先确认语言可以解析，再看观察器是否完整提取了需要的信息。成功和异常两条路径最后都要释放语法树。
+n0["读取文件"]
+n1["生成语法树"]
+n2["提取声明与调用"]
+n3["释放语法树"]
+n0 e0@-->|"统一解析一次"| n1
+n1 e1@-->|"记录提取是否完整"| n2
+n2 e2@-->|"成功或异常都清理"| n3
 classDef entry fill:#e1f1ed,stroke:#44796b,color:#173d33
 classDef host fill:#eef0f8,stroke:#7a85a3,color:#303c5c
 classDef store fill:#e5eff7,stroke:#7596b2,color:#243e54
@@ -855,20 +857,20 @@ classDef error fill:#fff0d9,stroke:#b68a3a,color:#634d29
 
 | 边 ID | 关系 | 源码定位 | 断言关系 | case / 缺口 | 相关旅程步骤 |
 | --- | --- | --- | --- | --- | --- |
-| <a id="e-syntax-evidence-and-tree--evidence-read-ast"></a>evidence-read-ast | 一次 AST 支撑各投影 | `src/core/facts/fileSyntaxEvidence.ts#readFileSyntaxEvidence` | indirect | follows aliased and star re-exports through barrels |  |
-| <a id="e-syntax-evidence-and-tree--facts-analyze"></a>facts-analyze | 通过 observer 捕获完整性 | `src/core/facts/fileAst.ts#readFileAst` | indirect | follows aliased and star re-exports through barrels |  |
-| <a id="e-syntax-evidence-and-tree--analyze-release"></a>analyze-release | 成功和异常后释放 Tree | `src/core/ast/analyzeFile.ts#analyzeFile` | direct | deletes the analyzeFile Tree exactly once when a language walker throws |  |
+| <a id="e-syntax-evidence-and-tree--evidence-read-ast"></a>evidence-read-ast | 统一解析一次 | `src/core/facts/fileSyntaxEvidence.ts#readFileSyntaxEvidence` | indirect | follows aliased and star re-exports through barrels |  |
+| <a id="e-syntax-evidence-and-tree--facts-analyze"></a>facts-analyze | 记录提取是否完整 | `src/core/facts/fileAst.ts#readFileAst` | indirect | follows aliased and star re-exports through barrels |  |
+| <a id="e-syntax-evidence-and-tree--analyze-release"></a>analyze-release | 成功或异常都清理 | `src/core/ast/analyzeFile.ts#analyzeFile` | direct | deletes the analyzeFile Tree exactly once when a language walker throws |  |
 
 <a id="graph-import-binding-resolution"></a>
 
-### 词法导入绑定到导出声明
+### 沿导入找到实现
 
-图 ID：`import-binding-resolution` · F1 · 正常 barrel 链可解析；R05 的私有同名抢占属于已确认限制。
+图 ID：`import-binding-resolution` · F1 · 从调用位置查找唯一绑定，再沿别名和转导出查找声明。多种解释都成立时，不能凭名称挑选其中一个目标。
 
 ```mermaid
 flowchart TD
-accTitle: 词法导入绑定到导出声明
-accDescr: 正常 barrel 链可解析；R05 的私有同名抢占属于已确认限制。
+accTitle: 沿导入找到实现
+accDescr: 从调用位置查找唯一绑定，再沿别名和转导出查找声明。多种解释都成立时，不能凭名称挑选其中一个目标。
 n0["linkImportBoundCallSites"]
 n1["resolveSite"]
 n2["resolveExportedDeclaration"]
@@ -891,14 +893,14 @@ class n3 host
 
 <a id="graph-syntax-partial-propagation"></a>
 
-### 调用提取不完整如何流向不同消费者
+### 空结果和未完成有什么不同
 
-图 ID：`syntax-partial-propagation` · F1 · 同一complete=false在普通、严格与持久索引路径有不同结果；R06保留为现状。
+图 ID：`syntax-partial-propagation` · F1 · 调用位置没提取完整时，严格读取会拒绝交出看似完整的调用流。另一条消费路径检查的条件较少，要按具体入口解释空结果。
 
 ```mermaid
 flowchart TD
-accTitle: 调用提取不完整如何流向不同消费者
-accDescr: 同一complete=false在普通、严格与持久索引路径有不同结果；R06保留为现状。
+accTitle: 空结果和未完成有什么不同
+accDescr: 调用位置没提取完整时，严格读取会拒绝交出看似完整的调用流。另一条消费路径检查的条件较少，要按具体入口解释空结果。
 n0["extractor抛错"]
 n1["analyzeFile记录complete=false"]
 n2["readFileAst仍可ready"]
@@ -1062,9 +1064,9 @@ expect(analyzeFile('export class Invalid {}', 'typescript')).toBeNull();
 return `file-flow line-parse skipped for ${input.filePath}: ${shape.reason}.`;
 ```
 
-关联：[file-flow投影：保留complete与legacy摘要](README.md#m-M04-05) · [file-flow怎样复用安全读取与同版本语法事实](../06-project-context/README.md#graph-pc-handler-facts)
+关联：[file-flow投影：保留complete与legacy摘要](README.md#m-M04-05) · [符号和调用如何对应](../06-project-context/README.md#graph-pc-handler-facts)
 
-返回业务旅程：[从源码读取到关系证据与认证工件 · live 路径：安全读取与同版本语法事实](../../journeys/j02.md#J02-02)
+返回业务旅程：[怎样查到一行代码的来历？ · live 路径：安全读取与同版本语法事实](../../journeys/j02.md#J02-02)
 
 断言关系：**indirect**。`test/ProjectContextFileFlowGuards.test.ts` · `防线①:单行压缩 JS(jquery.min 形态)整体跳过并给出 unavailableReason,不挂死`
 
@@ -1091,9 +1093,9 @@ expect(JSON.stringify(envelope)).toContain('minified/generated');
 complete = false;
 ```
 
-关联：[readFileAst：状态与观察完整性分开](README.md#m-M04-03) · [file-flow投影：保留complete与legacy摘要](README.md#m-M04-05) · [file-flow怎样复用安全读取与同版本语法事实](../06-project-context/README.md#graph-pc-handler-facts) · 包入口 [@alembic/core](../../data/public-api.json)、[@alembic/core/core](../../data/public-api.json)、[@alembic/core/core/ast/*](../../data/public-api.json)、[@alembic/core/test-fixtures](../../data/public-api.json)
+关联：[readFileAst：状态与观察完整性分开](README.md#m-M04-03) · [file-flow投影：保留complete与legacy摘要](README.md#m-M04-05) · [符号和调用如何对应](../06-project-context/README.md#graph-pc-handler-facts) · 包入口 [@alembic/core](../../data/public-api.json)、[@alembic/core/core](../../data/public-api.json)、[@alembic/core/core/ast/*](../../data/public-api.json)、[@alembic/core/test-fixtures](../../data/public-api.json)
 
-返回业务旅程：[从源码读取到关系证据与认证工件 · live 路径：安全读取与同版本语法事实](../../journeys/j02.md#J02-02)
+返回业务旅程：[怎样查到一行代码的来历？ · live 路径：安全读取与同版本语法事实](../../journeys/j02.md#J02-02)
 
 断言关系：**direct**。`test/ProjectContextFileFlowGuards.test.ts` · `reports an incomplete optional call pass while keeping the real grammar summary available`
 
@@ -1121,9 +1123,9 @@ if (depth > MAX_REEXPORT_DEPTH || visited.has(key)) {
     return undefined;
 ```
 
-关联：[export resolver：有界转发与当前私有遮蔽缺口](README.md#m-M04-07) · [file-flow怎样复用安全读取与同版本语法事实](../06-project-context/README.md#graph-pc-handler-facts) · [session正常返回、失败与finally排空释放](../06-project-context/README.md#graph-pc-session) · [严格reader装配与旧实例取消排空](../05-discovery-and-intelligence/README.md#graph-discoverer-session-reader-and-cancel)
+关联：[export resolver：有界转发与当前私有遮蔽缺口](README.md#m-M04-07) · [符号和调用如何对应](../06-project-context/README.md#graph-pc-handler-facts) · [同一批查询如何结束](../06-project-context/README.md#graph-pc-session) · [为什么取消后还需要等待](../05-discovery-and-intelligence/README.md#graph-discoverer-session-reader-and-cancel)
 
-返回业务旅程：[从源码读取到关系证据与认证工件 · live session：链接事实后检查闭包并释放](../../journeys/j02.md#J02-03)
+返回业务旅程：[怎样查到一行代码的来历？ · live session：链接事实后检查闭包并释放](../../journeys/j02.md#J02-03)
 
 断言关系：**indirect**。`test/ImportBindingLinker.test.ts` · `refuses to guess between ambiguous declarations`
 

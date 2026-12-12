@@ -1,6 +1,6 @@
 ---
 topicId: "05"
-title: 发现、框架与架构信号
+title: 项目发现与框架
 question: 一个仓库有多套构建配置，按哪套分析？
 compare:
   - id: case-05-1
@@ -84,31 +84,31 @@ risks:
   - 发现与 architecture intelligence 是静态/启发式观察；不执行真实构建，不构成完整语义或认证结论。
 diagrams:
   - id: discovery-choice
-    title: 发现器选择及无匹配回退
+    title: "多种发现器如何选择"
     viewType: V0
-    description: 检测返回置信度，Generic 仅在无匹配且已注册时使用。
+    description: "先收集检测结果，再按置信度选择匹配项。没有专用实现命中时查找通用发现器。需要多种结果的调用方还可以读取全部匹配。"
     nodes:
       - id: registry
-        label: DiscovererRegistry.detect
+        label: "识别项目"
         role: service
         path: src/core/discovery/DiscovererRegistry.ts
         symbol: DiscovererRegistry
       - id: detect
-        label: 并行执行已注册 detect
+        label: "并行检测"
         role: service
         path: src/core/discovery/DiscovererRegistry.ts
         symbol: DiscovererRegistry
       - id: best
-        label: 最高 confidence 匹配
+        label: "选中最合适的发现器"
         role: state
       - id: generic
-        label: Generic 回退或抛错
+        label: "寻找通用发现器"
         role: state
     edges:
       - id: registry-detect-all
         from: registry
         to: detect
-        label: 收集候选结果
+        label: "收集已注册实现"
         kind: call
         source:
           path: src/core/discovery/DiscovererRegistry.ts
@@ -126,7 +126,7 @@ diagrams:
       - id: registry-select-best
         from: detect
         to: best
-        label: matched 排序后选首项
+        label: "按置信度排序"
         kind: state
         source:
           path: src/core/discovery/DiscovererRegistry.ts
@@ -144,7 +144,7 @@ diagrams:
       - id: registry-generic-fallback
         from: detect
         to: generic
-        label: 无命中查找 Generic
+        label: "没有专用实现命中"
         kind: recovery
         source:
           path: src/core/discovery/DiscovererRegistry.ts
@@ -154,9 +154,9 @@ diagrams:
           relation: none
           reason: 已定位 Generic load 状态测试，但未定位此 registry 无匹配分支的直接返回断言，不用近似测试替代。
   - id: framework-to-rules
-    title: 真实清单到增强包 Guard 规则
+    title: "从依赖清单选择规则"
     viewType: F1
-    description: async helper 自行初始化并按 pack.id 去重；不是 registry 并发初始化缺陷已经修复。
+    description: "初始化增强包，检查项目实际依赖，按语言选择规则包。重复识别到的同一个包只取一次。"
     nodes:
       - id: entry
         label: resolveEnhancementGuardRulesForProject
@@ -251,8 +251,8 @@ diagrams:
           assertionExcerpt: expect(result.packIds).toEqual(['go-grpc', 'go-web']);
           scenarioKind: positive
   - id: discoverer-session-reader-and-cancel
-    title: 严格reader装配与旧实例取消排空
-    description: strict不允许未绑定reader的旧对象；live兼容对象受共享队列保护，清理完成前不交给后继请求。
+    title: "为什么取消后还需要等待"
+    description: "共用同一发现器的旧接口需要串行访问。若检测已启动，取消时也要等待活动操作结束，避免后续读取混入上一轮的状态。"
     viewType: R0
     nodes:
       - id: entry
@@ -654,7 +654,9 @@ failureModes:
       - ./guard
 ---
 
-不同语言生态的发现器会给出匹配情况和置信度。注册器据此选择发现器，生成模块与依赖线索。框架增强规则另从依赖清单选择，识别到框架也不能证明每个模块都在使用它。
+同一仓库可能有多种语言和多个构建入口。项目发现器负责找出模块、目标与依赖，框架识别再根据真实依赖清单选择适用的增强规则。
+
+识别项目和检查文件是两次判断。发现器在仓库里找到了某个框架，仍需根据文件语言和检查范围决定使用哪些规则。
 
 ## 实现与调用边界
 
@@ -713,9 +715,9 @@ R10 已确认：initEnhancementRegistry 首次并发调用没有 in-flight promi
 | 状态与副作用 | 只持临时session；严格违规invalidate reader |
 | 能力边界 | supportsSourceReader标志不等于对象绑定了本次reader；旧实例未提供工厂时严格模式必须拒绝。 |
 
-关联：[file-flow怎样复用安全读取与同版本语法事实](../06-project-context/README.md#graph-pc-handler-facts) · [session正常返回、失败与finally排空释放](../06-project-context/README.md#graph-pc-session) · [严格reader装配与旧实例取消排空](README.md#graph-discoverer-session-reader-and-cancel) · [F05-strict-unbound-reader · 非live reader会话遇到旧注册实例但未提供session工厂，或工厂产物不支持reader](README.md#f-F05-strict-unbound-reader) · [F05-cancelled-legacy · 并行detect中一个响应取消，另一个旧扩展忽略signal仍执行](README.md#f-F05-cancelled-legacy) · 包入口 [@alembic/core](../../data/public-api.json)、[@alembic/core/core](../../data/public-api.json)、[@alembic/core/core/discovery](../../data/public-api.json)
+关联：[符号和调用如何对应](../06-project-context/README.md#graph-pc-handler-facts) · [同一批查询如何结束](../06-project-context/README.md#graph-pc-session) · [为什么取消后还需要等待](README.md#graph-discoverer-session-reader-and-cancel) · [F05-strict-unbound-reader · 非live reader会话遇到旧注册实例但未提供session工厂，或工厂产物不支持reader](README.md#f-F05-strict-unbound-reader) · [F05-cancelled-legacy · 并行detect中一个响应取消，另一个旧扩展忽略signal仍执行](README.md#f-F05-cancelled-legacy) · 包入口 [@alembic/core](../../data/public-api.json)、[@alembic/core/core](../../data/public-api.json)、[@alembic/core/core/discovery](../../data/public-api.json)
 
-返回业务旅程：[从源码读取到关系证据与认证工件 · live session：链接事实后检查闭包并释放](../../journeys/j02.md#J02-03)
+返回业务旅程：[怎样查到一行代码的来历？ · live session：链接事实后检查闭包并释放](../../journeys/j02.md#J02-03)
 
 <a id="m-M05-02" class="stable-anchor"></a>
 <a id="discoverersession旧共享实例的跨registry使用权" class="stable-anchor"></a>
@@ -826,21 +828,21 @@ R10 已确认：initEnhancementRegistry 首次并发调用没有 in-flight promi
 
 <a id="graph-discovery-choice"></a>
 
-### 发现器选择及无匹配回退
+### 多种发现器如何选择
 
-图 ID：`discovery-choice` · V0 · 检测返回置信度，Generic 仅在无匹配且已注册时使用。
+图 ID：`discovery-choice` · V0 · 先收集检测结果，再按置信度选择匹配项。没有专用实现命中时查找通用发现器。需要多种结果的调用方还可以读取全部匹配。
 
 ```mermaid
 flowchart TD
-accTitle: 发现器选择及无匹配回退
-accDescr: 检测返回置信度，Generic 仅在无匹配且已注册时使用。
-n0["DiscovererRegistry.detect"]
-n1["并行执行已注册 detect"]
-n2["最高 confidence 匹配"]
-n3["Generic 回退或抛错"]
-n0 e0@-->|"收集候选结果"| n1
-n1 e1@-->|"matched 排序后选首项"| n2
-n1 e2@-->|"无命中查找 Generic"| n3
+accTitle: 多种发现器如何选择
+accDescr: 先收集检测结果，再按置信度选择匹配项。没有专用实现命中时查找通用发现器。需要多种结果的调用方还可以读取全部匹配。
+n0["识别项目"]
+n1["并行检测"]
+n2["选中最合适的发现器"]
+n3["寻找通用发现器"]
+n0 e0@-->|"收集已注册实现"| n1
+n1 e1@-->|"按置信度排序"| n2
+n1 e2@-->|"没有专用实现命中"| n3
 classDef entry fill:#e1f1ed,stroke:#44796b,color:#173d33
 classDef host fill:#eef0f8,stroke:#7a85a3,color:#303c5c
 classDef store fill:#e5eff7,stroke:#7596b2,color:#243e54
@@ -849,20 +851,20 @@ classDef error fill:#fff0d9,stroke:#b68a3a,color:#634d29
 
 | 边 ID | 关系 | 源码定位 | 断言关系 | case / 缺口 | 相关旅程步骤 |
 | --- | --- | --- | --- | --- | --- |
-| <a id="e-discovery-choice--registry-detect-all"></a>registry-detect-all | 收集候选结果 | `src/core/discovery/DiscovererRegistry.ts#DiscovererRegistry` | indirect | reads standard SPM test sources and projects literal target dependencies |  |
-| <a id="e-discovery-choice--registry-select-best"></a>registry-select-best | matched 排序后选首项 | `src/core/discovery/DiscovererRegistry.ts#DiscovererRegistry` | indirect | reads standard SPM test sources and projects literal target dependencies |  |
-| <a id="e-discovery-choice--registry-generic-fallback"></a>registry-generic-fallback | 无命中查找 Generic | `src/core/discovery/DiscovererRegistry.ts#DiscovererRegistry` | none | 已定位 Generic load 状态测试，但未定位此 registry 无匹配分支的直接返回断言，不用近似测试替代。 |  |
+| <a id="e-discovery-choice--registry-detect-all"></a>registry-detect-all | 收集已注册实现 | `src/core/discovery/DiscovererRegistry.ts#DiscovererRegistry` | indirect | reads standard SPM test sources and projects literal target dependencies |  |
+| <a id="e-discovery-choice--registry-select-best"></a>registry-select-best | 按置信度排序 | `src/core/discovery/DiscovererRegistry.ts#DiscovererRegistry` | indirect | reads standard SPM test sources and projects literal target dependencies |  |
+| <a id="e-discovery-choice--registry-generic-fallback"></a>registry-generic-fallback | 没有专用实现命中 | `src/core/discovery/DiscovererRegistry.ts#DiscovererRegistry` | none | 已定位 Generic load 状态测试，但未定位此 registry 无匹配分支的直接返回断言，不用近似测试替代。 |  |
 
 <a id="graph-framework-to-rules"></a>
 
-### 真实清单到增强包 Guard 规则
+### 从依赖清单选择规则
 
-图 ID：`framework-to-rules` · F1 · async helper 自行初始化并按 pack.id 去重；不是 registry 并发初始化缺陷已经修复。
+图 ID：`framework-to-rules` · F1 · 初始化增强包，检查项目实际依赖，按语言选择规则包。重复识别到的同一个包只取一次。
 
 ```mermaid
 flowchart TD
-accTitle: 真实清单到增强包 Guard 规则
-accDescr: async helper 自行初始化并按 pack.id 去重；不是 registry 并发初始化缺陷已经修复。
+accTitle: 从依赖清单选择规则
+accDescr: 初始化增强包，检查项目实际依赖，按语言选择规则包。重复识别到的同一个包只取一次。
 n0["resolveEnhancementGuardRulesForProject"]
 n1["初始化增强注册器"]
 n2["detectProjectFrameworks"]
@@ -887,14 +889,14 @@ classDef error fill:#fff0d9,stroke:#b68a3a,color:#634d29
 
 <a id="graph-discoverer-session-reader-and-cancel"></a>
 
-### 严格reader装配与旧实例取消排空
+### 为什么取消后还需要等待
 
-图 ID：`discoverer-session-reader-and-cancel` · R0 · strict不允许未绑定reader的旧对象；live兼容对象受共享队列保护，清理完成前不交给后继请求。
+图 ID：`discoverer-session-reader-and-cancel` · R0 · 共用同一发现器的旧接口需要串行访问。若检测已启动，取消时也要等待活动操作结束，避免后续读取混入上一轮的状态。
 
 ```mermaid
 flowchart TD
-accTitle: 严格reader装配与旧实例取消排空
-accDescr: strict不允许未绑定reader的旧对象；live兼容对象受共享队列保护，清理完成前不交给后继请求。
+accTitle: 为什么取消后还需要等待
+accDescr: 共用同一发现器的旧接口需要串行访问。若检测已启动，取消时也要等待活动操作结束，避免后续读取混入上一轮的状态。
 n0["withSession请求"]
 n1["缺工厂：invalidate并拒绝"]
 n2["旧实例共享队列"]
@@ -984,9 +986,9 @@ class n5 store
 rejectSourceReader(reader, 'discoverer-factory-required', discoverer.id);
 ```
 
-关联：[DiscovererRegistry.withSession：reader绑定与结束时排空](README.md#m-M05-01) · [file-flow怎样复用安全读取与同版本语法事实](../06-project-context/README.md#graph-pc-handler-facts) · [session正常返回、失败与finally排空释放](../06-project-context/README.md#graph-pc-session) · [严格reader装配与旧实例取消排空](README.md#graph-discoverer-session-reader-and-cancel) · 包入口 [@alembic/core](../../data/public-api.json)、[@alembic/core/core](../../data/public-api.json)、[@alembic/core/core/discovery](../../data/public-api.json)
+关联：[DiscovererRegistry.withSession：reader绑定与结束时排空](README.md#m-M05-01) · [符号和调用如何对应](../06-project-context/README.md#graph-pc-handler-facts) · [同一批查询如何结束](../06-project-context/README.md#graph-pc-session) · [为什么取消后还需要等待](README.md#graph-discoverer-session-reader-and-cancel) · 包入口 [@alembic/core](../../data/public-api.json)、[@alembic/core/core](../../data/public-api.json)、[@alembic/core/core/discovery](../../data/public-api.json)
 
-返回业务旅程：[从源码读取到关系证据与认证工件 · live session：链接事实后检查闭包并释放](../../journeys/j02.md#J02-03)
+返回业务旅程：[怎样查到一行代码的来历？ · live session：链接事实后检查闭包并释放](../../journeys/j02.md#J02-03)
 
 断言关系：**none**。本批未定位完整literal的factory-required专属case；通过代码确认其为严格入口拒绝。
 

@@ -1,3 +1,4 @@
+import { icon } from './visuals.ts';
 import mermaid from 'mermaid';
 import DOMPurify from 'dompurify';
 import type cytoscape from 'cytoscape';
@@ -38,6 +39,8 @@ export async function renderSvg(graph: Graph, container: HTMLElement): Promise<R
 const button = (label: string, fn: () => void) => {
   const b = document.createElement('button');
   b.textContent = label;
+  b.setAttribute('aria-label', label);
+  b.title = label;
   b.type = 'button';
   b.addEventListener('click', fn);
   return b;
@@ -62,8 +65,16 @@ export async function mountDiagram(
   const observation = await renderSvg(graph, canvas);
   if (observation.missingLabels.length) throw new Error(`missing-labels:${graph.id}`);
   let mode: 'mermaid' | 'interactive' = 'mermaid';
+  // 按图的自然高度预留空间，常见流程图随正文一起滚动，超长的图仍可以平移。
+  stage.style.setProperty(
+    '--stage-height',
+    Math.min(1550, Math.ceil(observation.height) + 44) + 'px',
+  );
+  const meter = button('重置为原始大小', () => setZoom(1));
+  meter.className = 'meter';
   const setZoom = (scale: number) => {
     zoom = Math.max(0.15, Math.min(3, scale));
+    meter.textContent = Math.round(100 * zoom) + '%';
     if (cy) {
       cy.zoom(zoom);
       return;
@@ -77,7 +88,14 @@ export async function mountDiagram(
       svg.style.maxWidth = 'none';
     }
   };
+  let sizing: 'read' | 'fit' | 'custom' = 'read';
+  function selectSize(size: typeof sizing) {
+    sizing = size;
+    for (const control of toolbar.querySelectorAll<HTMLButtonElement>('[data-size]'))
+      control.setAttribute('aria-pressed', String(control.dataset.size === size));
+  }
   const fit = () => {
+    selectSize('fit');
     if (cy) cy.fit(undefined, 32);
     else {
       setZoom(
@@ -92,10 +110,11 @@ export async function mountDiagram(
   };
   // 阅读模式优先避免横裁，同时保留可读字号。全图才允许缩到完整画布。
   const read = () => {
+    selectSize('read');
     if (cy) {
       cy.zoom(1);
       cy.center();
-    } else setZoom(Math.min(1, Math.max(0.82, (stage.clientWidth - 42) / observation.width)));
+    } else setZoom(Math.min(1, Math.max(0.68, (stage.clientWidth - 42) / observation.width)));
   };
   // 原生全屏需浏览器授权。拒绝时改用同一文档的模态层，保留图形、缩放和焦点。
   const card = host.closest<HTMLElement>('.graph-card') ?? host;
@@ -105,7 +124,7 @@ export async function mountDiagram(
   const restore = () => {
     if (modal.contains(card)) modal.before(card);
     modal.remove();
-    fullscreen.textContent = '全屏';
+    fullLabel(false);
   };
   const closeModal = () => {
     if (modal.open) {
@@ -131,7 +150,7 @@ export async function mountDiagram(
       card.before(modal);
       modal.append(card);
       modal.showModal();
-      fullscreen.textContent = '退出全屏';
+      fullLabel(true);
       fullscreen.focus();
     }
   });
@@ -145,8 +164,7 @@ export async function mountDiagram(
   document.addEventListener(
     'fullscreenchange',
     () => {
-      if (!modal.open)
-        fullscreen.textContent = document.fullscreenElement === card ? '退出全屏' : '全屏';
+      if (!modal.open) fullLabel(document.fullscreenElement === card);
     },
     { signal: abort.signal },
   );
@@ -164,16 +182,37 @@ export async function mountDiagram(
     },
     { signal: abort.signal },
   );
-  toolbar.append(
-    button('阅读', read),
-    button('全图', fit),
-    button('−', () => setZoom((cy?.zoom() ?? zoom) / 1.2)),
-    button('＋', () => setZoom((cy?.zoom() ?? zoom) * 1.2)),
-    button('1:1', () => setZoom(1)),
-    fullscreen,
-  );
+  function fullLabel(active: boolean) {
+    const label = active ? '退出全屏' : '全屏';
+    fullscreen.setAttribute('aria-label', label);
+    fullscreen.title = label;
+    fullscreen.innerHTML = icon(active ? 'shrink' : 'expand', 16);
+  }
+  fullLabel(false);
+  const readButton = button('阅读', read),
+    fitButton = button('全图', fit);
+  readButton.dataset.size = 'read';
+  fitButton.dataset.size = 'fit';
+  const changeZoom = (factor: number) => {
+    selectSize('custom');
+    setZoom((cy?.zoom() ?? zoom) * factor);
+  };
+  const decrease = button('缩小', () => changeZoom(1 / 1.2)),
+    increase = button('放大', () => changeZoom(1.2));
+  decrease.innerHTML = icon('minus', 16);
+  increase.innerHTML = icon('plus', 16);
+  meter.addEventListener('click', () => selectSize('custom'));
+  const numbers = button('显示证据编号', () => {
+    const links = card.querySelector<HTMLElement>('.edge-links');
+    if (!links) return;
+    links.hidden = !links.hidden;
+    numbers.setAttribute('aria-pressed', String(!links.hidden));
+  });
+  numbers.innerHTML = icon('hash', 14) + ' 编号';
+  toolbar.append(numbers, readButton, fitButton, decrease, meter, increase, fullscreen);
   if (graph.viewType === 'F0') {
     const toggle = button('交互依赖图', async () => {
+      automatic = false;
       if (stage.hidden) toggleList.click();
       if (mode === 'interactive') {
         cy?.destroy();
@@ -182,6 +221,7 @@ export async function mountDiagram(
         canvas.style.display = '';
         stage.querySelector('.cy-canvas')?.remove();
         toggle.textContent = '交互依赖图';
+        toggle.setAttribute('aria-label', '交互依赖图');
         fit();
         return;
       }
@@ -201,7 +241,11 @@ export async function mountDiagram(
         target.dataset.edgeCount = String(cy.edges().length);
         canvas.style.display = 'none';
         mode = 'interactive';
-        toggle.textContent = 'Mermaid 文本图';
+        cy.on('zoom', () => {
+          if (cy) meter.textContent = Math.round(100 * cy.zoom()) + '%';
+        });
+        toggle.textContent = '返回静态图';
+        toggle.setAttribute('aria-label', '返回静态图');
       } catch (error) {
         cy?.destroy();
         cy = undefined;
@@ -212,16 +256,29 @@ export async function mountDiagram(
         message.textContent = `交互图加载失败，保留完整Mermaid图：${error instanceof Error ? error.message : String(error)}`;
         host.append(message);
         toggle.textContent = '重试交互依赖图';
+        toggle.setAttribute('aria-label', '重试交互依赖图');
       } finally {
         if (alive) toggle.disabled = false;
       }
     });
-    toolbar.append(toggle);
+    toolbar.prepend(toggle);
   }
   const counts = document.createElement('span');
   counts.className = 'graph-count';
-  counts.textContent = `${graph.viewType} · ${graph.nodes.length} 节点 / ${graph.edges.length} 边`;
-  toolbar.append(counts);
+  counts.innerHTML =
+    icon('tree', 15) +
+    ' ' +
+    (graph.format === 'state'
+      ? '状态'
+      : graph.format === 'sequence'
+        ? '时序'
+        : graph.viewType === 'F0'
+          ? '导入'
+          : '关系') +
+    ' · ' +
+    graph.edges.length +
+    ' 条';
+  toolbar.prepend(counts);
 
   const detail = document.createElement('div');
   detail.className = 'node-detail';
@@ -280,6 +337,25 @@ export async function mountDiagram(
       graph.format === 'sequence'
         ? canvas.querySelector(`rect.actor[name="n${i}"]`)?.parentElement
         : canvas.querySelector(`.nodes .node[id*="-n${i}-"]`);
+    // 颜色按显式角色决定，未知角色保持中性。主题切换无需重新执行 Mermaid。
+    if (el) {
+      el.setAttribute('data-kind', n.role);
+      // Mermaid 同时生成 scoped CSS 和内联 !important。网页只覆盖色值，
+      // 让主题变量即时生效；保留独立 Markdown 的配色、坐标和字体。
+      for (const shape of el.querySelectorAll<SVGElement>(
+        'rect.label-container, :scope > rect, polygon',
+      )) {
+        shape.style.setProperty('fill', 'var(--fill,var(--diagram-authority-fill))', 'important');
+        shape.style.setProperty(
+          'stroke',
+          'var(--stroke,var(--diagram-authority-stroke))',
+          'important',
+        );
+      }
+      for (const text of el.querySelectorAll<SVGElement>('text,tspan')) {
+        text.style.setProperty('fill', 'var(--foreground)', 'important');
+      }
+    }
     bind(el, '查看节点 · ' + n.label, () => showNode(n.id));
   });
   graph.edges.forEach((e, i) => {
@@ -291,6 +367,7 @@ export async function mountDiagram(
           )
         : canvas.querySelector(`.edgeLabels [data-id="${id}"]`);
     const path = canvas.querySelector(`.edgePaths [data-id="${id}"]`);
+    for (const part of [message, path]) part?.setAttribute('data-rel', graph.id + '--' + e.id);
     bind(message ?? path, '证据 · ' + e.label, () => onEvidence(e.id));
     if (path && message)
       path.addEventListener('click', () => onEvidence(e.id), { signal: abort.signal });
@@ -301,6 +378,7 @@ export async function mountDiagram(
   const names = new Map(graph.nodes.map((n) => [n.id, n.label]));
   for (const e of graph.edges) {
     const row = button(e.label, () => onEvidence(e.id));
+    row.dataset.rel = graph.id + '--' + e.id;
     const line = document.createElement('small');
     line.textContent = names.get(e.from) + ' → ' + names.get(e.to);
     row.prepend(line);
@@ -313,21 +391,39 @@ export async function mountDiagram(
       if (
         control !== toggleList &&
         control !== fullscreen &&
-        !['交互依赖图', 'Mermaid 文本图'].includes(control.textContent ?? '')
+        !['交互依赖图', '返回静态图'].includes(control.textContent ?? '')
       )
         control.hidden = !list.hidden;
     }
     toggleList.textContent = list.hidden ? '逐条读' : '查看图形';
+    toggleList.setAttribute('aria-label', toggleList.textContent);
+    toggleList.title = toggleList.textContent;
     if (list.hidden) {
       if (cy) cy.resize();
       else read();
     }
   });
+  toggleList.className = 'list-switch';
   toolbar.prepend(toggleList);
   stage.after(list);
   list.hidden = true;
   read();
-  if (matchMedia('(max-width:600px)').matches) toggleList.click();
+  // 图比可用区域过宽时默认展示完整关系，避免把文件名或分支条件缩成小字。读者仍可手动切回画布。
+  const narrow = () =>
+    matchMedia('(max-width:600px)').matches || observation.width * 0.72 > host.clientWidth - 42;
+  let automatic = true;
+  toggleList.addEventListener(
+    'click',
+    (e) => {
+      if (e.isTrusted) automatic = false;
+    },
+    { signal: abort.signal },
+  );
+  const adapt = () => {
+    if (automatic && narrow() === list.hidden) toggleList.click();
+  };
+  adapt();
+  let width = 0;
   let drag: { x: number; y: number; left: number; top: number } | null = null;
   stage.addEventListener(
     'pointerdown',
@@ -359,16 +455,15 @@ export async function mountDiagram(
     },
     { signal: abort.signal },
   );
-  const media = matchMedia('(max-width:600px)');
-  media.addEventListener(
-    'change',
-    (e) => {
-      if (e.matches === list.hidden) toggleList.click();
-    },
-    { signal: abort.signal },
-  );
   const resize = new ResizeObserver(() => {
-    if (alive) cy?.resize();
+    if (!alive) return;
+    adapt();
+    if (cy) cy.resize();
+    else if (!stage.hidden && stage.clientWidth !== width) {
+      width = stage.clientWidth;
+      if (sizing === 'read') read();
+      if (sizing === 'fit') fit();
+    }
   });
   resize.observe(host);
   return () => {

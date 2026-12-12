@@ -1,7 +1,7 @@
 ---
 topicId: "03"
 title: 数据库与仓储
-question: 数据库已经连上，为什么还不能交给仓储？
+question: 连接成功后还要做什么？
 compare:
   - id: case-03-1
     title: 在哪一步失败，会留下什么？
@@ -71,43 +71,43 @@ risks:
   - 知识仓储 CRUD 不自动写 Markdown；不能绕过服务层后宣称 file-first 持久化闭环。
 diagrams:
   - id: database-open-and-bind
-    title: 打开数据库并装配仓储
+    title: "连接何时可以交给仓储"
     viewType: F1
-    description: 工厂创建仓储由外层传入同一 handle；迁移失败关闭连接，既有成功迁移保留。
+    description: "打开过程出错会关闭连接并抛出错误。只有正常返回后，宿主才有可以交给仓储的句柄。"
     nodes:
       - id: open
-        label: openAlembicDatabase
+        label: "打开数据库"
         role: service
         path: src/infrastructure/database/openAlembicDatabase.ts
         symbol: openAlembicDatabase
       - id: connection
-        label: SQLite + Drizzle handle
+        label: "取得连接"
         role: storage
         path: src/infrastructure/database/DatabaseConnection.ts
         symbol: DatabaseConnection
       - id: migration
-        label: 逐文件 transaction + tracking row
+        label: "执行版本迁移"
         role: service
         path: src/infrastructure/database/DatabaseConnection.ts
         symbol: DatabaseConnection
       - id: bundle
-        label: createAlembicRepositories
+        label: "装配仓储"
         role: service
         path: src/repositories.ts
         symbol: createAlembicRepositories
       - id: knowledge
-        label: KnowledgeRepositoryImpl
+        label: "知识仓储"
         role: storage
         path: src/repository/knowledge/KnowledgeRepositoryImpl.ts
         symbol: KnowledgeRepositoryImpl
       - id: close
-        label: 关闭并抛错
+        label: "关闭连接并报错"
         role: state
     edges:
       - id: open-connect
         from: open
         to: connection
-        label: 创建并连接
+        label: "连接 SQLite"
         kind: call
         source:
           path: src/infrastructure/database/openAlembicDatabase.ts
@@ -125,7 +125,7 @@ diagrams:
       - id: open-migrate
         from: open
         to: migration
-        label: 默认执行迁移
+        label: "默认等待迁移"
         kind: call
         source:
           path: src/infrastructure/database/openAlembicDatabase.ts
@@ -143,7 +143,7 @@ diagrams:
       - id: connection-bundle
         from: connection
         to: bundle
-        label: 注入 connected handle
+        label: "传入可用连接"
         kind: binding
         source:
           path: src/repositories.ts
@@ -160,7 +160,7 @@ diagrams:
       - id: bundle-knowledge
         from: bundle
         to: knowledge
-        label: 构造知识仓储
+        label: "创建知识仓储"
         kind: call
         source:
           path: src/repositories.ts
@@ -177,7 +177,7 @@ diagrams:
       - id: migration-close
         from: migration
         to: close
-        label: open 的 catch 关闭并重抛
+        label: "迁移失败"
         kind: recovery
         source:
           path: src/infrastructure/database/openAlembicDatabase.ts
@@ -190,9 +190,9 @@ diagrams:
           relation: none
           reason: 未在此批定位 open 包装层迁移抛错后的 close spy 断言；迁移重跑测试不能替代这个关闭分支的直接覆盖。
   - id: migration-replay-state
-    title: 迁移记录与显式重跑
+    title: "重启后如何避免重复迁移"
     viewType: R0
-    description: 每文件独立提交；已应用跳过，缺 tracking 的文件重新执行。
+    description: "每次执行前先看版本记录。需要执行的变更和对应记录在事务内处理，下一次启动就知道完成到了哪一步。"
     nodes:
       - id: files
         label: 按文件名排序的迁移
@@ -261,8 +261,8 @@ diagrams:
           assertionExcerpt: expect(appliedVersions()).toEqual(EXPECTED_VERSIONS);
           scenarioKind: positive
   - id: knowledge-uow-partial-compensation
-    title: 批次文件失败的有限补偿与DB分歧
-    description: 文件批次不是原子回滚；sync仅为错误携带的恢复建议，需调用者显式执行。
+    title: "文件和数据库不能一起回滚"
+    description: "文件操作进行到一半时，工作单元只能尝试有限补偿。若文件全部写成后数据库事务才失败，已写文件仍在，需按条目核对分歧。"
     viewType: R0
     nodes:
       - id: file
@@ -673,7 +673,9 @@ failureModes:
       - ./repository/sync/*
 ---
 
-连接只说明 SQLite 已打开。默认打开流程还要完成迁移，再把可用的连接交给仓储。仓储工厂复用这个连接，文件写入和 SQL 事务各自有完成条件。
+打开数据库和让业务能够查询是两步。第一次使用时需要建表，旧版本升级时需要迁移。仓储负责用准备好的连接读写具体记录。
+
+默认打开流程等待迁移完成，再把连接交给调用方。只有显式关闭迁移时才会跳过这一步。调用方还负责在不再使用时释放连接。
 
 ## 实现与调用边界
 
@@ -834,9 +836,9 @@ UoW的失败补偿尤其有限：write可能覆盖旧内容且没有字节快照
 | 状态与副作用 | UPSERT保留初始id/createdBy/createdAt；审计prepare失败抛PersistenceError |
 | 能力边界 | 它只负责SQL持久化，不解析Markdown，也不自行启动sync扫描或错误重试。 |
 
-关联：[文件与数据库分歧的显式恢复](../10-knowledge-authoring-persistence/README.md#graph-knowledge-recovery) · [校验、创建与同步的不同完成边界](../10-knowledge-authoring-persistence/README.md#graph-r3-authoring-and-sync-effects) · [F03-audit-prepare · audit_logs缺失等导致审计INSERT prepare失败](README.md#f-F03-audit-prepare) · 包入口 [@alembic/core/repositories](../../data/public-api.json)、[@alembic/core/repository](../../data/public-api.json)、[@alembic/core/repository/sync](../../data/public-api.json)、[@alembic/core/repository/sync/*](../../data/public-api.json)
+关联：[在哪一步失败，决定怎样恢复](../10-knowledge-authoring-persistence/README.md#graph-knowledge-recovery) · [校验、创建和后续维护各确认什么](../10-knowledge-authoring-persistence/README.md#graph-r3-authoring-and-sync-effects) · [F03-audit-prepare · audit_logs缺失等导致审计INSERT prepare失败](README.md#f-F03-audit-prepare) · 包入口 [@alembic/core/repositories](../../data/public-api.json)、[@alembic/core/repository](../../data/public-api.json)、[@alembic/core/repository/sync](../../data/public-api.json)、[@alembic/core/repository/sync/*](../../data/public-api.json)
 
-返回业务旅程：[一次知识从提交到可查询 · 需要修复或手改同步时，显式扫描 Markdown](../../journeys/j01.md#J01-05)
+返回业务旅程：[一条约定怎样从候选变成搜索结果？ · 需要修复或手改同步时，显式扫描 Markdown](../../journeys/j01.md#J01-05)
 
 
 ## 生成的图与逐边依据
@@ -845,25 +847,25 @@ UoW的失败补偿尤其有限：write可能覆盖旧内容且没有字节快照
 
 <a id="graph-database-open-and-bind"></a>
 
-### 打开数据库并装配仓储
+### 连接何时可以交给仓储
 
-图 ID：`database-open-and-bind` · F1 · 工厂创建仓储由外层传入同一 handle；迁移失败关闭连接，既有成功迁移保留。
+图 ID：`database-open-and-bind` · F1 · 打开过程出错会关闭连接并抛出错误。只有正常返回后，宿主才有可以交给仓储的句柄。
 
 ```mermaid
 flowchart TD
-accTitle: 打开数据库并装配仓储
-accDescr: 工厂创建仓储由外层传入同一 handle；迁移失败关闭连接，既有成功迁移保留。
-n0["openAlembicDatabase"]
-n1["SQLite + Drizzle handle"]
-n2["逐文件 transaction + tracking row"]
-n3["createAlembicRepositories"]
-n4["KnowledgeRepositoryImpl"]
-n5["关闭并抛错"]
-n0 e0@-->|"创建并连接"| n1
-n0 e1@-->|"默认执行迁移"| n2
-n1 e2@-->|"注入 connected handle"| n3
-n3 e3@-->|"构造知识仓储"| n4
-n2 e4@-->|"open 的 catch 关闭并重抛"| n5
+accTitle: 连接何时可以交给仓储
+accDescr: 打开过程出错会关闭连接并抛出错误。只有正常返回后，宿主才有可以交给仓储的句柄。
+n0["打开数据库"]
+n1["取得连接"]
+n2["执行版本迁移"]
+n3["装配仓储"]
+n4["知识仓储"]
+n5["关闭连接并报错"]
+n0 e0@-->|"连接 SQLite"| n1
+n0 e1@-->|"默认等待迁移"| n2
+n1 e2@-->|"传入可用连接"| n3
+n3 e3@-->|"创建知识仓储"| n4
+n2 e4@-->|"迁移失败"| n5
 classDef entry fill:#e1f1ed,stroke:#44796b,color:#173d33
 classDef host fill:#eef0f8,stroke:#7a85a3,color:#303c5c
 classDef store fill:#e5eff7,stroke:#7596b2,color:#243e54
@@ -872,22 +874,22 @@ classDef error fill:#fff0d9,stroke:#b68a3a,color:#634d29
 
 | 边 ID | 关系 | 源码定位 | 断言关系 | case / 缺口 | 相关旅程步骤 |
 | --- | --- | --- | --- | --- | --- |
-| <a id="e-database-open-and-bind--open-connect"></a>open-connect | 创建并连接 | `src/infrastructure/database/openAlembicDatabase.ts#openAlembicDatabase` | indirect | opens a migrated SQLite and Drizzle runtime from the stable database facade |  |
-| <a id="e-database-open-and-bind--open-migrate"></a>open-migrate | 默认执行迁移 | `src/infrastructure/database/openAlembicDatabase.ts#openAlembicDatabase` | indirect | opens a migrated SQLite and Drizzle runtime from the stable database facade |  |
-| <a id="e-database-open-and-bind--connection-bundle"></a>connection-bundle | 注入 connected handle | `src/repositories.ts#createAlembicRepositories` | direct | creates core repositories without exposing schema tables or implementation paths |  |
-| <a id="e-database-open-and-bind--bundle-knowledge"></a>bundle-knowledge | 构造知识仓储 | `src/repositories.ts#createAlembicRepositories` | direct | creates core repositories without exposing schema tables or implementation paths |  |
-| <a id="e-database-open-and-bind--migration-close"></a>migration-close | open 的 catch 关闭并重抛 | `src/infrastructure/database/openAlembicDatabase.ts#openAlembicDatabase` | none | 未在此批定位 open 包装层迁移抛错后的 close spy 断言；迁移重跑测试不能替代这个关闭分支的直接覆盖。 |  |
+| <a id="e-database-open-and-bind--open-connect"></a>open-connect | 连接 SQLite | `src/infrastructure/database/openAlembicDatabase.ts#openAlembicDatabase` | indirect | opens a migrated SQLite and Drizzle runtime from the stable database facade |  |
+| <a id="e-database-open-and-bind--open-migrate"></a>open-migrate | 默认等待迁移 | `src/infrastructure/database/openAlembicDatabase.ts#openAlembicDatabase` | indirect | opens a migrated SQLite and Drizzle runtime from the stable database facade |  |
+| <a id="e-database-open-and-bind--connection-bundle"></a>connection-bundle | 传入可用连接 | `src/repositories.ts#createAlembicRepositories` | direct | creates core repositories without exposing schema tables or implementation paths |  |
+| <a id="e-database-open-and-bind--bundle-knowledge"></a>bundle-knowledge | 创建知识仓储 | `src/repositories.ts#createAlembicRepositories` | direct | creates core repositories without exposing schema tables or implementation paths |  |
+| <a id="e-database-open-and-bind--migration-close"></a>migration-close | 迁移失败 | `src/infrastructure/database/openAlembicDatabase.ts#openAlembicDatabase` | none | 未在此批定位 open 包装层迁移抛错后的 close spy 断言；迁移重跑测试不能替代这个关闭分支的直接覆盖。 |  |
 
 <a id="graph-migration-replay-state"></a>
 
-### 迁移记录与显式重跑
+### 重启后如何避免重复迁移
 
-图 ID：`migration-replay-state` · R0 · 每文件独立提交；已应用跳过，缺 tracking 的文件重新执行。
+图 ID：`migration-replay-state` · R0 · 每次执行前先看版本记录。需要执行的变更和对应记录在事务内处理，下一次启动就知道完成到了哪一步。
 
 ```mermaid
 flowchart TD
-accTitle: 迁移记录与显式重跑
-accDescr: 每文件独立提交；已应用跳过，缺 tracking 的文件重新执行。
+accTitle: 重启后如何避免重复迁移
+accDescr: 每次执行前先看版本记录。需要执行的变更和对应记录在事务内处理，下一次启动就知道完成到了哪一步。
 n0["按文件名排序的迁移"]
 n1["schema_migrations 已存在"]
 n2["单文件事务"]
@@ -909,14 +911,14 @@ classDef error fill:#fff0d9,stroke:#b68a3a,color:#634d29
 
 <a id="graph-knowledge-uow-partial-compensation"></a>
 
-### 批次文件失败的有限补偿与DB分歧
+### 文件和数据库不能一起回滚
 
-图 ID：`knowledge-uow-partial-compensation` · R0 · 文件批次不是原子回滚；sync仅为错误携带的恢复建议，需调用者显式执行。
+图 ID：`knowledge-uow-partial-compensation` · R0 · 文件操作进行到一半时，工作单元只能尝试有限补偿。若文件全部写成后数据库事务才失败，已写文件仍在，需按条目核对分歧。
 
 ```mermaid
 flowchart TD
-accTitle: 批次文件失败的有限补偿与DB分歧
-accDescr: 文件批次不是原子回滚；sync仅为错误携带的恢复建议，需调用者显式执行。
+accTitle: 文件和数据库不能一起回滚
+accDescr: 文件操作进行到一半时，工作单元只能尝试有限补偿。若文件全部写成后数据库事务才失败，已写文件仍在，需按条目核对分歧。
 n0["逐个执行文件操作"]
 n1["中途文件失败"]
 n2["保留write/move，尽力恢复delete"]

@@ -1,7 +1,7 @@
 ---
 topicId: "09"
-title: 计划、宿主任务与可恢复工作流
-question: 分析结束后，什么时候可以清掉恢复点？
+title: 计划与恢复点
+question: 分析结束后，能清掉恢复点吗？
 compare:
   - id: case-09-1
     title: 已经产生分析结果，可以清理了吗？
@@ -129,32 +129,32 @@ risks:
   - 结果保存跨SQLite与JSON，检查点清理有成功门禁但没有统一跨存储事务。
 diagrams:
   - id: hw-packet
-    title: ProjectContext事实到有界任务包
+    title: "如何把源码线索交给宿主"
     viewType: F1
-    description: 按真实builder内部调用绘制；briefing与模型执行由宿主另外编排。
+    description: "先整理可以定位的证据，再按维度和预算装配任务单元。稳定标识让宿主把完成情况写回对应任务。"
     nodes:
       - id: hwp-input
-        label: ProjectContext presenter输入
+        label: "项目上下文"
         role: input
         path: src/workflows/surfaces/host-agent/briefing/HostAgentAnalysisPacketBuilder.ts
         symbol: buildHostAgentAnalysisPacketFromProjectContext
       - id: hwp-normalize
-        label: 规范化事实
+        label: "结构化事实"
         role: service
         path: src/workflows/surfaces/host-agent/briefing/analysis-packet/ProjectContextNormalize.ts
         symbol: normalizeProjectContextPresenterInput
       - id: hwp-candidates
-        label: 收集候选refs
+        label: "可定位的引用"
         role: service
         path: src/workflows/surfaces/host-agent/briefing/HostAgentAnalysisPacketBuilder.ts
         symbol: collectProjectContextCandidates
       - id: hwp-units
-        label: 按维度预算构造units
+        label: "每个维度的任务"
         role: projection
         path: src/workflows/surfaces/host-agent/briefing/HostAgentAnalysisPacketBuilder.ts
         symbol: buildProjectContextAnalysisUnit
       - id: hwp-progress
-        label: 稳定packet与进度seed
+        label: "任务包和初始进度"
         role: projection
         path: src/workflows/surfaces/host-agent/briefing/HostAgentAnalysisPacketBuilder.ts
         symbol: buildHostAgentAnalysisPacketFromProjectContext
@@ -162,7 +162,7 @@ diagrams:
       - id: hw-p1
         from: hwp-input
         to: hwp-normalize
-        label: 规范presenter输入
+        label: "整理输入"
         kind: call
         source:
           path: src/workflows/surfaces/host-agent/briefing/HostAgentAnalysisPacketBuilder.ts
@@ -179,7 +179,7 @@ diagrams:
       - id: hw-p2
         from: hwp-normalize
         to: hwp-candidates
-        label: 采集可导航证据
+        label: "收集证据"
         kind: call
         source:
           path: src/workflows/surfaces/host-agent/briefing/HostAgentAnalysisPacketBuilder.ts
@@ -196,7 +196,7 @@ diagrams:
       - id: hw-p3
         from: hwp-candidates
         to: hwp-units
-        label: 每个选定维度构造unit
+        label: "分配预算"
         kind: call
         source:
           path: src/workflows/surfaces/host-agent/briefing/HostAgentAnalysisPacketBuilder.ts
@@ -213,7 +213,7 @@ diagrams:
       - id: hw-p4
         from: hwp-units
         to: hwp-progress
-        label: 绑定packetId并产生seed
+        label: "绑定任务标识"
         kind: call
         source:
           path: src/workflows/surfaces/host-agent/briefing/HostAgentAnalysisPacketBuilder.ts
@@ -224,32 +224,32 @@ diagrams:
           reason: seed专用用例尚未逐断言复核；packet正例不能替代进度合同的全部字段保证。
   - id: hw-session
     format: sequence
-    title: 维度完成到会话恢复
+    title: "进度如何跨会话保留"
     viewType: S0
-    description: 这是单manager正常保存链；R11说明多manager交错写入仍可丢更新。
+    description: "完成一个维度会记录报告并通知保存。新管理器重新打开快照时，才能看见实际持久化的进度。"
     nodes:
       - id: hws-manager
-        label: GenerateSessionManager
+        label: "会话管理"
         role: service
         path: src/workflows/surfaces/host-agent/session/GenerateSession.ts
         symbol: GenerateSessionManager
       - id: hws-session
-        label: 带onChange的session
+        label: "分析会话"
         role: state
         path: src/workflows/surfaces/host-agent/session/GenerateSession.ts
         symbol: GenerateSession
       - id: hws-report
-        label: 维度报告与质量
+        label: "维度报告"
         role: state
         path: src/workflows/surfaces/host-agent/session/GenerateSession.ts
         symbol: GenerateSession
       - id: hws-disk
-        label: active-sessions.json
+        label: "本地快照"
         role: storage
         path: src/workflows/surfaces/host-agent/session/GenerateSession.ts
         symbol: GenerateSessionManager
       - id: hws-reload
-        label: 新manager恢复
+        label: "新会话"
         role: state
         path: src/workflows/surfaces/host-agent/session/GenerateSession.ts
         symbol: GenerateSessionManager
@@ -257,7 +257,7 @@ diagrams:
       - id: hw-s1
         from: hws-manager
         to: hws-session
-        label: 创建并绑定保存回调
+        label: "绑定保存操作"
         kind: binding
         source:
           path: src/workflows/surfaces/host-agent/session/GenerateSession.ts
@@ -275,7 +275,7 @@ diagrams:
       - id: hw-s2
         from: hws-session
         to: hws-report
-        label: 标记完成并记录报告
+        label: "记录完成"
         kind: state
         source:
           path: src/workflows/surfaces/host-agent/session/GenerateSession.ts
@@ -293,7 +293,7 @@ diagrams:
       - id: hw-s3
         from: hws-report
         to: hws-disk
-        label: onChange快照rename
+        label: "替换快照"
         kind: state
         source:
           path: src/workflows/surfaces/host-agent/session/GenerateSession.ts
@@ -311,7 +311,7 @@ diagrams:
       - id: hw-s4
         from: hws-disk
         to: hws-reload
-        label: 读快照并还原session
+        label: "重开进度"
         kind: recovery
         source:
           path: src/workflows/surfaces/host-agent/session/GenerateSession.ts
@@ -327,9 +327,9 @@ diagrams:
           scenarioKind: recovery
           reason: 经测试中的 GenerateSessionManager 入口/fixture 间接经过该内部边；断言支撑所列行为，不声称单独调用此内部owner。
   - id: hw-checkpoints
-    title: 耐久结果成功后才能清理恢复点
+    title: "清理的两个前提"
     viewType: R0
-    description: snapshot和report分别保存；任一失败或跳过保留当前session检查点。
+    description: "快照和报告都保存后，只清理本会话的恢复点。保存失败或跳过时保留它们，供调用方核对。"
     nodes:
       - id: hwc-start
         label: persistWorkflowResult
@@ -438,8 +438,8 @@ diagrams:
                   );
           scenarioKind: recovery
   - id: hw-plan-modes
-    title: full与rescan共享计划如何选择扫描和清理边界
-    description: 全部为计划构造调用与字段投影；图中没有实际删除/扫描动作。full-reset guard只保护计划边界，宿主执行另有责任。
+    title: "全量和增量计划差在哪里"
+    description: "全量计划先确认扫描根与清理边界。重扫计划要看本次意图选择的范围，不能单凭名称推断只扫描变化文件。"
     viewType: F1
     nodes:
       - id: hpm-cold
@@ -626,8 +626,8 @@ diagrams:
           scenarioKind: success
           reason: 通过rescan wrapper间接核验共享builder。
   - id: strict-plan-compilation
-    title: 完整严格计划：校验、完整分母与上限拒绝
-    description: 这些边都在 compileColdStartPlan 内，表示真实调用或返回数据；它不会执行 schedule，也不把超限输入裁剪为 first-N。
+    title: "严格计划为什么会被拒绝"
+    description: "先列齐每个范围要回答的问题，再核对执行能力和硬预算。需要的工作超过上限会停止，不能用截取前几项冒充全量。"
     viewType: F1
     nodes:
       - id: spc-entry
@@ -1224,7 +1224,9 @@ failureModes:
       - ./plans
 ---
 
-Core 把分析范围整理为任务包，宿主执行分析。每完成一个维度都可以保存检查点。结束时还要分别确认结果快照和报告，这样才能判断中断后应从哪里继续。
+每完成一个分析维度，宿主都可以留下进度。结束时还要分别保存结果快照和报告。缺少其中一项，就仍然有需要恢复的工作。
+
+计划描述接下来要分析什么。会话记录这次实际做到了哪里。检查点供中断恢复，结果快照和报告供之后查阅，它们的用途不同。
 
 ## 两条路线与真实边界
 
@@ -1434,9 +1436,9 @@ R11仍要求明确：同dataRoot多manager的普通onChange可能覆盖另一wri
 | 状态与副作用 | 无文件、数据库、网络或模型执行；排序/集合规范化、冻结和 hash 只改变返回值。失败抛错而不交出裁剪后的计划。 |
 | 能力边界 | 普通 applyPlanSelection 不能替代此合同；complete universe 不等于已执行全部事实。module/cell/obligation 上限是拒绝门，不是 first-N 截断。编译器使用传入认证规划投影，不负责把任意 ProjectContext 响应升级为已认证工件。 |
 
-关联：[完整严格计划：校验、完整分母与上限拒绝](README.md#graph-strict-plan-compilation) · [hwf-strict-backend-unavailable · 严格规划 query family 未加载或 required applicability 被 backend 阻断](README.md#f-hwf-strict-backend-unavailable) · [hwf-strict-scale-cap · 完整 module/cell universe 或事实义务总数超过已接受 strict 配置上限](README.md#f-hwf-strict-scale-cap) · 包入口 [@alembic/core/plans](../../data/public-api.json)
+关联：[严格计划为什么会被拒绝](README.md#graph-strict-plan-compilation) · [hwf-strict-backend-unavailable · 严格规划 query family 未加载或 required applicability 被 backend 阻断](README.md#f-hwf-strict-backend-unavailable) · [hwf-strict-scale-cap · 完整 module/cell universe 或事实义务总数超过已接受 strict 配置上限](README.md#f-hwf-strict-scale-cap) · 包入口 [@alembic/core/plans](../../data/public-api.json)
 
-返回业务旅程：[从认证规划输入到事实、机制与归纳反证回执 · 选择认证规划投影与已接受配置](../../journeys/j03.md#J03-S01) · [从认证规划输入到事实、机制与归纳反证回执 · 编译完整cell宇宙和去重事实义务](../../journeys/j03.md#J03-S02)
+返回业务旅程：[怎样确认分析没有漏掉关键代码？ · 选择认证规划投影与已接受配置](../../journeys/j03.md#J03-S01) · [怎样确认分析没有漏掉关键代码？ · 编译完整cell宇宙和去重事实义务](../../journeys/j03.md#J03-S02)
 
 
 ## 生成的图与逐边依据
@@ -1445,23 +1447,23 @@ R11仍要求明确：同dataRoot多manager的普通onChange可能覆盖另一wri
 
 <a id="graph-hw-packet"></a>
 
-### ProjectContext事实到有界任务包
+### 如何把源码线索交给宿主
 
-图 ID：`hw-packet` · F1 · 按真实builder内部调用绘制；briefing与模型执行由宿主另外编排。
+图 ID：`hw-packet` · F1 · 先整理可以定位的证据，再按维度和预算装配任务单元。稳定标识让宿主把完成情况写回对应任务。
 
 ```mermaid
 flowchart TD
-accTitle: ProjectContext事实到有界任务包
-accDescr: 按真实builder内部调用绘制；briefing与模型执行由宿主另外编排。
-n0["ProjectContext presenter输入"]
-n1["规范化事实"]
-n2["收集候选refs"]
-n3["按维度预算构造units"]
-n4["稳定packet与进度seed"]
-n0 e0@-->|"规范presenter输入"| n1
-n1 e1@-->|"采集可导航证据"| n2
-n2 e2@-->|"每个选定维度构造unit"| n3
-n3 e3@-->|"绑定packetId并产生seed"| n4
+accTitle: 如何把源码线索交给宿主
+accDescr: 先整理可以定位的证据，再按维度和预算装配任务单元。稳定标识让宿主把完成情况写回对应任务。
+n0["项目上下文"]
+n1["结构化事实"]
+n2["可定位的引用"]
+n3["每个维度的任务"]
+n4["任务包和初始进度"]
+n0 e0@-->|"整理输入"| n1
+n1 e1@-->|"收集证据"| n2
+n2 e2@-->|"分配预算"| n3
+n3 e3@-->|"绑定任务标识"| n4
 classDef entry fill:#e1f1ed,stroke:#44796b,color:#173d33
 classDef host fill:#eef0f8,stroke:#7a85a3,color:#303c5c
 classDef store fill:#e5eff7,stroke:#7596b2,color:#243e54
@@ -1470,49 +1472,49 @@ classDef error fill:#fff0d9,stroke:#b68a3a,color:#634d29
 
 | 边 ID | 关系 | 源码定位 | 断言关系 | case / 缺口 | 相关旅程步骤 |
 | --- | --- | --- | --- | --- | --- |
-| <a id="e-hw-packet--hw-p1"></a>hw-p1 | 规范presenter输入 | `src/workflows/surfaces/host-agent/briefing/HostAgentAnalysisPacketBuilder.ts#buildHostAgentAnalysisPacketFromProjectContext` | direct | builds ProjectContext-backed packet units without ProjectSnapshot or source body leakage |  |
-| <a id="e-hw-packet--hw-p2"></a>hw-p2 | 采集可导航证据 | `src/workflows/surfaces/host-agent/briefing/HostAgentAnalysisPacketBuilder.ts#buildHostAgentAnalysisPacketFromProjectContext` | direct | builds ProjectContext-backed packet units without ProjectSnapshot or source body leakage |  |
-| <a id="e-hw-packet--hw-p3"></a>hw-p3 | 每个选定维度构造unit | `src/workflows/surfaces/host-agent/briefing/HostAgentAnalysisPacketBuilder.ts#buildHostAgentAnalysisPacketFromProjectContext` | direct | builds ProjectContext-backed packet units without ProjectSnapshot or source body leakage |  |
-| <a id="e-hw-packet--hw-p4"></a>hw-p4 | 绑定packetId并产生seed | `src/workflows/surfaces/host-agent/briefing/HostAgentAnalysisPacketBuilder.ts#buildHostAgentAnalysisPacketFromProjectContext` | none | seed专用用例尚未逐断言复核；packet正例不能替代进度合同的全部字段保证。 |  |
+| <a id="e-hw-packet--hw-p1"></a>hw-p1 | 整理输入 | `src/workflows/surfaces/host-agent/briefing/HostAgentAnalysisPacketBuilder.ts#buildHostAgentAnalysisPacketFromProjectContext` | direct | builds ProjectContext-backed packet units without ProjectSnapshot or source body leakage |  |
+| <a id="e-hw-packet--hw-p2"></a>hw-p2 | 收集证据 | `src/workflows/surfaces/host-agent/briefing/HostAgentAnalysisPacketBuilder.ts#buildHostAgentAnalysisPacketFromProjectContext` | direct | builds ProjectContext-backed packet units without ProjectSnapshot or source body leakage |  |
+| <a id="e-hw-packet--hw-p3"></a>hw-p3 | 分配预算 | `src/workflows/surfaces/host-agent/briefing/HostAgentAnalysisPacketBuilder.ts#buildHostAgentAnalysisPacketFromProjectContext` | direct | builds ProjectContext-backed packet units without ProjectSnapshot or source body leakage |  |
+| <a id="e-hw-packet--hw-p4"></a>hw-p4 | 绑定任务标识 | `src/workflows/surfaces/host-agent/briefing/HostAgentAnalysisPacketBuilder.ts#buildHostAgentAnalysisPacketFromProjectContext` | none | seed专用用例尚未逐断言复核；packet正例不能替代进度合同的全部字段保证。 |  |
 
 <a id="graph-hw-session"></a>
 
-### 维度完成到会话恢复
+### 进度如何跨会话保留
 
-图 ID：`hw-session` · S0 · 这是单manager正常保存链；R11说明多manager交错写入仍可丢更新。
+图 ID：`hw-session` · S0 · 完成一个维度会记录报告并通知保存。新管理器重新打开快照时，才能看见实际持久化的进度。
 
 ```mermaid
 sequenceDiagram
-accTitle: 维度完成到会话恢复
-accDescr: 这是单manager正常保存链；R11说明多manager交错写入仍可丢更新。
-participant n0 as GenerateSessionManager
-participant n1 as 带onChange的session
-participant n2 as 维度报告与质量
-participant n3 as active-sessions.json
-participant n4 as 新manager恢复
-n0->>n1 : 创建并绑定保存回调
-n1->>n2 : 标记完成并记录报告
-n2->>n3 : onChange快照rename
-n3->>n4 : 读快照并还原session
+accTitle: 进度如何跨会话保留
+accDescr: 完成一个维度会记录报告并通知保存。新管理器重新打开快照时，才能看见实际持久化的进度。
+participant n0 as 会话管理
+participant n1 as 分析会话
+participant n2 as 维度报告
+participant n3 as 本地快照
+participant n4 as 新会话
+n0->>n1 : 绑定保存操作
+n1->>n2 : 记录完成
+n2->>n3 : 替换快照
+n3->>n4 : 重开进度
 ```
 
 | 边 ID | 关系 | 源码定位 | 断言关系 | case / 缺口 | 相关旅程步骤 |
 | --- | --- | --- | --- | --- | --- |
-| <a id="e-hw-session--hw-s1"></a>hw-s1 | 创建并绑定保存回调 | `src/workflows/surfaces/host-agent/session/GenerateSession.ts#GenerateSessionManager` | indirect | restores session progress and submission evidence after manager restart |  |
-| <a id="e-hw-session--hw-s2"></a>hw-s2 | 标记完成并记录报告 | `src/workflows/surfaces/host-agent/session/GenerateSession.ts#GenerateSession` | indirect | restores session progress and submission evidence after manager restart |  |
-| <a id="e-hw-session--hw-s3"></a>hw-s3 | onChange快照rename | `src/workflows/surfaces/host-agent/session/GenerateSession.ts#GenerateSessionManager` | indirect | restores session progress and submission evidence after manager restart |  |
-| <a id="e-hw-session--hw-s4"></a>hw-s4 | 读快照并还原session | `src/workflows/surfaces/host-agent/session/GenerateSession.ts#GenerateSessionManager` | indirect | restores session progress and submission evidence after manager restart |  |
+| <a id="e-hw-session--hw-s1"></a>hw-s1 | 绑定保存操作 | `src/workflows/surfaces/host-agent/session/GenerateSession.ts#GenerateSessionManager` | indirect | restores session progress and submission evidence after manager restart |  |
+| <a id="e-hw-session--hw-s2"></a>hw-s2 | 记录完成 | `src/workflows/surfaces/host-agent/session/GenerateSession.ts#GenerateSession` | indirect | restores session progress and submission evidence after manager restart |  |
+| <a id="e-hw-session--hw-s3"></a>hw-s3 | 替换快照 | `src/workflows/surfaces/host-agent/session/GenerateSession.ts#GenerateSessionManager` | indirect | restores session progress and submission evidence after manager restart |  |
+| <a id="e-hw-session--hw-s4"></a>hw-s4 | 重开进度 | `src/workflows/surfaces/host-agent/session/GenerateSession.ts#GenerateSessionManager` | indirect | restores session progress and submission evidence after manager restart |  |
 
 <a id="graph-hw-checkpoints"></a>
 
-### 耐久结果成功后才能清理恢复点
+### 清理的两个前提
 
-图 ID：`hw-checkpoints` · R0 · snapshot和report分别保存；任一失败或跳过保留当前session检查点。
+图 ID：`hw-checkpoints` · R0 · 快照和报告都保存后，只清理本会话的恢复点。保存失败或跳过时保留它们，供调用方核对。
 
 ```mermaid
 flowchart TD
-accTitle: 耐久结果成功后才能清理恢复点
-accDescr: snapshot和report分别保存；任一失败或跳过保留当前session检查点。
+accTitle: 清理的两个前提
+accDescr: 快照和报告都保存后，只清理本会话的恢复点。保存失败或跳过时保留它们，供调用方核对。
 n0["persistWorkflowResult"]
 n1["保存workflow snapshot"]
 n2["写workflow report"]
@@ -1537,14 +1539,14 @@ classDef error fill:#fff0d9,stroke:#b68a3a,color:#634d29
 
 <a id="graph-hw-plan-modes"></a>
 
-### full与rescan共享计划如何选择扫描和清理边界
+### 全量和增量计划差在哪里
 
-图 ID：`hw-plan-modes` · F1 · 全部为计划构造调用与字段投影；图中没有实际删除/扫描动作。full-reset guard只保护计划边界，宿主执行另有责任。
+图 ID：`hw-plan-modes` · F1 · 全量计划先确认扫描根与清理边界。重扫计划要看本次意图选择的范围，不能单凭名称推断只扫描变化文件。
 
 ```mermaid
 flowchart TD
-accTitle: full与rescan共享计划如何选择扫描和清理边界
-accDescr: 全部为计划构造调用与字段投影；图中没有实际删除/扫描动作。full-reset guard只保护计划边界，宿主执行另有责任。
+accTitle: 全量和增量计划差在哪里
+accDescr: 全量计划先确认扫描根与清理边界。重扫计划要看本次意图选择的范围，不能单凭名称推断只扫描变化文件。
 n0["buildColdStartWorkflowPlan"]
 n1["buildKnowledgeRescanWorkflowPlan"]
 n2["buildGenerateWorkflowPlanParts"]
@@ -1579,14 +1581,14 @@ class n1 host
 
 <a id="graph-strict-plan-compilation"></a>
 
-### 完整严格计划：校验、完整分母与上限拒绝
+### 严格计划为什么会被拒绝
 
-图 ID：`strict-plan-compilation` · F1 · 这些边都在 compileColdStartPlan 内，表示真实调用或返回数据；它不会执行 schedule，也不把超限输入裁剪为 first-N。
+图 ID：`strict-plan-compilation` · F1 · 先列齐每个范围要回答的问题，再核对执行能力和硬预算。需要的工作超过上限会停止，不能用截取前几项冒充全量。
 
 ```mermaid
 flowchart TD
-accTitle: 完整严格计划：校验、完整分母与上限拒绝
-accDescr: 这些边都在 compileColdStartPlan 内，表示真实调用或返回数据；它不会执行 schedule，也不把超限输入裁剪为 first-N。
+accTitle: 严格计划为什么会被拒绝
+accDescr: 先列齐每个范围要回答的问题，再核对执行能力和硬预算。需要的工作超过上限会停止，不能用截取前几项冒充全量。
 n0["认证规划投影与已接受配置"]
 n1["当前 registry/catalog"]
 n2["provenance 与规模界限"]
@@ -1827,9 +1829,9 @@ if (data.dimId && data.completedAt && now - data.completedAt < ttlMs) {
 fail('FACT_QUERY_BACKEND_UNAVAILABLE', 'required applicability contains blocked backends');
 ```
 
-关联：[严格冷启动编译器：完整分母、预算与确定性计划](README.md#m-M09-09) · [完整严格计划：校验、完整分母与上限拒绝](README.md#graph-strict-plan-compilation) · 包入口 [@alembic/core/plans](../../data/public-api.json)
+关联：[严格冷启动编译器：完整分母、预算与确定性计划](README.md#m-M09-09) · [严格计划为什么会被拒绝](README.md#graph-strict-plan-compilation) · 包入口 [@alembic/core/plans](../../data/public-api.json)
 
-返回业务旅程：[从认证规划输入到事实、机制与归纳反证回执 · 选择认证规划投影与已接受配置](../../journeys/j03.md#J03-S01)
+返回业务旅程：[怎样确认分析没有漏掉关键代码？ · 选择认证规划投影与已接受配置](../../journeys/j03.md#J03-S01)
 
 断言关系：**indirect**。`test/ColdStartProductionPlanCompiler.test.ts` · `blocks a required applicability row when its loaded backend is missing`
 
@@ -1856,9 +1858,9 @@ catalog 中某个 family 的 loadedProducer 缺失时拒绝编译，不输出部
 fail('MINING_SCALE_UNSUPPORTED', 'complete baseline exceeds accepted fact/query bound');
 ```
 
-关联：[严格冷启动编译器：完整分母、预算与确定性计划](README.md#m-M09-09) · [完整严格计划：校验、完整分母与上限拒绝](README.md#graph-strict-plan-compilation) · 包入口 [@alembic/core/plans](../../data/public-api.json)
+关联：[严格冷启动编译器：完整分母、预算与确定性计划](README.md#m-M09-09) · [严格计划为什么会被拒绝](README.md#graph-strict-plan-compilation) · 包入口 [@alembic/core/plans](../../data/public-api.json)
 
-返回业务旅程：[从认证规划输入到事实、机制与归纳反证回执 · 编译完整cell宇宙和去重事实义务](../../journeys/j03.md#J03-S02)
+返回业务旅程：[怎样确认分析没有漏掉关键代码？ · 编译完整cell宇宙和去重事实义务](../../journeys/j03.md#J03-S02)
 
 断言关系：**indirect**。`test/ColdStartProductionPlanCompiler.test.ts` · `rejects cyclic question graphs, starvation, and cap overflow instead of first-N selection`
 

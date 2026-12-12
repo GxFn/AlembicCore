@@ -1,8 +1,8 @@
 [
   {
     "topicId": "01",
-    "title": "总体、公开包与宿主边界",
-    "question": "宿主和 Core 各做哪一步？",
+    "title": "系统边界与公开入口",
+    "question": "一次调用经过谁的手？",
     "compare": [
       {
         "id": "case-01-1",
@@ -94,32 +94,32 @@
     "diagrams": [
       {
         "id": "core-package-facades",
-        "title": "按职责进入公共门面",
+        "title": "从包入口找到负责的服务",
         "viewType": "A0",
-        "description": "边表示公开暴露关系，不表示执行调用。ProjectContext 的内部 SourceGraph 服务没有被根门面聚合暴露。",
+        "description": "要读代码，从项目上下文进入。要保存一条约定，使用知识服务。读写前先取得工作区位置。这三条线是不同能力的入口，按需要选择。",
         "nodes": [
           {
             "id": "package",
-            "label": "@alembic/core 公共包",
+            "label": "共享内核",
             "role": "boundary"
           },
           {
             "id": "knowledge",
-            "label": "知识创建与持久化",
+            "label": "保存知识",
             "role": "service",
             "path": "src/knowledge.ts",
             "symbol": "KnowledgeService"
           },
           {
             "id": "project",
-            "label": "实时源码与关系查询",
+            "label": "读取项目事实",
             "role": "service",
             "path": "src/project-context.ts",
             "symbol": "ProjectContext"
           },
           {
             "id": "workspace",
-            "label": "源码根与数据根",
+            "label": "确定工作区",
             "role": "service",
             "path": "src/workspace.ts",
             "symbol": "WorkspaceResolver"
@@ -130,7 +130,7 @@
             "id": "package-knowledge",
             "from": "package",
             "to": "knowledge",
-            "label": "./knowledge 暴露服务",
+            "label": "知识服务",
             "kind": "boundary",
             "source": {
               "path": "src/knowledge.ts",
@@ -146,7 +146,7 @@
             "id": "package-project",
             "from": "package",
             "to": "project",
-            "label": "./project-context 暴露查询",
+            "label": "项目查询",
             "kind": "boundary",
             "source": {
               "path": "src/project-context.ts",
@@ -168,7 +168,7 @@
             "id": "package-workspace",
             "from": "package",
             "to": "workspace",
-            "label": "./workspace 暴露坐标解析",
+            "label": "路径解析",
             "kind": "boundary",
             "source": {
               "path": "src/workspace.ts",
@@ -184,8 +184,8 @@
       },
       {
         "id": "r3-core-recovery-owners",
-        "title": "不同持久化owner的失败去向",
-        "description": "三个独立组件并排展示；箭头表达各自实现的失败状态，不表示存在一个自动跨模块恢复器。",
+        "title": "失败后由谁继续",
+        "description": "写文件后的数据库错误、索引取消和工作流结果未保存，留下的东西各不相同。先看最后一次成功的动作，再选择恢复入口。",
         "viewType": "R0",
         "nodes": [
           {
@@ -688,13 +688,13 @@
       }
     ],
     "path": "maps/01-overall-package-boundaries/README.md",
-    "body": "团队想把“网络请求要设置超时”保存为项目约定。宿主决定检查哪个仓库、怎样提取候选和何时展示结果。Core 提供读取代码、校验知识、写入和查询的公共入口。沿着包名向下读，可以看清哪一步已经发生。\n\n## 实现与调用边界\n\nAlembicCore 是可运行的 Headless 内核库。它拥有配置与路径解析、数据库和仓储、源码分析、知识写入与检索、Guard、工作流及严格生产的确定性规则；宿主负责选择项目、装配依赖、执行模型和工具、CLI/MCP/UI 交互及发布运输。理解入口时先查 package.json 的 exports，再查对应门面的实际导出，不能把磁盘上存在的类视为可供外层直接引用的公共 API。\n\n根入口保留常用共享能力和明确收敛的兼容符号，完整业务能力通过子路径进入。公开 ProjectContext 在 ./project-context，认证持久工件在 ./project-context-foundation；后者实际映射到 projectContextFoundation 门面。./core/analysis 是冻结兼容入口，当前把调用点和导入记录类型转发到语法叶子。没有 ./source-graph 或 ./recipe-context 公共键，关系查询由 ProjectContext 门面提供，RecipeContext 的能力门面是 ./recipe-context-capabilities。\n\n图中的边界关系表示公开门面暴露了某个能力，不表示导入包就执行相应流程。运行调用必须回到专题纵切里的确切方法；例如 Main 的 KnowledgeModule 用公开 ./knowledge 的 KnowledgeService，并注入 repository、fileWriter、eventBus 等真实依赖。Core 支持可选端口和历史兼容路径，宿主装配不同会改变副作用，不能把一个构造器或类型声明当作全部能力已启用。\n\n依赖方向由 config/layer-contract.json 约束，公共面的稳定性和收缩预算由 config/public-api-boundary.json 约束。core 目录是分析叶子，不是凌驾所有层的控制器。type-only 桥与运行依赖必须区分；AstAnalyzer、repository 和 workflow 的存在是完整复用能力的一部分，不能为了看起来分层整齐而删成接口。\n\n边界测试对公开存在与退役符号作断言，但这只证明相应 API 可见性，不证明业务执行成功。维护者新增公共能力时还需要真实消费者、输入输出、持久化与兼容说明。下钻时按用户问题选择知识持久化、项目事实、严格生产等专题，再从生成的文件与 API 索引确认定位。\n\n## 视图与术语\n\n本页手工图描述已核对的关系与关键分叉；F1 也承担所列调用范围的业务纵切（V0）阅读，不能推出未画出的宿主自动调度。F0 文件依赖精选由同页选择集和 TypeScript 导入图生成，不是运行时轨迹。S0/R0 只描述正文指定的 owner、状态和恢复前提。公开 API、全部文件及变更影响见阅读器的对应入口。\n\n`source` 为代码来源，`direct` 为直接绑定调用及断言，`indirect` 为经 helper/fixture 或间接行为的断言，`none` 为明确未覆盖。正文中的“宿主”指真实外层装配，不属于 Core 内部运行时。\n\n## 模块协作与恢复边界深化\n\n阅读Core调用链时先标记四种责任：门面决定可见性，宿主决定依赖装配，领域服务执行用例，持久化owner决定何时可以确认耐久。根入口不是一个自动执行的应用启动器；createAlembicRepositories也只绑定已连接句柄，不替宿主连接、迁移或选择数据根。\n\n失败恢复同样分属各owner。知识创建/更新可能留下文件真相，索引取消应保留旧代，工作流结果部分保存应保留检查点，严格输入闭包失败则不能发布局部结果。下面将这些独立路径并排展示，供宿主选择正确入口；图中没有一个隐藏的Core总恢复调度器。输出预算又是另一层：overflow只描述交付合同，既不保存原内容，也不能证明宿主已经履行归档。\n\n## 删除不能套用创建恢复\n\nfile-first协调器也服务remove，但恢复入口因操作而不同。创建/更新分歧见F01-file-db-divergence；删除的文件/DB/后置事件分流见[知识删除](../10-knowledge-authoring-persistence/README.md#m-M10-06)。",
+    "body": "把“请求要设置超时”留给团队，需要两种判断。宿主决定这条经验是否值得推广，也决定在哪个仓库执行。Core 检查输入、保存状态，返回可以核对的结果。\n\n主应用把仓储、文件写入和事件订阅接在一起。Agent 负责分析代码，插件把宿主请求交给共享接口。只导入包不会扫描仓库，也不会创建知识。\n\n## 实现与调用边界\n\nAlembicCore 是可运行的 Headless 内核库。它拥有配置与路径解析、数据库和仓储、源码分析、知识写入与检索、Guard、工作流及严格生产的确定性规则；宿主负责选择项目、装配依赖、执行模型和工具、CLI/MCP/UI 交互及发布运输。理解入口时先查 package.json 的 exports，再查对应门面的实际导出，不能把磁盘上存在的类视为可供外层直接引用的公共 API。\n\n根入口保留常用共享能力和明确收敛的兼容符号，完整业务能力通过子路径进入。公开 ProjectContext 在 ./project-context，认证持久工件在 ./project-context-foundation；后者实际映射到 projectContextFoundation 门面。./core/analysis 是冻结兼容入口，当前把调用点和导入记录类型转发到语法叶子。没有 ./source-graph 或 ./recipe-context 公共键，关系查询由 ProjectContext 门面提供，RecipeContext 的能力门面是 ./recipe-context-capabilities。\n\n图中的边界关系表示公开门面暴露了某个能力，不表示导入包就执行相应流程。运行调用必须回到专题纵切里的确切方法；例如 Main 的 KnowledgeModule 用公开 ./knowledge 的 KnowledgeService，并注入 repository、fileWriter、eventBus 等真实依赖。Core 支持可选端口和历史兼容路径，宿主装配不同会改变副作用，不能把一个构造器或类型声明当作全部能力已启用。\n\n依赖方向由 config/layer-contract.json 约束，公共面的稳定性和收缩预算由 config/public-api-boundary.json 约束。core 目录是分析叶子，不是凌驾所有层的控制器。type-only 桥与运行依赖必须区分；AstAnalyzer、repository 和 workflow 的存在是完整复用能力的一部分，不能为了看起来分层整齐而删成接口。\n\n边界测试对公开存在与退役符号作断言，但这只证明相应 API 可见性，不证明业务执行成功。维护者新增公共能力时还需要真实消费者、输入输出、持久化与兼容说明。下钻时按用户问题选择知识持久化、项目事实、严格生产等专题，再从生成的文件与 API 索引确认定位。\n\n## 视图与术语\n\n本页手工图描述已核对的关系与关键分叉；F1 也承担所列调用范围的业务纵切（V0）阅读，不能推出未画出的宿主自动调度。F0 文件依赖精选由同页选择集和 TypeScript 导入图生成，不是运行时轨迹。S0/R0 只描述正文指定的 owner、状态和恢复前提。公开 API、全部文件及变更影响见阅读器的对应入口。\n\n`source` 为代码来源，`direct` 为直接绑定调用及断言，`indirect` 为经 helper/fixture 或间接行为的断言，`none` 为明确未覆盖。正文中的“宿主”指真实外层装配，不属于 Core 内部运行时。\n\n## 模块协作与恢复边界深化\n\n阅读Core调用链时先标记四种责任：门面决定可见性，宿主决定依赖装配，领域服务执行用例，持久化owner决定何时可以确认耐久。根入口不是一个自动执行的应用启动器；createAlembicRepositories也只绑定已连接句柄，不替宿主连接、迁移或选择数据根。\n\n失败恢复同样分属各owner。知识创建/更新可能留下文件真相，索引取消应保留旧代，工作流结果部分保存应保留检查点，严格输入闭包失败则不能发布局部结果。下面将这些独立路径并排展示，供宿主选择正确入口；图中没有一个隐藏的Core总恢复调度器。输出预算又是另一层：overflow只描述交付合同，既不保存原内容，也不能证明宿主已经履行归档。\n\n## 删除不能套用创建恢复\n\nfile-first协调器也服务remove，但恢复入口因操作而不同。创建/更新分歧见F01-file-db-divergence；删除的文件/DB/后置事件分流见[知识删除](../10-knowledge-authoring-persistence/README.md#m-M10-06)。",
     "freshness": "matched"
   },
   {
     "topicId": "02",
-    "title": "工作区、配置与 IO",
-    "question": "代码和知识要写到同一个目录吗？",
+    "title": "工作区与文件写入",
+    "question": "代码在哪里读，数据在哪里写？",
     "compare": [
       {
         "id": "case-02-1",
@@ -782,44 +782,44 @@
     "diagrams": [
       {
         "id": "workspace-write-coordinate",
-        "title": "从工作区坐标到一次受限写入",
+        "title": "先定位，再检查写入范围",
         "viewType": "V0",
-        "description": "坐标解析与写入检查分离；图只展示 Data 路径，Project/Global 为各自分支。",
+        "description": "同一个相对路径在两个根目录下可能指向完全不同的文件。写入前，路径守卫会检查目标是否仍在允许的范围内。",
         "nodes": [
           {
             "id": "scope",
-            "label": "恢复 ProjectScope",
+            "label": "恢复项目范围",
             "role": "service",
             "path": "src/shared/WorkspaceResolver.ts",
             "symbol": "WorkspaceResolver"
           },
           {
             "id": "coordinates",
-            "label": "projectRoot / dataRoot",
+            "label": "确认源码和数据位置",
             "role": "state"
           },
           {
             "id": "zone",
-            "label": "生成 Data ZonedPath",
+            "label": "生成数据路径",
             "role": "service",
             "path": "src/infrastructure/io/WriteZone.ts",
             "symbol": "WriteZone"
           },
           {
             "id": "guard",
-            "label": "词法路径检查",
+            "label": "检查写入范围",
             "role": "policy",
             "path": "src/shared/PathGuard.ts",
             "symbol": "PathGuard"
           },
           {
             "id": "disk",
-            "label": "文件系统写入",
+            "label": "写入文件",
             "role": "storage"
           },
           {
             "id": "rejected",
-            "label": "抛错，写入不继续",
+            "label": "拒绝写入",
             "role": "state"
           }
         ],
@@ -828,7 +828,7 @@
             "id": "scope-coordinates",
             "from": "scope",
             "to": "coordinates",
-            "label": "恢复 scope 后创建 resolver",
+            "label": "确定所在项目",
             "kind": "call",
             "source": {
               "path": "src/shared/WorkspaceResolver.ts",
@@ -849,7 +849,7 @@
             "id": "coordinates-zone",
             "from": "coordinates",
             "to": "zone",
-            "label": "Data 路径以 dataRoot 解析",
+            "label": "相对数据根解析",
             "kind": "data",
             "source": {
               "path": "src/infrastructure/io/WriteZone.ts",
@@ -865,7 +865,7 @@
             "id": "zone-guard",
             "from": "zone",
             "to": "guard",
-            "label": "写操作先检查作用域",
+            "label": "先检查路径",
             "kind": "call",
             "source": {
               "path": "src/infrastructure/io/WriteZone.ts",
@@ -879,9 +879,9 @@
           },
           {
             "id": "zone-disk",
-            "from": "zone",
+            "from": "guard",
             "to": "disk",
-            "label": "检查成功后写文件",
+            "label": "检查通过",
             "kind": "call",
             "source": {
               "path": "src/infrastructure/io/WriteZone.ts",
@@ -897,7 +897,7 @@
             "id": "guard-rejected",
             "from": "guard",
             "to": "rejected",
-            "label": "非法项目路径抛错",
+            "label": "超出允许范围",
             "kind": "state",
             "source": {
               "path": "src/shared/PathGuard.ts",
@@ -913,8 +913,8 @@
       },
       {
         "id": "writezone-cross-device-move",
-        "title": "跨设备移动：自动复制与无法证明的回滚",
-        "description": "两端先过guard；只有EXDEV自动转复制+删除。此链没有跨资源原子性或自动恢复旧目标。",
+        "title": "跨磁盘移动为何要分两步",
+        "description": "只有系统明确报告跨设备移动时才改用复制。复制成功才会删除源文件。如果最后一步失败，需要核对两边实际留下的文件。",
         "viewType": "R0",
         "nodes": [
           {
@@ -1347,13 +1347,13 @@
       }
     ],
     "path": "maps/02-workspace-config-io/README.md",
-    "body": "分析要能找到仓库里的源码，写知识还需要一个允许保存数据的位置。普通工作区两个根可以重合，Ghost 模式可把数据放到外部目录。判断写入位置时，先分清操作的是项目文件还是运行数据。\n\n## 实现与调用边界\n\n工作区解析先确定源码身份，再决定数据写入位置。projectRoot 始终指向当前源码 folder；普通模式把 dataRoot 设为同一根，Ghost 把运行数据放到登记的外置目录。多根 ProjectScope 额外保留 controlRoot、projectId、projectScopeId 和 folder 身份，当前版本采用 Ghost 存储。控制根不是隐含源码成员，遇到重叠 folder 时按最长前缀选当前成员。\n\nWorkspaceResolver.fromProjectScopeRegistry 是从目录恢复多根语义的入口：读取 registry，获得 ProjectDescriptor，再经 fromProject 创建 resolver；明确 singleRoot 才跳过 scope。ProjectRegistry 负责 realpath 归一化和项目登记，普通 register 不切换既有模式，显式切换与日常恢复是不同动作。runtimeDir、databasePath、knowledgeDir 都从 resolver 的 dataRoot 和 folder names 推导，宿主不能拿源码根替代数据根。\n\nWriteZone 按 Project、Data、Global 产生 ZonedPath，并在真正写入时做运行检查。branded type 防止误用区域，但本身不证明文件系统真实目标安全。Project/Data 交给 PathGuard，Global 使用独立前缀检查；写入前准备父目录，rename 在 EXDEV 时执行复制再删除。拒绝时异常回到调用者，Ghost 白名单未装配会给出明确提示；这里没有全局事务或自动回滚保证。\n\n配置也有不同权威：ConfigLoader 合并包配置并给出非阻塞 schema 诊断，WorkspaceSettingsStore 管理工作区设置和掩码显示，在损坏 JSON 上拒绝覆盖。源码读取则通过 ProjectSourceReader、ProjectInputView/Snapshot 记录或回放输入，严格会话要求完整观察，不能把缺失输入当作空文件。\n\n已确认 R02 必须保留：PathGuard 使用 path.resolve 与词法前缀，未逐段核验 symlink 真实目标。项目内 .asd 指向根外时，写操作可能逃出声明根；ZonedPath 和现有路径正例不能反证这个问题。宿主的 WriteZone 真实注入与普通/Ghost/多根坐标测试已定位，但没有据此新增修复或声称所有写入抗软链接逃逸。\n\n## 视图与术语\n\n本页手工图描述已核对的关系与关键分叉；F1 也承担所列调用范围的业务纵切（V0）阅读，不能推出未画出的宿主自动调度。F0 文件依赖精选由同页选择集和 TypeScript 导入图生成，不是运行时轨迹。S0/R0 只描述正文指定的 owner、状态和恢复前提。公开 API、全部文件及变更影响见阅读器的对应入口。\n\n`source` 为代码来源，`direct` 为直接绑定调用及断言，`indirect` 为经 helper/fixture 或间接行为的断言，`none` 为明确未覆盖。正文中的“宿主”指真实外层装配，不属于 Core 内部运行时。\n\n## 模块协作与恢复边界深化\n\n坐标恢复、配置读取和写入授权是三层独立判断。WorkspaceResolver得到一个dataRoot并不表示PathGuard已经接受该根，ProjectScope读成null也不表示宿主同意改单根。排查Ghost错误时应依次核对登记身份、成员scope、resolver数据根和guard白名单，不能从最后一条文件异常直接更换projectRoot。\n\n配置存在两种相反的容错目标：ConfigLoader的schema问题允许继续使用合并值，而WorkspaceSettingsStore在覆盖前必须读懂原settings/secrets。readJsonFile(read)返回空只用于读取可用性；write模式不会把它解释成“原配置为空”。禁止把这些兼容分叉合并画成统一自动修复。\n\nWriteZone.rename把EXDEV转换为复制后删除，这确实是自动动作，但并不具备跨文件系统事务。它没有旧字节快照，失败后由调用者检查实际状态；R02又使词法通过与真实文件目标包含关系分离。图谱应让读者看见“有自动fallback”和“已证明安全恢复”是不同结论。",
+    "body": "假设团队只想分析仓库，不想在源码目录留下知识文件。可以把源码位置和数据位置分开。切换到外置存储后，分析仍然读取原来的代码。\n\n项目根目录指向要分析的代码，数据根目录决定知识和索引放在哪里。多目录项目先选中当前文件所属的成员，遇到嵌套目录时按最长匹配前缀确定归属。\n\n## 实现与调用边界\n\n工作区解析先确定源码身份，再决定数据写入位置。projectRoot 始终指向当前源码 folder；普通模式把 dataRoot 设为同一根，Ghost 把运行数据放到登记的外置目录。多根 ProjectScope 额外保留 controlRoot、projectId、projectScopeId 和 folder 身份，当前版本采用 Ghost 存储。控制根不是隐含源码成员，遇到重叠 folder 时按最长前缀选当前成员。\n\nWorkspaceResolver.fromProjectScopeRegistry 是从目录恢复多根语义的入口：读取 registry，获得 ProjectDescriptor，再经 fromProject 创建 resolver；明确 singleRoot 才跳过 scope。ProjectRegistry 负责 realpath 归一化和项目登记，普通 register 不切换既有模式，显式切换与日常恢复是不同动作。runtimeDir、databasePath、knowledgeDir 都从 resolver 的 dataRoot 和 folder names 推导，宿主不能拿源码根替代数据根。\n\nWriteZone 按 Project、Data、Global 产生 ZonedPath，并在真正写入时做运行检查。branded type 防止误用区域，但本身不证明文件系统真实目标安全。Project/Data 交给 PathGuard，Global 使用独立前缀检查；写入前准备父目录，rename 在 EXDEV 时执行复制再删除。拒绝时异常回到调用者，Ghost 白名单未装配会给出明确提示；这里没有全局事务或自动回滚保证。\n\n配置也有不同权威：ConfigLoader 合并包配置并给出非阻塞 schema 诊断，WorkspaceSettingsStore 管理工作区设置和掩码显示，在损坏 JSON 上拒绝覆盖。源码读取则通过 ProjectSourceReader、ProjectInputView/Snapshot 记录或回放输入，严格会话要求完整观察，不能把缺失输入当作空文件。\n\n已确认 R02 必须保留：PathGuard 使用 path.resolve 与词法前缀，未逐段核验 symlink 真实目标。项目内 .asd 指向根外时，写操作可能逃出声明根；ZonedPath 和现有路径正例不能反证这个问题。宿主的 WriteZone 真实注入与普通/Ghost/多根坐标测试已定位，但没有据此新增修复或声称所有写入抗软链接逃逸。\n\n## 视图与术语\n\n本页手工图描述已核对的关系与关键分叉；F1 也承担所列调用范围的业务纵切（V0）阅读，不能推出未画出的宿主自动调度。F0 文件依赖精选由同页选择集和 TypeScript 导入图生成，不是运行时轨迹。S0/R0 只描述正文指定的 owner、状态和恢复前提。公开 API、全部文件及变更影响见阅读器的对应入口。\n\n`source` 为代码来源，`direct` 为直接绑定调用及断言，`indirect` 为经 helper/fixture 或间接行为的断言，`none` 为明确未覆盖。正文中的“宿主”指真实外层装配，不属于 Core 内部运行时。\n\n## 模块协作与恢复边界深化\n\n坐标恢复、配置读取和写入授权是三层独立判断。WorkspaceResolver得到一个dataRoot并不表示PathGuard已经接受该根，ProjectScope读成null也不表示宿主同意改单根。排查Ghost错误时应依次核对登记身份、成员scope、resolver数据根和guard白名单，不能从最后一条文件异常直接更换projectRoot。\n\n配置存在两种相反的容错目标：ConfigLoader的schema问题允许继续使用合并值，而WorkspaceSettingsStore在覆盖前必须读懂原settings/secrets。readJsonFile(read)返回空只用于读取可用性；write模式不会把它解释成“原配置为空”。禁止把这些兼容分叉合并画成统一自动修复。\n\nWriteZone.rename把EXDEV转换为复制后删除，这确实是自动动作，但并不具备跨文件系统事务。它没有旧字节快照，失败后由调用者检查实际状态；R02又使词法通过与真实文件目标包含关系分离。图谱应让读者看见“有自动fallback”和“已证明安全恢复”是不同结论。",
     "freshness": "matched"
   },
   {
     "topicId": "03",
     "title": "数据库与仓储",
-    "question": "数据库已经连上，为什么还不能交给仓储？",
+    "question": "连接成功后还要做什么？",
     "compare": [
       {
         "id": "case-03-1",
@@ -1440,48 +1440,48 @@
     "diagrams": [
       {
         "id": "database-open-and-bind",
-        "title": "打开数据库并装配仓储",
+        "title": "连接何时可以交给仓储",
         "viewType": "F1",
-        "description": "工厂创建仓储由外层传入同一 handle；迁移失败关闭连接，既有成功迁移保留。",
+        "description": "打开过程出错会关闭连接并抛出错误。只有正常返回后，宿主才有可以交给仓储的句柄。",
         "nodes": [
           {
             "id": "open",
-            "label": "openAlembicDatabase",
+            "label": "打开数据库",
             "role": "service",
             "path": "src/infrastructure/database/openAlembicDatabase.ts",
             "symbol": "openAlembicDatabase"
           },
           {
             "id": "connection",
-            "label": "SQLite + Drizzle handle",
+            "label": "取得连接",
             "role": "storage",
             "path": "src/infrastructure/database/DatabaseConnection.ts",
             "symbol": "DatabaseConnection"
           },
           {
             "id": "migration",
-            "label": "逐文件 transaction + tracking row",
+            "label": "执行版本迁移",
             "role": "service",
             "path": "src/infrastructure/database/DatabaseConnection.ts",
             "symbol": "DatabaseConnection"
           },
           {
             "id": "bundle",
-            "label": "createAlembicRepositories",
+            "label": "装配仓储",
             "role": "service",
             "path": "src/repositories.ts",
             "symbol": "createAlembicRepositories"
           },
           {
             "id": "knowledge",
-            "label": "KnowledgeRepositoryImpl",
+            "label": "知识仓储",
             "role": "storage",
             "path": "src/repository/knowledge/KnowledgeRepositoryImpl.ts",
             "symbol": "KnowledgeRepositoryImpl"
           },
           {
             "id": "close",
-            "label": "关闭并抛错",
+            "label": "关闭连接并报错",
             "role": "state"
           }
         ],
@@ -1490,7 +1490,7 @@
             "id": "open-connect",
             "from": "open",
             "to": "connection",
-            "label": "创建并连接",
+            "label": "连接 SQLite",
             "kind": "call",
             "source": {
               "path": "src/infrastructure/database/openAlembicDatabase.ts",
@@ -1512,7 +1512,7 @@
             "id": "open-migrate",
             "from": "open",
             "to": "migration",
-            "label": "默认执行迁移",
+            "label": "默认等待迁移",
             "kind": "call",
             "source": {
               "path": "src/infrastructure/database/openAlembicDatabase.ts",
@@ -1534,7 +1534,7 @@
             "id": "connection-bundle",
             "from": "connection",
             "to": "bundle",
-            "label": "注入 connected handle",
+            "label": "传入可用连接",
             "kind": "binding",
             "source": {
               "path": "src/repositories.ts",
@@ -1555,7 +1555,7 @@
             "id": "bundle-knowledge",
             "from": "bundle",
             "to": "knowledge",
-            "label": "构造知识仓储",
+            "label": "创建知识仓储",
             "kind": "call",
             "source": {
               "path": "src/repositories.ts",
@@ -1576,7 +1576,7 @@
             "id": "migration-close",
             "from": "migration",
             "to": "close",
-            "label": "open 的 catch 关闭并重抛",
+            "label": "迁移失败",
             "kind": "recovery",
             "source": {
               "path": "src/infrastructure/database/openAlembicDatabase.ts",
@@ -1592,9 +1592,9 @@
       },
       {
         "id": "migration-replay-state",
-        "title": "迁移记录与显式重跑",
+        "title": "重启后如何避免重复迁移",
         "viewType": "R0",
-        "description": "每文件独立提交；已应用跳过，缺 tracking 的文件重新执行。",
+        "description": "每次执行前先看版本记录。需要执行的变更和对应记录在事务内处理，下一次启动就知道完成到了哪一步。",
         "nodes": [
           {
             "id": "files",
@@ -1687,8 +1687,8 @@
       },
       {
         "id": "knowledge-uow-partial-compensation",
-        "title": "批次文件失败的有限补偿与DB分歧",
-        "description": "文件批次不是原子回滚；sync仅为错误携带的恢复建议，需调用者显式执行。",
+        "title": "文件和数据库不能一起回滚",
+        "description": "文件操作进行到一半时，工作单元只能尝试有限补偿。若文件全部写成后数据库事务才失败，已写文件仍在，需按条目核对分歧。",
         "viewType": "R0",
         "nodes": [
           {
@@ -2206,13 +2206,13 @@
       }
     ],
     "path": "maps/03-database-and-repositories/README.md",
-    "body": "连接只说明 SQLite 已打开。默认打开流程还要完成迁移，再把可用的连接交给仓储。仓储工厂复用这个连接，文件写入和 SQL 事务各自有完成条件。\n\n## 实现与调用边界\n\n数据库公共入口把原生 SQLite、Drizzle 和生命周期收拢到一个 handle。openAlembicDatabase 创建 DatabaseConnection、await connect，默认跑迁移后返回 connection/sqlite/drizzle/migrated/close；runMigrations=false 是明确绕过迁移的调用选择。连接路径优先采用注入 WorkspaceResolver 的 dataRoot，宿主缺失多根数据根而落到排除项目时拒绝；普通排除项目有带诊断的临时库重定向，不能把所有路径都描述成默认项目数据库。\n\n连接初始化设 WAL、foreign_keys 和 3 秒 busy_timeout。其并发合同是一写多读和有限锁等待，没有应用层重试退避。Drizzle 与 root 登记全部成功才发布对象状态，初始化失败关闭尚未发布的 native handle；已连接实例重复 connect 被拒绝。close 释放缓存、数据库和 root 登记，外层仍负责选择关闭时机。\n\n迁移按现存文件名排序，允许编号空洞，并在 schema_migrations 中按名称登记。每一文件的 SQL/JS 变更与 tracking row 在同一 SQLite transaction，已记录文件跳过；这不是所有迁移的一次整体事务。中途失败会保留之前成功的 migration，修复后重跑依赖各迁移的幂等语义。open 包装层在迁移异常时主动 close 并继续抛错；不自动删库或回退旧 schema。\n\ncreateAlembicRepositories 消费同一 handle，验证 getDb/getDrizzle 后装配仓储束。知识、关系、代码实体、生成快照、Guard、记忆、会话、SourceGraph、proposal、warning、生命周期、checkpoint、coverage 和 sourceRef 各有自己的 owner。Main 的 InfraModule 缓存这个 bundle 并向业务 service 注入具体仓储，避免外层拿 schema 表重装配 Core。\n\n知识内容在配置 fileStore 的路径以 Markdown 为持久真相，SQLite 条目可以通过 sync 重建；但 proposal、coverage、会话与代际等持久数据有独立责任，因此整库不能称为可随时抛弃的缓存。仓储直接 CRUD 也不等价于 KnowledgeService 的 file-first 提交。检查一致性时应进入对应专题，核对输入、状态变化和恢复入口，而不是仅看 SQL 调用成功。\n\n## 视图与术语\n\n本页手工图描述已核对的关系与关键分叉；F1 也承担所列调用范围的业务纵切（V0）阅读，不能推出未画出的宿主自动调度。F0 文件依赖精选由同页选择集和 TypeScript 导入图生成，不是运行时轨迹。S0/R0 只描述正文指定的 owner、状态和恢复前提。公开 API、全部文件及变更影响见阅读器的对应入口。\n\n`source` 为代码来源，`direct` 为直接绑定调用及断言，`indirect` 为经 helper/fixture 或间接行为的断言，`none` 为明确未覆盖。正文中的“宿主”指真实外层装配，不属于 Core 内部运行时。\n\n## 模块协作与恢复边界深化\n\n理解持久化应区分三种提交边界：DatabaseConnection只发布一个初始化完整的handle；migration以每个文件为事务；KnowledgeUnitOfWork以DB批次为事务，却不能让之前文件效果成为同一事务。把它们画成单一“原子保存”会掩盖可恢复状态。\n\nUoW的失败补偿尤其有限：write可能覆盖旧内容且没有字节快照，所以保留；move不反向移动而是告警；delete才尝试通过fileStore.persist恢复。补偿失败被记录但不替代最初FileWriteError。DB阶段抛DivergenceError时，已经完成的文件同样保留，reconcileVia只是供调用者决定显式sync的指引。\n\n数据库重连也不能用new实例或重复connect去隐藏活动句柄。当前实例在close后可重新连接；私有revision还另外拥有root撤销机制。PreparedStatementCache只是按连接对象复用prepare成本，不持有持久真相，不会让已关闭或被撤销的native对象恢复可用。",
+    "body": "打开数据库和让业务能够查询是两步。第一次使用时需要建表，旧版本升级时需要迁移。仓储负责用准备好的连接读写具体记录。\n\n默认打开流程等待迁移完成，再把连接交给调用方。只有显式关闭迁移时才会跳过这一步。调用方还负责在不再使用时释放连接。\n\n## 实现与调用边界\n\n数据库公共入口把原生 SQLite、Drizzle 和生命周期收拢到一个 handle。openAlembicDatabase 创建 DatabaseConnection、await connect，默认跑迁移后返回 connection/sqlite/drizzle/migrated/close；runMigrations=false 是明确绕过迁移的调用选择。连接路径优先采用注入 WorkspaceResolver 的 dataRoot，宿主缺失多根数据根而落到排除项目时拒绝；普通排除项目有带诊断的临时库重定向，不能把所有路径都描述成默认项目数据库。\n\n连接初始化设 WAL、foreign_keys 和 3 秒 busy_timeout。其并发合同是一写多读和有限锁等待，没有应用层重试退避。Drizzle 与 root 登记全部成功才发布对象状态，初始化失败关闭尚未发布的 native handle；已连接实例重复 connect 被拒绝。close 释放缓存、数据库和 root 登记，外层仍负责选择关闭时机。\n\n迁移按现存文件名排序，允许编号空洞，并在 schema_migrations 中按名称登记。每一文件的 SQL/JS 变更与 tracking row 在同一 SQLite transaction，已记录文件跳过；这不是所有迁移的一次整体事务。中途失败会保留之前成功的 migration，修复后重跑依赖各迁移的幂等语义。open 包装层在迁移异常时主动 close 并继续抛错；不自动删库或回退旧 schema。\n\ncreateAlembicRepositories 消费同一 handle，验证 getDb/getDrizzle 后装配仓储束。知识、关系、代码实体、生成快照、Guard、记忆、会话、SourceGraph、proposal、warning、生命周期、checkpoint、coverage 和 sourceRef 各有自己的 owner。Main 的 InfraModule 缓存这个 bundle 并向业务 service 注入具体仓储，避免外层拿 schema 表重装配 Core。\n\n知识内容在配置 fileStore 的路径以 Markdown 为持久真相，SQLite 条目可以通过 sync 重建；但 proposal、coverage、会话与代际等持久数据有独立责任，因此整库不能称为可随时抛弃的缓存。仓储直接 CRUD 也不等价于 KnowledgeService 的 file-first 提交。检查一致性时应进入对应专题，核对输入、状态变化和恢复入口，而不是仅看 SQL 调用成功。\n\n## 视图与术语\n\n本页手工图描述已核对的关系与关键分叉；F1 也承担所列调用范围的业务纵切（V0）阅读，不能推出未画出的宿主自动调度。F0 文件依赖精选由同页选择集和 TypeScript 导入图生成，不是运行时轨迹。S0/R0 只描述正文指定的 owner、状态和恢复前提。公开 API、全部文件及变更影响见阅读器的对应入口。\n\n`source` 为代码来源，`direct` 为直接绑定调用及断言，`indirect` 为经 helper/fixture 或间接行为的断言，`none` 为明确未覆盖。正文中的“宿主”指真实外层装配，不属于 Core 内部运行时。\n\n## 模块协作与恢复边界深化\n\n理解持久化应区分三种提交边界：DatabaseConnection只发布一个初始化完整的handle；migration以每个文件为事务；KnowledgeUnitOfWork以DB批次为事务，却不能让之前文件效果成为同一事务。把它们画成单一“原子保存”会掩盖可恢复状态。\n\nUoW的失败补偿尤其有限：write可能覆盖旧内容且没有字节快照，所以保留；move不反向移动而是告警；delete才尝试通过fileStore.persist恢复。补偿失败被记录但不替代最初FileWriteError。DB阶段抛DivergenceError时，已经完成的文件同样保留，reconcileVia只是供调用者决定显式sync的指引。\n\n数据库重连也不能用new实例或重复connect去隐藏活动句柄。当前实例在close后可重新连接；私有revision还另外拥有root撤销机制。PreparedStatementCache只是按连接对象复用prepare成本，不持有持久真相，不会让已关闭或被撤销的native对象恢复可用。",
     "freshness": "matched"
   },
   {
     "topicId": "04",
-    "title": "语法、文件事实与链接",
-    "question": "看到了函数，能断定它调用了谁吗？",
+    "title": "语法、符号与调用",
+    "question": "看到一个函数名，能确定调用了谁吗？",
     "compare": [
       {
         "id": "case-04-1",
@@ -2301,34 +2301,34 @@
     "diagrams": [
       {
         "id": "syntax-evidence-and-tree",
-        "title": "同次语法观察与 Tree 释放",
+        "title": "一次解析能提供哪些信息",
         "viewType": "F1",
-        "description": "readFileAst 保留 completeness；analyzeFile 无论成功或 walker 抛错都释放自己的 Tree。",
+        "description": "先确认语言可以解析，再看观察器是否完整提取了需要的信息。成功和异常两条路径最后都要释放语法树。",
         "nodes": [
           {
             "id": "evidence",
-            "label": "readFileSyntaxEvidence",
+            "label": "读取文件",
             "role": "service",
             "path": "src/core/facts/fileSyntaxEvidence.ts",
             "symbol": "readFileSyntaxEvidence"
           },
           {
             "id": "facts",
-            "label": "readFileAst",
+            "label": "生成语法树",
             "role": "service",
             "path": "src/core/facts/fileAst.ts",
             "symbol": "readFileAst"
           },
           {
             "id": "analyze",
-            "label": "analyzeFile + grammar walker",
+            "label": "提取声明与调用",
             "role": "service",
             "path": "src/core/ast/analyzeFile.ts",
             "symbol": "analyzeFile"
           },
           {
             "id": "released",
-            "label": "finally: Tree.delete",
+            "label": "释放语法树",
             "role": "state"
           }
         ],
@@ -2337,7 +2337,7 @@
             "id": "evidence-read-ast",
             "from": "evidence",
             "to": "facts",
-            "label": "一次 AST 支撑各投影",
+            "label": "统一解析一次",
             "kind": "call",
             "source": {
               "path": "src/core/facts/fileSyntaxEvidence.ts",
@@ -2359,7 +2359,7 @@
             "id": "facts-analyze",
             "from": "facts",
             "to": "analyze",
-            "label": "通过 observer 捕获完整性",
+            "label": "记录提取是否完整",
             "kind": "call",
             "source": {
               "path": "src/core/facts/fileAst.ts",
@@ -2381,7 +2381,7 @@
             "id": "analyze-release",
             "from": "analyze",
             "to": "released",
-            "label": "成功和异常后释放 Tree",
+            "label": "成功或异常都清理",
             "kind": "call",
             "source": {
               "path": "src/core/ast/analyzeFile.ts",
@@ -2402,9 +2402,9 @@
       },
       {
         "id": "import-binding-resolution",
-        "title": "词法导入绑定到导出声明",
+        "title": "沿导入找到实现",
         "viewType": "F1",
-        "description": "正常 barrel 链可解析；R05 的私有同名抢占属于已确认限制。",
+        "description": "从调用位置查找唯一绑定，再沿别名和转导出查找声明。多种解释都成立时，不能凭名称挑选其中一个目标。",
         "nodes": [
           {
             "id": "link",
@@ -2504,8 +2504,8 @@
       },
       {
         "id": "syntax-partial-propagation",
-        "title": "调用提取不完整如何流向不同消费者",
-        "description": "同一complete=false在普通、严格与持久索引路径有不同结果；R06保留为现状。",
+        "title": "空结果和未完成有什么不同",
+        "description": "调用位置没提取完整时，严格读取会拒绝交出看似完整的调用流。另一条消费路径检查的条件较少，要按具体入口解释空结果。",
         "viewType": "F1",
         "nodes": [
           {
@@ -3017,12 +3017,12 @@
       }
     ],
     "path": "maps/04-syntax-facts-linking/README.md",
-    "body": "解析器先在单个文件里找声明与调用位置。链接器再沿导入和导出寻找目标。一个名字可能对应多个声明，某个语言插件也可能只完成了一部分提取。读结果时要区分声明、调用位置和已确认的跨文件关系。\n\n## 实现与调用边界\n\n语法层负责把源码文本变成结构化观察，事实层把观察投影成消费者可用的 symbols/flow，链接层用明确规则连接声明。readFileSyntaxEvidence 共用一次 readFileAst，避免 symbols 和 calls 来自不同文本版本；includeCalls 控制调用点提取。FileAstFacts 区分 unsupported、runtime-unavailable、empty、failed 与 ready，ready 只说明返回摘要，不代表每一种语义观察都完整。\n\nanalyzeFile 取得语言插件与共享 parser，parse 得到短生命周期 Tree，运行 walker、模块语法、补充声明及可选 call-site pass，再聚合模式和指标，finally 删除 Tree。调用点提取失败允许返回已有摘要，但 complete=false 会交给观察者；没有语言 producer 也不能把空 calls 写成已确认完整。Parser 是每语言共享资源，重新注册会替换并释放旧 parser，已返回 Tree 的拥有者仍负责释放。Tree 与 parser 生命周期不能混为同一缓存。\n\nJS/TS 链接优先词法绑定范围，type-only imports 不是运行时绑定，参数或局部声明遮蔽会使绑定不匹配。linkImportBoundCallSites 通过 ModuleGraphAccess.resolveModule 找目标，再经 resolveExportedDeclaration 跟随显式别名、default 与 star re-export。access 是注入读取端口，链接器自身不读磁盘；深度与 visited 限制终止环，不唯一就保留未解析。按 dist→src 惯例恢复的目标携带 conventional 标记，不能升级为配置已经证明的关系。\n\n已确认 R05 是当前代码和理想规则的差距：localNameFor 找不到本地显式别名时直接返回 exportedName，uniqueTopLevelDeclaration 未要求导出可见性。barrel 内私有同名声明会抢先于合法 export * 被选中，现有正常 barrel 用例不能反证这个缺陷。Atlas 的公共 API 检查应使用 TypeScript checker，而不是把这个产品链接器输出当自证。\n\n不同语言 walker 的支持深度不同，启发式模式不等于编译器类型推理。R06 还说明下游 SourceGraph 对 callSitesComplete=false 的传播有缺口；语法层已保留不完整信息，普通摘要宽容返回不授权索引代际声称完整。查看关系可信度时要继续读 SourceGraph 和严格 ProjectContext 会话。\n\n## 视图与术语\n\n本页手工图描述已核对的关系与关键分叉；F1 也承担所列调用范围的业务纵切（V0）阅读，不能推出未画出的宿主自动调度。F0 文件依赖精选由同页选择集和 TypeScript 导入图生成，不是运行时轨迹。S0/R0 只描述正文指定的 owner、状态和恢复前提。公开 API、全部文件及变更影响见阅读器的对应入口。\n\n`source` 为代码来源，`direct` 为直接绑定调用及断言，`indirect` 为经 helper/fixture 或间接行为的断言，`none` 为明确未覆盖。正文中的“宿主”指真实外层装配，不属于 Core 内部运行时。\n\n## 模块协作与恢复边界深化\n\n新的读取顺序应从“为什么没有关系”反推状态：unsupported表示没有解析语言，runtime-unavailable表示尚无可用运行时，failed表示分析异常，形态预算unavailable表示主动未分析；ready加complete=false则表示声明可用、调用观察不完整。这几种状态需要不同的修复行动，不能共用“没有调用”的标签。\n\nGrammar初始化和增强包初始化不能混淆：前者有loading Promise和reloadRevision合流，部分失败后保持可重试；增强注册器的R10属于另一实现。Parser cache也只发布成功setLanguage的对象，注册替换会释放旧parser；分析tree的finally生命周期则保证单文件资源释放。\n\n完整性在三个消费者处不同：普通file-flow宽容返回legacy摘要，严格backend把不完整flow变成不可用并保留symbols，SourceGraph当前的R06会丢失complete=false这一防线。新图表达已有不一致，不伪画一条所有消费者都拒绝partial的理想链。",
+    "body": "两个模块都可以声明名为 request 的函数。只找到这个词，还不足以判断调用来自哪个模块。先看当前文件的声明和导入，再沿导出关系寻找目标。\n\n同一份代码只解析一次，符号和调用位置都从这次结果提取。分析树用完后释放。读到部分声明，并不能保证所有调用位置也提取完整。\n\n## 实现与调用边界\n\n语法层负责把源码文本变成结构化观察，事实层把观察投影成消费者可用的 symbols/flow，链接层用明确规则连接声明。readFileSyntaxEvidence 共用一次 readFileAst，避免 symbols 和 calls 来自不同文本版本；includeCalls 控制调用点提取。FileAstFacts 区分 unsupported、runtime-unavailable、empty、failed 与 ready，ready 只说明返回摘要，不代表每一种语义观察都完整。\n\nanalyzeFile 取得语言插件与共享 parser，parse 得到短生命周期 Tree，运行 walker、模块语法、补充声明及可选 call-site pass，再聚合模式和指标，finally 删除 Tree。调用点提取失败允许返回已有摘要，但 complete=false 会交给观察者；没有语言 producer 也不能把空 calls 写成已确认完整。Parser 是每语言共享资源，重新注册会替换并释放旧 parser，已返回 Tree 的拥有者仍负责释放。Tree 与 parser 生命周期不能混为同一缓存。\n\nJS/TS 链接优先词法绑定范围，type-only imports 不是运行时绑定，参数或局部声明遮蔽会使绑定不匹配。linkImportBoundCallSites 通过 ModuleGraphAccess.resolveModule 找目标，再经 resolveExportedDeclaration 跟随显式别名、default 与 star re-export。access 是注入读取端口，链接器自身不读磁盘；深度与 visited 限制终止环，不唯一就保留未解析。按 dist→src 惯例恢复的目标携带 conventional 标记，不能升级为配置已经证明的关系。\n\n已确认 R05 是当前代码和理想规则的差距：localNameFor 找不到本地显式别名时直接返回 exportedName，uniqueTopLevelDeclaration 未要求导出可见性。barrel 内私有同名声明会抢先于合法 export * 被选中，现有正常 barrel 用例不能反证这个缺陷。Atlas 的公共 API 检查应使用 TypeScript checker，而不是把这个产品链接器输出当自证。\n\n不同语言 walker 的支持深度不同，启发式模式不等于编译器类型推理。R06 还说明下游 SourceGraph 对 callSitesComplete=false 的传播有缺口；语法层已保留不完整信息，普通摘要宽容返回不授权索引代际声称完整。查看关系可信度时要继续读 SourceGraph 和严格 ProjectContext 会话。\n\n## 视图与术语\n\n本页手工图描述已核对的关系与关键分叉；F1 也承担所列调用范围的业务纵切（V0）阅读，不能推出未画出的宿主自动调度。F0 文件依赖精选由同页选择集和 TypeScript 导入图生成，不是运行时轨迹。S0/R0 只描述正文指定的 owner、状态和恢复前提。公开 API、全部文件及变更影响见阅读器的对应入口。\n\n`source` 为代码来源，`direct` 为直接绑定调用及断言，`indirect` 为经 helper/fixture 或间接行为的断言，`none` 为明确未覆盖。正文中的“宿主”指真实外层装配，不属于 Core 内部运行时。\n\n## 模块协作与恢复边界深化\n\n新的读取顺序应从“为什么没有关系”反推状态：unsupported表示没有解析语言，runtime-unavailable表示尚无可用运行时，failed表示分析异常，形态预算unavailable表示主动未分析；ready加complete=false则表示声明可用、调用观察不完整。这几种状态需要不同的修复行动，不能共用“没有调用”的标签。\n\nGrammar初始化和增强包初始化不能混淆：前者有loading Promise和reloadRevision合流，部分失败后保持可重试；增强注册器的R10属于另一实现。Parser cache也只发布成功setLanguage的对象，注册替换会释放旧parser；分析tree的finally生命周期则保证单文件资源释放。\n\n完整性在三个消费者处不同：普通file-flow宽容返回legacy摘要，严格backend把不完整flow变成不可用并保留symbols，SourceGraph当前的R06会丢失complete=false这一防线。新图表达已有不一致，不伪画一条所有消费者都拒绝partial的理想链。",
     "freshness": "matched"
   },
   {
     "topicId": "05",
-    "title": "发现、框架与架构信号",
+    "title": "项目发现与框架",
     "question": "一个仓库有多套构建配置，按哪套分析？",
     "compare": [
       {
@@ -3123,32 +3123,32 @@
     "diagrams": [
       {
         "id": "discovery-choice",
-        "title": "发现器选择及无匹配回退",
+        "title": "多种发现器如何选择",
         "viewType": "V0",
-        "description": "检测返回置信度，Generic 仅在无匹配且已注册时使用。",
+        "description": "先收集检测结果，再按置信度选择匹配项。没有专用实现命中时查找通用发现器。需要多种结果的调用方还可以读取全部匹配。",
         "nodes": [
           {
             "id": "registry",
-            "label": "DiscovererRegistry.detect",
+            "label": "识别项目",
             "role": "service",
             "path": "src/core/discovery/DiscovererRegistry.ts",
             "symbol": "DiscovererRegistry"
           },
           {
             "id": "detect",
-            "label": "并行执行已注册 detect",
+            "label": "并行检测",
             "role": "service",
             "path": "src/core/discovery/DiscovererRegistry.ts",
             "symbol": "DiscovererRegistry"
           },
           {
             "id": "best",
-            "label": "最高 confidence 匹配",
+            "label": "选中最合适的发现器",
             "role": "state"
           },
           {
             "id": "generic",
-            "label": "Generic 回退或抛错",
+            "label": "寻找通用发现器",
             "role": "state"
           }
         ],
@@ -3157,7 +3157,7 @@
             "id": "registry-detect-all",
             "from": "registry",
             "to": "detect",
-            "label": "收集候选结果",
+            "label": "收集已注册实现",
             "kind": "call",
             "source": {
               "path": "src/core/discovery/DiscovererRegistry.ts",
@@ -3179,7 +3179,7 @@
             "id": "registry-select-best",
             "from": "detect",
             "to": "best",
-            "label": "matched 排序后选首项",
+            "label": "按置信度排序",
             "kind": "state",
             "source": {
               "path": "src/core/discovery/DiscovererRegistry.ts",
@@ -3201,7 +3201,7 @@
             "id": "registry-generic-fallback",
             "from": "detect",
             "to": "generic",
-            "label": "无命中查找 Generic",
+            "label": "没有专用实现命中",
             "kind": "recovery",
             "source": {
               "path": "src/core/discovery/DiscovererRegistry.ts",
@@ -3217,9 +3217,9 @@
       },
       {
         "id": "framework-to-rules",
-        "title": "真实清单到增强包 Guard 规则",
+        "title": "从依赖清单选择规则",
         "viewType": "F1",
-        "description": "async helper 自行初始化并按 pack.id 去重；不是 registry 并发初始化缺陷已经修复。",
+        "description": "初始化增强包，检查项目实际依赖，按语言选择规则包。重复识别到的同一个包只取一次。",
         "nodes": [
           {
             "id": "entry",
@@ -3344,8 +3344,8 @@
       },
       {
         "id": "discoverer-session-reader-and-cancel",
-        "title": "严格reader装配与旧实例取消排空",
-        "description": "strict不允许未绑定reader的旧对象；live兼容对象受共享队列保护，清理完成前不交给后继请求。",
+        "title": "为什么取消后还需要等待",
+        "description": "共用同一发现器的旧接口需要串行访问。若检测已启动，取消时也要等待活动操作结束，避免后续读取混入上一轮的状态。",
         "viewType": "R0",
         "nodes": [
           {
@@ -3859,12 +3859,12 @@
       }
     ],
     "path": "maps/05-discovery-and-intelligence/README.md",
-    "body": "不同语言生态的发现器会给出匹配情况和置信度。注册器据此选择发现器，生成模块与依赖线索。框架增强规则另从依赖清单选择，识别到框架也不能证明每个模块都在使用它。\n\n## 实现与调用边界\n\n发现器回答项目采用什么构建和包结构、有哪些 target 与源码文件。DiscovererRegistry 注册各语言生态实现，detect 并行收集结果后按 confidence 选最高匹配，全部未命中才用 Generic；detectAll 还会结合显式用户偏好处理混合项目。会话通过工厂重建有 reader 的实例，旧共享实例串行使用，退出前等待未完成检测并 assertComplete，避免取消或输入缺口被后台任务掩盖。\n\nNode、SPM、Go、JVM、Python、Rust、Dart 和自定义配置发现器静态读取清单，不执行构建系统。其输出是后续 repo/map/module 查询的输入，不是编译器或依赖求解器证明。轻量 DSL/YAML parser 与目录惯例有可见限制，例如动态构建表达式不能靠字符串形状补造目标。Generic 的语言和 target 状态会随 load 重置，跨项目复用不应泄漏上一项目判断。\n\n增强包链是另一条能力：detectProjectFrameworks 从真实依赖清单产出排序去重的 languages/frameworks/manifests；registry.resolve 按语言和框架条件筛选 pack；Guard 的 async 项目 helper 按 pack.id 合并并输出规则及判定依据。单清单缺失、不可读、损坏或超限会保守跳过，检测不到意味着没有当前证据支持对应包，不能推断项目没有该框架。增强包提供维度素材、规则与少量预处理，不执行模型，也不自动生成知识。\n\nR10 已确认：initEnhancementRegistry 首次并发调用没有 in-flight promise 合流，两个初始化可能向共享实例重复注册。同步 all/resolve/规则收集可重复；async resolveEnhancementGuardRulesForProject 的 Map 去重保护了该返回链，不能把影响夸大成所有 Guard 入口重复。Main 真实在 ServiceContainer 初始化增强包，但宿主的调用顺序不能消除库级并发缺口。\n\n架构智能从 ProjectContext presenter 与可选共享图快照组合领域、补充信息、风格和复杂度。analyzeArchitectureIntelligence 依次调用 DomainSignalDetector、ProjectInformationSupplementAnalyzer、ArchitectureStyleClassifier 和 ComplexityAnalyzer，输出带 evidence 的信号而非唯一架构结论。测试要求领域有 ProjectContext/shared-graph 来源，并明确不从语言本身推断领域；这些启发式结果适合导航与规划，不能提升成认证事实或代码合规证明。\n\n## 视图与术语\n\n本页手工图描述已核对的关系与关键分叉；F1 也承担所列调用范围的业务纵切（V0）阅读，不能推出未画出的宿主自动调度。F0 文件依赖精选由同页选择集和 TypeScript 导入图生成，不是运行时轨迹。S0/R0 只描述正文指定的 owner、状态和恢复前提。公开 API、全部文件及变更影响见阅读器的对应入口。\n\n`source` 为代码来源，`direct` 为直接绑定调用及断言，`indirect` 为经 helper/fixture 或间接行为的断言，`none` 为明确未覆盖。正文中的“宿主”指真实外层装配，不属于 Core 内部运行时。\n\n## 模块协作与恢复边界深化\n\n发现器不是一组任意可并发调用的单例。内置工厂实例能绑定本次reader并相互独立；旧第三方注册对象可能在load时写targets和language，所以withDiscovererSession按对象身份串行保护，跨registry也共享同一尾队列。取消排队者不能提前放过后继，取消运行者也必须等忽略signal的旧worker结束，这才守住投影期间的项目身份。\n\n“失败不阻塞所有生态”与“严格会话不允许读未捕获输入”属于不同层。detectWithCancellation对普通候选错误给no-match；strict入口对无reader工厂直接invalidate。Generic的目录fallback、Node的workspace拓扑和framework detector的依赖名匹配各自回答不同问题，不能用一个空结果替代另一层的完整性。\n\n增强包的部分加载也不形成持久恢复队列。Promise.allSettled仅注册fulfilled项，当前一旦非空registry再次init会返回现有集合；R10的并发重复又是独立限制。项目Guard helper的Map去重只影响返回规则，架构智能的领域/风格/复杂度则继续是输入快照上的启发式证据投影。",
+    "body": "同一仓库可能有多种语言和多个构建入口。项目发现器负责找出模块、目标与依赖，框架识别再根据真实依赖清单选择适用的增强规则。\n\n识别项目和检查文件是两次判断。发现器在仓库里找到了某个框架，仍需根据文件语言和检查范围决定使用哪些规则。\n\n## 实现与调用边界\n\n发现器回答项目采用什么构建和包结构、有哪些 target 与源码文件。DiscovererRegistry 注册各语言生态实现，detect 并行收集结果后按 confidence 选最高匹配，全部未命中才用 Generic；detectAll 还会结合显式用户偏好处理混合项目。会话通过工厂重建有 reader 的实例，旧共享实例串行使用，退出前等待未完成检测并 assertComplete，避免取消或输入缺口被后台任务掩盖。\n\nNode、SPM、Go、JVM、Python、Rust、Dart 和自定义配置发现器静态读取清单，不执行构建系统。其输出是后续 repo/map/module 查询的输入，不是编译器或依赖求解器证明。轻量 DSL/YAML parser 与目录惯例有可见限制，例如动态构建表达式不能靠字符串形状补造目标。Generic 的语言和 target 状态会随 load 重置，跨项目复用不应泄漏上一项目判断。\n\n增强包链是另一条能力：detectProjectFrameworks 从真实依赖清单产出排序去重的 languages/frameworks/manifests；registry.resolve 按语言和框架条件筛选 pack；Guard 的 async 项目 helper 按 pack.id 合并并输出规则及判定依据。单清单缺失、不可读、损坏或超限会保守跳过，检测不到意味着没有当前证据支持对应包，不能推断项目没有该框架。增强包提供维度素材、规则与少量预处理，不执行模型，也不自动生成知识。\n\nR10 已确认：initEnhancementRegistry 首次并发调用没有 in-flight promise 合流，两个初始化可能向共享实例重复注册。同步 all/resolve/规则收集可重复；async resolveEnhancementGuardRulesForProject 的 Map 去重保护了该返回链，不能把影响夸大成所有 Guard 入口重复。Main 真实在 ServiceContainer 初始化增强包，但宿主的调用顺序不能消除库级并发缺口。\n\n架构智能从 ProjectContext presenter 与可选共享图快照组合领域、补充信息、风格和复杂度。analyzeArchitectureIntelligence 依次调用 DomainSignalDetector、ProjectInformationSupplementAnalyzer、ArchitectureStyleClassifier 和 ComplexityAnalyzer，输出带 evidence 的信号而非唯一架构结论。测试要求领域有 ProjectContext/shared-graph 来源，并明确不从语言本身推断领域；这些启发式结果适合导航与规划，不能提升成认证事实或代码合规证明。\n\n## 视图与术语\n\n本页手工图描述已核对的关系与关键分叉；F1 也承担所列调用范围的业务纵切（V0）阅读，不能推出未画出的宿主自动调度。F0 文件依赖精选由同页选择集和 TypeScript 导入图生成，不是运行时轨迹。S0/R0 只描述正文指定的 owner、状态和恢复前提。公开 API、全部文件及变更影响见阅读器的对应入口。\n\n`source` 为代码来源，`direct` 为直接绑定调用及断言，`indirect` 为经 helper/fixture 或间接行为的断言，`none` 为明确未覆盖。正文中的“宿主”指真实外层装配，不属于 Core 内部运行时。\n\n## 模块协作与恢复边界深化\n\n发现器不是一组任意可并发调用的单例。内置工厂实例能绑定本次reader并相互独立；旧第三方注册对象可能在load时写targets和language，所以withDiscovererSession按对象身份串行保护，跨registry也共享同一尾队列。取消排队者不能提前放过后继，取消运行者也必须等忽略signal的旧worker结束，这才守住投影期间的项目身份。\n\n“失败不阻塞所有生态”与“严格会话不允许读未捕获输入”属于不同层。detectWithCancellation对普通候选错误给no-match；strict入口对无reader工厂直接invalidate。Generic的目录fallback、Node的workspace拓扑和framework detector的依赖名匹配各自回答不同问题，不能用一个空结果替代另一层的完整性。\n\n增强包的部分加载也不形成持久恢复队列。Promise.allSettled仅注册fulfilled项，当前一旦非空registry再次init会返回现有集合；R10的并发重复又是独立限制。项目Guard helper的Map去重只影响返回规则，架构智能的领域/风格/复杂度则继续是输入快照上的启发式证据投影。",
     "freshness": "matched"
   },
   {
     "topicId": "06",
-    "title": "项目上下文：从范围导航到冻结读取",
+    "title": "实时项目查询",
     "question": "两次查询读到的是同一版代码吗？",
     "compare": [
       {
@@ -3998,41 +3998,41 @@
       {
         "id": "pc-request",
         "format": "sequence",
-        "title": "请求规范化、派发与结果封装",
+        "title": "请求怎样变成带出处的结果",
         "viewType": "F1",
-        "description": "只展示接口链路；具体扫描由handler拥有。执行期取消在派发前后检查。",
+        "description": "服务按请求种类选择处理方法，再把事实、错误和来源引用一起返回。先看错误和范围，再解释返回的内容。",
         "nodes": [
           {
             "id": "pc-api",
-            "label": "公共 ProjectContext",
+            "label": "查询入口",
             "role": "boundary",
             "path": "src/service/project-context/ProjectContextService.ts",
             "symbol": "ProjectContext"
           },
           {
             "id": "pc-service",
-            "label": "ProjectContextService",
+            "label": "上下文服务",
             "role": "service",
             "path": "src/service/project-context/ProjectContextService.ts",
             "symbol": "ProjectContextService"
           },
           {
             "id": "pc-canonical",
-            "label": "请求规范化",
+            "label": "请求检查",
             "role": "service",
             "path": "src/service/project-context/interface/request.ts",
             "symbol": "canonicalizeProjectContextRequest"
           },
           {
             "id": "pc-dispatch",
-            "label": "handler 派发",
+            "label": "执行查询",
             "role": "service",
             "path": "src/service/project-context/interface/dispatch.ts",
             "symbol": "dispatchProjectContextRequest"
           },
           {
             "id": "pc-envelope",
-            "label": "事实与 refs envelope",
+            "label": "调用方",
             "role": "projection",
             "path": "src/service/project-context/interface/response.ts",
             "symbol": "createProjectContextEnvelope"
@@ -4043,7 +4043,7 @@
             "id": "pc-r1",
             "from": "pc-api",
             "to": "pc-service",
-            "label": "绑定内置九类 handler",
+            "label": "装配处理方法",
             "kind": "binding",
             "source": {
               "path": "src/service/project-context/ProjectContextService.ts",
@@ -4059,7 +4059,7 @@
             "id": "pc-r2",
             "from": "pc-service",
             "to": "pc-canonical",
-            "label": "规范请求与范围",
+            "label": "确认范围",
             "kind": "call",
             "source": {
               "path": "src/service/project-context/interface/projectContext.ts",
@@ -4081,7 +4081,7 @@
             "id": "pc-r3",
             "from": "pc-canonical",
             "to": "pc-dispatch",
-            "label": "按 kind 调用 handler",
+            "label": "按类型选择",
             "kind": "call",
             "source": {
               "path": "src/service/project-context/interface/projectContext.ts",
@@ -4103,7 +4103,7 @@
             "id": "pc-r4",
             "from": "pc-dispatch",
             "to": "pc-envelope",
-            "label": "封装 data、errors、refs",
+            "label": "返回数据、错误和引用",
             "kind": "data",
             "source": {
               "path": "src/service/project-context/interface/projectContext.ts",
@@ -4125,9 +4125,9 @@
       },
       {
         "id": "pc-session",
-        "title": "session正常返回、失败与finally排空释放",
+        "title": "同一批查询如何结束",
         "viewType": "S0",
-        "description": "顺序是finally先closed并await tail，再仅在!failed时检查owner取消/输入闭包，最后内层finally dispose。failed=true跳过闭包检查，保留原错误。",
+        "description": "回调退出后停止接收请求，先完成已经接收的操作，再释放资源。出现异常时保留原始错误，顺利结束时还会检查输入是否完整。",
         "nodes": [
           {
             "id": "pcs-collect",
@@ -4330,8 +4330,8 @@
       },
       {
         "id": "pc-handler-facts",
-        "title": "file-flow怎样复用安全读取与同版本语法事实",
-        "description": "补充具体handler调用链；关联模块链接与公开关系归一分开。普通部分结果仍受service闭包总门约束。",
+        "title": "符号和调用如何对应",
+        "description": "同一份文件事实可以给出声明和调用位置。需要跨文件目标时，在调用信息的副本上继续解析导入，保留原始读取结果。",
         "viewType": "F1",
         "nodes": [
           {
@@ -4907,13 +4907,13 @@
       }
     ],
     "path": "maps/06-project-context/README.md",
-    "body": "查看一个文件的符号后，往往还要追踪它的调用。独立查询会重新读取源码。同一批查询可共享已经读过的内容，减少文件在中途修改造成的矛盾。完整冻结与重放另见专题 08。\n\n## 入口与责任\n\n宿主通过 `@alembic/core/project-context` 消费 `ProjectContext`、`withProjectContextSession` 和关系查询 factory。`ProjectContextService` 装配 space、repo、map、module、module-layers、file-flow、file-symbols、source-slice、anchor-range 九种 handler。输入是请求 kind、scope 与 payload；执行期 AbortSignal、sourceReader、analysis 在独立 context 中传入，不进入可序列化业务请求。\n\n接口层的 owner 是 `createProjectContext`：先规范化请求，再派发 handler，最后构造 envelope。请求错误转换为明确 errors 与 unavailable data；其他错误继续抛出。派发前后检查取消，没有 handler 时返回 query-unavailable。它不执行模型、终端、工具系统，也不自己发起大范围扫描；具体事实由各 handler 和共享读取会话生产。\n\n## 一次读取与一批读取\n\n普通 `ProjectContext.execute` 每次创建短生命周期 `FileAnalysisSession`，允许下一次查询看到文件修改。批量入口创建一个共享 analysis，将已接收 execute 连接到 promise tail 按顺序执行。这样一个请求的取消不会意外取消另一请求共享的在途读取；owner signal 仍可取消整批。reader identity 参与缓存隔离，不能用相同 repoId 混淆不同项目根。\n\n每次成功查询之后执行 sourceReader.assertComplete；批处理正常返回还要等 tail 排空，再检查 owner 取消与 analysis 输入闭包。调用方 catch 叶子错误并不能据此把缺失输入宣布成功。finally 标记 closed，拒绝退出后的 execute，排空后释放 analysis；失败回调保留原错误，不用后续完整性检查覆盖它。资源释放是可运行行为，不能把 session 画成只含DTO的盒子。\n\n## 引用与消费者\n\n结果包含 bounded facts、refs、nextRefs 和显式错误，供宿主逐级下钻；map/module 的公开层次与文件内部匹配范围不同。source-slice 先做路径与 realpath 检查再读取 regular file，文件 hash 绑定正文版本。严格认证由 foundation 专题补充；历史名 `withCodeGraphProjectContextSession` 当前装配内置严格后端，不启动外部进程。Main 的 CertifiedProjectFactsRuntime 实际用该入口采集，调用方负责项目范围与私有目录。\n\n关系 factory 同属公开 `/project-context`，但 `ensureIndex` 的写代际行为与 `query` 的读代际行为在专题07展开。普通实时上下文、冻结认证工件和持久源码图是不同用途，不能把同名 ref 或同一文件 hash 当成全部链路共同的授权。返回有界事实也不证明整个仓库语义完整。\n\n## 失败与阅读边界\n\n取消、无handler、非法范围、输入闭包缺口各有不同路径；图中成功 envelope 不覆盖这些分支。测试证据区分直接调用公开 session 的断言与经 createProjectContext 间接覆盖内部派发。这里引用既有测试源代码而非宣称本轮已运行产品测试；批处理一致性只在其会话和读取合同范围内成立。\n\n## 视图与术语\n\n本页手工图描述已核对的关系与关键分叉；F1 也承担所列调用范围的业务纵切（V0）阅读，不能推出未画出的宿主自动调度。F0 文件依赖精选由同页选择集和 TypeScript 导入图生成，不是运行时轨迹。S0/R0 只描述正文指定的 owner、状态和恢复前提。公开 API、全部文件及变更影响见阅读器的对应入口。\n\n`source` 为代码来源，`direct` 为直接绑定调用及断言，`indirect` 为经 helper/fixture 或间接行为的断言，`none` 为明确未覆盖。正文中的“宿主”指真实外层装配，不属于 Core 内部运行时。\n\n## 模块协作与恢复边界深化\n\n这里应按“选择器→安全文件身份→同一输入视图→事实投影→闭包总门”理解功能，而非九个handler只是层级菜单。source-slice负责范围与可选正文；file-symbols只输出紧凑声明；file-flow把同一facts对象的symbols与flow再归一为关系；anchor-range是带范围和include选项的组合查询；repo借静态发现器提供canonical partition，所有这些都由execution context把取消和reader传到底层。\n\n关键状态是读取版本，不是图中某个全局数据库。FileAnalysisSession以reader identity区分record/replay，再以完整项目和文件身份缓存读取，解析缓存键为实际facts对象。拒绝的Promise（如取消）会驱逐；正常resolve的not-found/query-unavailable结构化失败仍保留在本批输入视图。文件或权限修复后应使用新session/reader重新查询，已成功读出的facts也保持本批版本。sourceFolder只改变导航投影；AST输出返回副本，避免调用方修改range污染后续查询。路径校验先于缓存，所以非法../别名不能蹭已有合法缓存。\n\n普通live查询允许带warning的部分输出。组合后端遗漏flow时，Core保留已验证模块语法并明确调用观察不可用；这与严格认证拒绝未完整输入不是矛盾，而是不同消费合同。真正闭包总门在service及批处理正常返回后调用reader.assertComplete，阻止repo/space某层catch把回放缺口降成空项目。回调失败则保留原错误，不用闭包检查覆盖它；无论哪条路径都先关闭新请求、排空已接受工作，再释放分析资源。\n\n恢复责任归输入或后端owner。Core没有后台重试，也不自动修复非法scope、不重写旧ref、不替调用者重新捕获认证工件。本文测试引用是源代码断言证据，具体新运行结果仍由独立验证回执负责。",
+    "body": "先查一个文件的符号，再追踪它的调用。如果有人在中途保存了文件，两次独立查询可能看到不同版本。同一批查询可以复用已经读过的内容。\n\n找目录结构时从仓库和模块入手。要定位一处实现，再缩小到文件、符号或代码范围。需要以后重新验证整批输入时，转到认证项目事实。\n\n## 入口与责任\n\n宿主通过 `@alembic/core/project-context` 消费 `ProjectContext`、`withProjectContextSession` 和关系查询 factory。`ProjectContextService` 装配 space、repo、map、module、module-layers、file-flow、file-symbols、source-slice、anchor-range 九种 handler。输入是请求 kind、scope 与 payload；执行期 AbortSignal、sourceReader、analysis 在独立 context 中传入，不进入可序列化业务请求。\n\n接口层的 owner 是 `createProjectContext`：先规范化请求，再派发 handler，最后构造 envelope。请求错误转换为明确 errors 与 unavailable data；其他错误继续抛出。派发前后检查取消，没有 handler 时返回 query-unavailable。它不执行模型、终端、工具系统，也不自己发起大范围扫描；具体事实由各 handler 和共享读取会话生产。\n\n## 一次读取与一批读取\n\n普通 `ProjectContext.execute` 每次创建短生命周期 `FileAnalysisSession`，允许下一次查询看到文件修改。批量入口创建一个共享 analysis，将已接收 execute 连接到 promise tail 按顺序执行。这样一个请求的取消不会意外取消另一请求共享的在途读取；owner signal 仍可取消整批。reader identity 参与缓存隔离，不能用相同 repoId 混淆不同项目根。\n\n每次成功查询之后执行 sourceReader.assertComplete；批处理正常返回还要等 tail 排空，再检查 owner 取消与 analysis 输入闭包。调用方 catch 叶子错误并不能据此把缺失输入宣布成功。finally 标记 closed，拒绝退出后的 execute，排空后释放 analysis；失败回调保留原错误，不用后续完整性检查覆盖它。资源释放是可运行行为，不能把 session 画成只含DTO的盒子。\n\n## 引用与消费者\n\n结果包含 bounded facts、refs、nextRefs 和显式错误，供宿主逐级下钻；map/module 的公开层次与文件内部匹配范围不同。source-slice 先做路径与 realpath 检查再读取 regular file，文件 hash 绑定正文版本。严格认证由 foundation 专题补充；历史名 `withCodeGraphProjectContextSession` 当前装配内置严格后端，不启动外部进程。Main 的 CertifiedProjectFactsRuntime 实际用该入口采集，调用方负责项目范围与私有目录。\n\n关系 factory 同属公开 `/project-context`，但 `ensureIndex` 的写代际行为与 `query` 的读代际行为在专题07展开。普通实时上下文、冻结认证工件和持久源码图是不同用途，不能把同名 ref 或同一文件 hash 当成全部链路共同的授权。返回有界事实也不证明整个仓库语义完整。\n\n## 失败与阅读边界\n\n取消、无handler、非法范围、输入闭包缺口各有不同路径；图中成功 envelope 不覆盖这些分支。测试证据区分直接调用公开 session 的断言与经 createProjectContext 间接覆盖内部派发。这里引用既有测试源代码而非宣称本轮已运行产品测试；批处理一致性只在其会话和读取合同范围内成立。\n\n## 视图与术语\n\n本页手工图描述已核对的关系与关键分叉；F1 也承担所列调用范围的业务纵切（V0）阅读，不能推出未画出的宿主自动调度。F0 文件依赖精选由同页选择集和 TypeScript 导入图生成，不是运行时轨迹。S0/R0 只描述正文指定的 owner、状态和恢复前提。公开 API、全部文件及变更影响见阅读器的对应入口。\n\n`source` 为代码来源，`direct` 为直接绑定调用及断言，`indirect` 为经 helper/fixture 或间接行为的断言，`none` 为明确未覆盖。正文中的“宿主”指真实外层装配，不属于 Core 内部运行时。\n\n## 模块协作与恢复边界深化\n\n这里应按“选择器→安全文件身份→同一输入视图→事实投影→闭包总门”理解功能，而非九个handler只是层级菜单。source-slice负责范围与可选正文；file-symbols只输出紧凑声明；file-flow把同一facts对象的symbols与flow再归一为关系；anchor-range是带范围和include选项的组合查询；repo借静态发现器提供canonical partition，所有这些都由execution context把取消和reader传到底层。\n\n关键状态是读取版本，不是图中某个全局数据库。FileAnalysisSession以reader identity区分record/replay，再以完整项目和文件身份缓存读取，解析缓存键为实际facts对象。拒绝的Promise（如取消）会驱逐；正常resolve的not-found/query-unavailable结构化失败仍保留在本批输入视图。文件或权限修复后应使用新session/reader重新查询，已成功读出的facts也保持本批版本。sourceFolder只改变导航投影；AST输出返回副本，避免调用方修改range污染后续查询。路径校验先于缓存，所以非法../别名不能蹭已有合法缓存。\n\n普通live查询允许带warning的部分输出。组合后端遗漏flow时，Core保留已验证模块语法并明确调用观察不可用；这与严格认证拒绝未完整输入不是矛盾，而是不同消费合同。真正闭包总门在service及批处理正常返回后调用reader.assertComplete，阻止repo/space某层catch把回放缺口降成空项目。回调失败则保留原错误，不用闭包检查覆盖它；无论哪条路径都先关闭新请求、排空已接受工作，再释放分析资源。\n\n恢复责任归输入或后端owner。Core没有后台重试，也不自动修复非法scope、不重写旧ref、不替调用者重新捕获认证工件。本文测试引用是源代码断言证据，具体新运行结果仍由独立验证回执负责。",
     "freshness": "matched"
   },
   {
     "topicId": "07",
-    "title": "源码图：代际构建、关系查询与新鲜度",
-    "question": "文件已经改了，旧关系还能用吗？",
+    "title": "源码关系索引",
+    "question": "昨天的引用还能展示今天的代码吗？",
     "compare": [
       {
         "id": "case-07-1",
@@ -4996,48 +4996,48 @@
     "diagrams": [
       {
         "id": "sg-build",
-        "title": "库存到事务性代际发布",
+        "title": "新的一代如何产生",
         "viewType": "F1",
-        "description": "展示自有事实生产和持久化；可选外部补边有独立来源与降级状态。",
+        "description": "先清点文件、解析符号，再连接跨文件关系。发布前检查是否已取消，最后把同一代的结果一起写入。",
         "nodes": [
           {
             "id": "sg-indexer",
-            "label": "SourceGraphIndexer",
+            "label": "构建索引",
             "role": "service",
             "path": "src/service/source-graph/SourceGraphIndexer.ts",
             "symbol": "SourceGraphIndexer"
           },
           {
             "id": "sg-inventory",
-            "label": "文件库存与hash",
+            "label": "文件清单与摘要",
             "role": "input",
             "path": "src/service/source-graph/SourceGraphInventory.ts",
             "symbol": "collectInventory"
           },
           {
             "id": "sg-analysis",
-            "label": "单文件语法事实",
+            "label": "单文件事实",
             "role": "service",
             "path": "src/service/source-graph/SourceGraphFileAnalyzer.ts",
             "symbol": "analyzeInventoryFile"
           },
           {
             "id": "sg-link",
-            "label": "跨文件链接",
+            "label": "跨文件关系",
             "role": "service",
             "path": "src/service/source-graph/SourceGraphLinker.ts",
             "symbol": "linkFile"
           },
           {
             "id": "sg-repository",
-            "label": "代际事务写入",
+            "label": "保存整代结果",
             "role": "storage",
             "path": "src/repository/source-graph/SourceGraphRepository.ts",
             "symbol": "SourceGraphRepositoryImpl"
           },
           {
             "id": "sg-readback",
-            "label": "文件符号边读回",
+            "label": "读回文件与关系",
             "role": "projection",
             "path": "src/service/source-graph/SourceGraphIndexer.ts",
             "symbol": "SourceGraphIndexer"
@@ -5048,7 +5048,7 @@
             "id": "sg-b1",
             "from": "sg-indexer",
             "to": "sg-inventory",
-            "label": "规范输入后枚举库存",
+            "label": "清点源码",
             "kind": "call",
             "source": {
               "path": "src/service/source-graph/SourceGraphIndexer.ts",
@@ -5070,7 +5070,7 @@
             "id": "sg-b2",
             "from": "sg-inventory",
             "to": "sg-analysis",
-            "label": "有界并发单文件分析",
+            "label": "分批解析",
             "kind": "call",
             "source": {
               "path": "src/service/source-graph/SourceGraphIndexer.ts",
@@ -5092,7 +5092,7 @@
             "id": "sg-b3",
             "from": "sg-analysis",
             "to": "sg-link",
-            "label": "链接声明、导入与调用",
+            "label": "解析引用目标",
             "kind": "call",
             "source": {
               "path": "src/service/source-graph/SourceGraphIndexer.ts",
@@ -5114,7 +5114,7 @@
             "id": "sg-b4",
             "from": "sg-link",
             "to": "sg-repository",
-            "label": "取消检查后发布整代",
+            "label": "确认未取消",
             "kind": "call",
             "source": {
               "path": "src/service/source-graph/SourceGraphIndexer.ts",
@@ -5136,7 +5136,7 @@
             "id": "sg-b5",
             "from": "sg-repository",
             "to": "sg-readback",
-            "label": "按代际读取结果",
+            "label": "按代际读取",
             "kind": "call",
             "source": {
               "path": "src/service/source-graph/SourceGraphIndexer.ts",
@@ -5158,9 +5158,9 @@
       },
       {
         "id": "sg-refresh",
-        "title": "新鲜度检查与增量恢复",
+        "title": "启动时是否需要重建",
         "viewType": "R0",
-        "description": "追索引是显式操作；没有代际或身份变化必须全量，依赖变化需要重连未改文件。",
+        "description": "没有旧图时全量构建。有变化时请求增量更新，索引身份不兼容则重新全量构建。没有变化时直接沿用旧图。",
         "nodes": [
           {
             "id": "sgr-ensure",
@@ -5306,9 +5306,9 @@
       },
       {
         "id": "sg-evidence",
-        "title": "当前正文必须与引用hash一致",
+        "title": "从引用回到当前正文",
         "viewType": "V0",
-        "description": "关系查询读最新代际；evidence另读当前文件，旧ref不附新正文。",
+        "description": "查询旧图不会自动重建。只有请求正文、内容摘要相同且范围有效时，返回值才会附带代码片段。",
         "nodes": [
           {
             "id": "sge-query",
@@ -5439,8 +5439,8 @@
       },
       {
         "id": "sg-partial-conservation",
-        "title": "本轮与沿用解析缺口怎样影响新代状态",
-        "description": "区分阻塞partial/failed与unsupported提示；沿用缺口仍进入policy，不允许增量洗白。",
+        "title": "未改文件的分析缺口仍然存在",
+        "description": "本轮跳过的文件和从上一代沿用的文件都要保留完整性信息。只看本轮有没有报错会漏掉过去没有解决的问题。",
         "viewType": "S0",
         "nodes": [
           {
@@ -6177,13 +6177,13 @@
       }
     ],
     "path": "maps/07-source-graph/README.md",
-    "body": "源码图把同一轮解析的文件、符号和连线保存为一代。查图可以知道上次建立的关系，展示引用正文还要确认磁盘内容与那一代一致。启动时的追赶操作才决定是否构建新的一代。\n\n## 公开接缝与内部 owner\n\n公开 `/project-context` 的 `createProjectRelations` 消费注入的 SourceGraphRepositoryImpl；`openProjectRelationsStore` 则在宿主指定路径打开独立 source-index SQLite，并返回 relations 与 close。宿主负责目录选择和关闭。这里没有独立 `/source-graph` package export；内部 SourceGraphIndexer、Lifecycle 和 QueryService 共同实现能力，图中内部类不能被误读成另一个公开子路径。\n\n`ensureIndex` 是显式写入口，`query` 读取最新代际，查询不偷偷重建。Plugin 的 ProjectIndexRelations 真实调用 ensureIndex 后 query，允许30秒复用。Core按项目根合并并发追赶，只有成功状态进入 ensured 缓存；maxAgeMs是调用方主动允许的旧代复用，不是实时源码仍未变化的证明。evidence查询可以没有索引，它读取当前正文并核对引用。\n\n## 构建与持久化\n\n生命周期先 inspectFreshness：没有snapshot走full；stale、pending或变化文件走incremental；否则fresh-noop。Indexer规范选项、枚举文件、取内容hash、分析symbols/imports/exports/calls，再通过linkFile连接文件和符号。代际身份包含分析引擎及预算等条件；身份改变时即使源码相同仍全量重建，防止把新身份盖在旧事实之上。\n\n增量不仅重算改动文件。导入目标内容变化会沿 importer/re-export 关系重连；新增、删除或模块配置变化会让所有参与模块解析的文件重新链接。外部CodeGraph边每代重新导入，不能从旧代沿用。外部引擎缺失、超时或失败只记录补边缺口；取消继续上抛，不能当作普通降级。保留文件的解析缺口从持久parseErrors重建，不因本轮未解析它们而假装fresh。\n\nrepository.replaceGeneration在一个同步SQLite事务中写代际、删除旧图、批量写文件/符号/边、刷新统计并读回。事务中不await，失败回滚，避免发布半图；取消检查发生在发布前。读回记录和统计支撑构建结果，但不能弥补上游提取器漏报。\n\n## 查询、引用与恢复\n\nQueryService支持search、callers、callees、relations、impact和受影响测试。certain表示自有证据，trusted包含惯例或外部来源，candidate通常不进入默认确定查询。ProjectRelations将内部节点投影为协议符号与ref，按请求限制结果数量。evidence重新读取文件，比较ref hash与当前内容；仅current且范围有效时返回最多200行正文。旧引用不因重建而自动改写，使用者应再次查询得到新ref。\n\n## 已知限制\n\nR06已确认：SourceGraphFileAnalyzer检查flow是否存在及unavailableReason，却未把callSitesComplete=false转为partial；调用提取失败可能留下parsed、空calls且无诊断。图中不能把indexed/ready解释为调用图必然完整。没有确定性test edge时验证计划仍是unknown。这里的恢复是显式追索引与重新查询，既有测试案例只支持所列场景，不证明所有语言和启发式链接都等同编译器解析。\n\n## 视图与术语\n\n本页手工图描述已核对的关系与关键分叉；F1 也承担所列调用范围的业务纵切（V0）阅读，不能推出未画出的宿主自动调度。F0 文件依赖精选由同页选择集和 TypeScript 导入图生成，不是运行时轨迹。S0/R0 只描述正文指定的 owner、状态和恢复前提。公开 API、全部文件及变更影响见阅读器的对应入口。\n\n`source` 为代码来源，`direct` 为直接绑定调用及断言，`indirect` 为经 helper/fixture 或间接行为的断言，`none` 为明确未覆盖。正文中的“宿主”指真实外层装配，不属于 Core 内部运行时。\n\n## 模块协作与恢复边界深化\n\n索引有三个独立坐标：文件解析状态、整代ready/freshness、单次引用正文是否可验证。它们不能合并成一个绿灯。未超过文件大小门的文档/config进入inventoryOnly，不要求符号图；缺解析器的源码记录unsupported-language提示，但policy.blocksReady=false，所以单独这一缺口不会使代际不ready。真正阻塞的是受支持源码的失败/超解析预算，以及入库文件超过文件大小门。大小检查发生在readFile之后，所以不是I/O硬预算。partial代际仍可返回某个已按hash核对的文件正文；stale或unavailable则剥离正文，包括本轮先前已生成的section。\n\n增量的可继承单位也不只是“文件字节没变”。符号边依赖目标声明和模块配置：直接importer与re-export闭包可能重连，文件集合或别名配置变化会扩大重连范围；本代未重新解析的缺口从parseErrors复原，不能因本轮diagnostics为空就洗成fresh。外部CodeGraph边每代重新获取，失败只退到自有边，取消则整次拒绝发布。外部ready与支持语言完整性因此不是一回事。\n\n恢复是显式生命周期操作。query不修持久代际；查询发现漂移只改变响应context。没有代际时返回build_source_graph提示；宿主调用ensureIndex后再询问。maxAgeMs允许一段时间复用旧代，因此成功追赶结果只是当时快照。依赖目标在构建过程中二次变化时readPreservedFacts拒绝作为链接目标，下一轮新鲜度检查再触发重连。\n\nR06是这套分类中已经确认的例外：提取器的callSitesComplete=false尚未进入SourceGraphFileAnalyzer缺口判定。Atlas保留它为当前限制，不用其他partial正例替代反例，也不宣称本轮已修复。",
+    "body": "源码图把同一轮分析的文件、符号和关系保存为一代。它回答上次分析看到了什么。要展示当前文件中的某段文字，还需要重新核对文件。\n\n例如工具记录了第 42 行的调用，后来有人在开头加了十行。旧引用仍能说明当时的关系，直接截取今天的第 42 行却会指向错误内容。\n\n## 公开接缝与内部 owner\n\n公开 `/project-context` 的 `createProjectRelations` 消费注入的 SourceGraphRepositoryImpl；`openProjectRelationsStore` 则在宿主指定路径打开独立 source-index SQLite，并返回 relations 与 close。宿主负责目录选择和关闭。这里没有独立 `/source-graph` package export；内部 SourceGraphIndexer、Lifecycle 和 QueryService 共同实现能力，图中内部类不能被误读成另一个公开子路径。\n\n`ensureIndex` 是显式写入口，`query` 读取最新代际，查询不偷偷重建。Plugin 的 ProjectIndexRelations 真实调用 ensureIndex 后 query，允许30秒复用。Core按项目根合并并发追赶，只有成功状态进入 ensured 缓存；maxAgeMs是调用方主动允许的旧代复用，不是实时源码仍未变化的证明。evidence查询可以没有索引，它读取当前正文并核对引用。\n\n## 构建与持久化\n\n生命周期先 inspectFreshness：没有snapshot走full；stale、pending或变化文件走incremental；否则fresh-noop。Indexer规范选项、枚举文件、取内容hash、分析symbols/imports/exports/calls，再通过linkFile连接文件和符号。代际身份包含分析引擎及预算等条件；身份改变时即使源码相同仍全量重建，防止把新身份盖在旧事实之上。\n\n增量不仅重算改动文件。导入目标内容变化会沿 importer/re-export 关系重连；新增、删除或模块配置变化会让所有参与模块解析的文件重新链接。外部CodeGraph边每代重新导入，不能从旧代沿用。外部引擎缺失、超时或失败只记录补边缺口；取消继续上抛，不能当作普通降级。保留文件的解析缺口从持久parseErrors重建，不因本轮未解析它们而假装fresh。\n\nrepository.replaceGeneration在一个同步SQLite事务中写代际、删除旧图、批量写文件/符号/边、刷新统计并读回。事务中不await，失败回滚，避免发布半图；取消检查发生在发布前。读回记录和统计支撑构建结果，但不能弥补上游提取器漏报。\n\n## 查询、引用与恢复\n\nQueryService支持search、callers、callees、relations、impact和受影响测试。certain表示自有证据，trusted包含惯例或外部来源，candidate通常不进入默认确定查询。ProjectRelations将内部节点投影为协议符号与ref，按请求限制结果数量。evidence重新读取文件，比较ref hash与当前内容；仅current且范围有效时返回最多200行正文。旧引用不因重建而自动改写，使用者应再次查询得到新ref。\n\n## 已知限制\n\nR06已确认：SourceGraphFileAnalyzer检查flow是否存在及unavailableReason，却未把callSitesComplete=false转为partial；调用提取失败可能留下parsed、空calls且无诊断。图中不能把indexed/ready解释为调用图必然完整。没有确定性test edge时验证计划仍是unknown。这里的恢复是显式追索引与重新查询，既有测试案例只支持所列场景，不证明所有语言和启发式链接都等同编译器解析。\n\n## 视图与术语\n\n本页手工图描述已核对的关系与关键分叉；F1 也承担所列调用范围的业务纵切（V0）阅读，不能推出未画出的宿主自动调度。F0 文件依赖精选由同页选择集和 TypeScript 导入图生成，不是运行时轨迹。S0/R0 只描述正文指定的 owner、状态和恢复前提。公开 API、全部文件及变更影响见阅读器的对应入口。\n\n`source` 为代码来源，`direct` 为直接绑定调用及断言，`indirect` 为经 helper/fixture 或间接行为的断言，`none` 为明确未覆盖。正文中的“宿主”指真实外层装配，不属于 Core 内部运行时。\n\n## 模块协作与恢复边界深化\n\n索引有三个独立坐标：文件解析状态、整代ready/freshness、单次引用正文是否可验证。它们不能合并成一个绿灯。未超过文件大小门的文档/config进入inventoryOnly，不要求符号图；缺解析器的源码记录unsupported-language提示，但policy.blocksReady=false，所以单独这一缺口不会使代际不ready。真正阻塞的是受支持源码的失败/超解析预算，以及入库文件超过文件大小门。大小检查发生在readFile之后，所以不是I/O硬预算。partial代际仍可返回某个已按hash核对的文件正文；stale或unavailable则剥离正文，包括本轮先前已生成的section。\n\n增量的可继承单位也不只是“文件字节没变”。符号边依赖目标声明和模块配置：直接importer与re-export闭包可能重连，文件集合或别名配置变化会扩大重连范围；本代未重新解析的缺口从parseErrors复原，不能因本轮diagnostics为空就洗成fresh。外部CodeGraph边每代重新获取，失败只退到自有边，取消则整次拒绝发布。外部ready与支持语言完整性因此不是一回事。\n\n恢复是显式生命周期操作。query不修持久代际；查询发现漂移只改变响应context。没有代际时返回build_source_graph提示；宿主调用ensureIndex后再询问。maxAgeMs允许一段时间复用旧代，因此成功追赶结果只是当时快照。依赖目标在构建过程中二次变化时readPreservedFacts拒绝作为链接目标，下一轮新鲜度检查再触发重连。\n\nR06是这套分类中已经确认的例外：提取器的callSitesComplete=false尚未进入SourceGraphFileAnalyzer缺口判定。Atlas保留它为当前限制，不用其他partial正例替代反例，也不宣称本轮已修复。",
     "freshness": "matched"
   },
   {
     "topicId": "08",
     "title": "认证项目事实",
-    "question": "换一个进程，怎样确认看到的是同一批事实？",
+    "question": "换一个进程，怎样确认输入没变？",
     "compare": [
       {
         "id": "case-08-1",
@@ -6254,42 +6254,42 @@
     "diagrams": [
       {
         "id": "certified-capture-freeze",
-        "title": "接受的 scope 到认证工件",
+        "title": "什么时候能冻结输入",
         "viewType": "V0",
-        "description": "capture 先完成输入与终态校验再生成身份；漂移拒绝本轮工件。",
+        "description": "捕获前核对允许读取的范围，结束时再检查源码有没有变化。中途发生漂移就停止本次捕获，避免把两版文件拼成一次结果。",
         "nodes": [
           {
             "id": "scope",
-            "label": "已接受 scope + requestMatrix",
+            "label": "确认输入范围",
             "role": "boundary"
           },
           {
             "id": "capture",
-            "label": "captureCertifiedProjectFactsV2",
+            "label": "捕获项目事实",
             "role": "service",
             "path": "src/service/project-context/foundation/capture.ts",
             "symbol": "captureCertifiedProjectFactsV2"
           },
           {
             "id": "closure",
-            "label": "冻结 recording 输入闭包",
+            "label": "固定输入与输出",
             "role": "state"
           },
           {
             "id": "fence",
-            "label": "重新核对源码终态",
+            "label": "再次核对源码",
             "role": "service",
             "path": "src/service/project-context/foundation/capture.ts",
             "symbol": "assertSourceStateStable"
           },
           {
             "id": "artifact",
-            "label": "readiness + manifest + artifactId",
+            "label": "生成认证工件",
             "role": "state"
           },
           {
             "id": "drift",
-            "label": "漂移拒绝 / 可重试",
+            "label": "拒绝当前捕获",
             "role": "state"
           }
         ],
@@ -6298,7 +6298,7 @@
             "id": "scope-v2-capture",
             "from": "scope",
             "to": "capture",
-            "label": "校验独立 scope 绑定",
+            "label": "验证绑定",
             "kind": "call",
             "source": {
               "path": "src/service/project-context/foundation/capture.ts",
@@ -6319,7 +6319,7 @@
             "id": "capture-freeze-closure",
             "from": "capture",
             "to": "closure",
-            "label": "冻结记录输入与输出身份",
+            "label": "保存读取身份",
             "kind": "call",
             "source": {
               "path": "src/service/project-context/foundation/capture.ts",
@@ -6341,7 +6341,7 @@
             "id": "capture-source-fence",
             "from": "capture",
             "to": "fence",
-            "label": "捕获结束重新观察源码",
+            "label": "结束前复查",
             "kind": "call",
             "source": {
               "path": "src/service/project-context/foundation/capture.ts",
@@ -6363,7 +6363,7 @@
             "id": "fence-artifact",
             "from": "fence",
             "to": "artifact",
-            "label": "通过后构建并验证工件",
+            "label": "校验一致",
             "kind": "data",
             "source": {
               "path": "src/service/project-context/foundation/capture.ts",
@@ -6385,7 +6385,7 @@
             "id": "capture-drift-reject",
             "from": "capture",
             "to": "drift",
-            "label": "支持输入改变则拒绝",
+            "label": "输入发生变化",
             "kind": "state",
             "source": {
               "path": "src/service/project-context/foundation/capture.ts",
@@ -6406,9 +6406,9 @@
       },
       {
         "id": "certified-durable-consumption",
-        "title": "不可变落盘与租约消费",
+        "title": "保存与消费是两次操作",
         "viewType": "R0",
-        "description": "store 的耐久发布与 consumer adapter 的投影收据是分开的效果；重试仅复用相同字节/相同 run。",
+        "description": "保存阶段按内容身份写入不可变文件。使用阶段重新打开、核对身份，交给适配器投影并产生本次消费的凭据。",
         "nodes": [
           {
             "id": "store",
@@ -6555,8 +6555,8 @@
       },
       {
         "id": "foundation-lease-state-and-replay",
-        "title": "Preparation租约状态与显式中断重放",
-        "description": "同prep/run/binding才能恢复；completed不被重激活。中断后由宿主显式再次调用，不存在后台自动重试。",
+        "title": "谁可以在中断后接手",
+        "description": "租约把准备记录与具体运行绑定。同一轮可以识别已有记录，另一轮不能仅凭相同准备编号接手。",
         "viewType": "S0",
         "nodes": [
           {
@@ -7182,13 +7182,13 @@
       }
     ],
     "path": "maps/08-certified-project-facts/README.md",
-    "body": "严格分析要让后续评审能核对当时的输入。捕获阶段记录读取内容并在结束前重查变化，生成带身份的工件。消费者凭绑定重开，租约再约束谁能在这一轮使用它。\n\n## 实现与调用边界\n\n认证入口是 ./project-context-foundation 的 captureCertifiedProjectFactsV2。它先从调用输入取得脱离可变访问器的 scope/requestMatrix 快照，校验已接受 scope、源码绑定和矩阵身份，再进入内部 capture。V1 兼容路径与严格 V2 分开，不能只向旧对象追加字段便获得严格权限。核心输入包括 repository 库存、detail policy、请求计划和宿主端口；Core 负责守恒与身份规则，真实源码读取、Git 快照证明和分析会话由 host ports 接入。\n\n捕获先枚举并读取库存，构建 inventory/detail 与字节 chunks；recording reader 记录请求实际依赖的目录、stat、realpath、配置及负读取。请求执行后 assertComplete，重新观察支持输入与源码终态，漂移即拒绝当前捕获。闭包冻结时记录这轮输出的 replayOutputHash，不在每次 capture 内额外重放一遍；离线 replay 能独立核验，但这个能力不能被写成每次生产捕获已执行第二轮分析。\n\nfactsContentHash、source revision vector、manifest、artifactId 和 certificationBindingHash 按非循环顺序形成。readiness 核对库存、细节、请求、owner 和依赖观察守恒；V2 再核对矩阵实际结果。语言×parser×owner 的代表请求不是每文件每调用的语义证明，缺能力和不适用要保留类型化结果，不能用成功总数掩盖空白。\n\nFileCertifiedProjectFactsStore 仅接受通过 readiness 的工件。chunks、artifact、认证与 store receipt 内容寻址保存；临时文件 fsync、无覆盖发布、目录 fsync、回读支撑耐久性。同字节 replay 可恢复中断，碰撞字节拒绝。preparation 与 run lease 把一次准备绑定到一个 run；同 run 可以 resume，另一个 run 冲突，完成态不会被误写成新租约。\n\n消费端先 acquireRunLease 和 open，重新校验工件与 certification，然后把 deepFreeze 的 artifact 交给真实 adapter.project，计算 payload hash 并生成 projection receipt。该链不回流 live ProjectContext，也不扫描当前源码补缺字段。Main 的 CertifiedProjectFactsRuntime 确实调用 capture V2、store.open 和 reopenWithAdapter，外层负责实际 adapter 与结束 lease。测试覆盖离线重放、输入漂移拒绝、不可变发布中断重放和投影不改基础认证；这些具体断言不等于所有宿主集成或真实新一次生产运行已经通过。\n\n## 视图与术语\n\n本页手工图描述已核对的关系与关键分叉；F1 也承担所列调用范围的业务纵切（V0）阅读，不能推出未画出的宿主自动调度。F0 文件依赖精选由同页选择集和 TypeScript 导入图生成，不是运行时轨迹。S0/R0 只描述正文指定的 owner、状态和恢复前提。公开 API、全部文件及变更影响见阅读器的对应入口。\n\n`source` 为代码来源，`direct` 为直接绑定调用及断言，`indirect` 为经 helper/fixture 或间接行为的断言，`none` 为明确未覆盖。正文中的“宿主”指真实外层装配，不属于 Core 内部运行时。\n\n## 模块协作与恢复边界深化\n\nartifact、certification、preparation和run lease不是四个可以互换的ID。artifact表达内容地址；相同内容可携带不同accepted配置形成不同certificationBinding；preparation是一次消费准备的opaque身份；run lease只绑定这份preparation。故同工件允许创建另一份preparation，但不能在原preparation上悄悄换run或认证绑定。\n\n存储的恢复语义要按发布阶段读：hardlink之前只可能有temp，之后可能有final而receipt尚缺。重新put不是覆盖写，而是逐项比较同字节并补齐剩余链；碰撞会保留旧final并拒绝。lease completion使用atomic rename，崩溃后同身份重试看见completed就返回completed，不要求再执行一次adapter。这里所有重放均由显式调用触发，无后台自动恢复器。\n\nConsumerPort取得lease之后才open和project，adapter异常不会回退成live ProjectContext，也不自动complete租约。requestMatrix/readiness解决的是已接受输入与请求结果守恒，不替代adapter真实成功或用户生产验收；frozen file/page和inputClosure都只读取工件已有字节，缺输入时必须停止。",
+    "body": "评审需要重看分析时依据的那批文件。只保存目录路径无法抵御后续编辑。Core 记录输入范围、读取内容与结果的身份，再让消费者按同一身份重开。\n\n可以把认证工件理解为一份带来源清单的冻结结果。它证明本次记录覆盖的输入和结果之间的对应关系。它不包含未被选入的任意文件。\n\n## 实现与调用边界\n\n认证入口是 ./project-context-foundation 的 captureCertifiedProjectFactsV2。它先从调用输入取得脱离可变访问器的 scope/requestMatrix 快照，校验已接受 scope、源码绑定和矩阵身份，再进入内部 capture。V1 兼容路径与严格 V2 分开，不能只向旧对象追加字段便获得严格权限。核心输入包括 repository 库存、detail policy、请求计划和宿主端口；Core 负责守恒与身份规则，真实源码读取、Git 快照证明和分析会话由 host ports 接入。\n\n捕获先枚举并读取库存，构建 inventory/detail 与字节 chunks；recording reader 记录请求实际依赖的目录、stat、realpath、配置及负读取。请求执行后 assertComplete，重新观察支持输入与源码终态，漂移即拒绝当前捕获。闭包冻结时记录这轮输出的 replayOutputHash，不在每次 capture 内额外重放一遍；离线 replay 能独立核验，但这个能力不能被写成每次生产捕获已执行第二轮分析。\n\nfactsContentHash、source revision vector、manifest、artifactId 和 certificationBindingHash 按非循环顺序形成。readiness 核对库存、细节、请求、owner 和依赖观察守恒；V2 再核对矩阵实际结果。语言×parser×owner 的代表请求不是每文件每调用的语义证明，缺能力和不适用要保留类型化结果，不能用成功总数掩盖空白。\n\nFileCertifiedProjectFactsStore 仅接受通过 readiness 的工件。chunks、artifact、认证与 store receipt 内容寻址保存；临时文件 fsync、无覆盖发布、目录 fsync、回读支撑耐久性。同字节 replay 可恢复中断，碰撞字节拒绝。preparation 与 run lease 把一次准备绑定到一个 run；同 run 可以 resume，另一个 run 冲突，完成态不会被误写成新租约。\n\n消费端先 acquireRunLease 和 open，重新校验工件与 certification，然后把 deepFreeze 的 artifact 交给真实 adapter.project，计算 payload hash 并生成 projection receipt。该链不回流 live ProjectContext，也不扫描当前源码补缺字段。Main 的 CertifiedProjectFactsRuntime 确实调用 capture V2、store.open 和 reopenWithAdapter，外层负责实际 adapter 与结束 lease。测试覆盖离线重放、输入漂移拒绝、不可变发布中断重放和投影不改基础认证；这些具体断言不等于所有宿主集成或真实新一次生产运行已经通过。\n\n## 视图与术语\n\n本页手工图描述已核对的关系与关键分叉；F1 也承担所列调用范围的业务纵切（V0）阅读，不能推出未画出的宿主自动调度。F0 文件依赖精选由同页选择集和 TypeScript 导入图生成，不是运行时轨迹。S0/R0 只描述正文指定的 owner、状态和恢复前提。公开 API、全部文件及变更影响见阅读器的对应入口。\n\n`source` 为代码来源，`direct` 为直接绑定调用及断言，`indirect` 为经 helper/fixture 或间接行为的断言，`none` 为明确未覆盖。正文中的“宿主”指真实外层装配，不属于 Core 内部运行时。\n\n## 模块协作与恢复边界深化\n\nartifact、certification、preparation和run lease不是四个可以互换的ID。artifact表达内容地址；相同内容可携带不同accepted配置形成不同certificationBinding；preparation是一次消费准备的opaque身份；run lease只绑定这份preparation。故同工件允许创建另一份preparation，但不能在原preparation上悄悄换run或认证绑定。\n\n存储的恢复语义要按发布阶段读：hardlink之前只可能有temp，之后可能有final而receipt尚缺。重新put不是覆盖写，而是逐项比较同字节并补齐剩余链；碰撞会保留旧final并拒绝。lease completion使用atomic rename，崩溃后同身份重试看见completed就返回completed，不要求再执行一次adapter。这里所有重放均由显式调用触发，无后台自动恢复器。\n\nConsumerPort取得lease之后才open和project，adapter异常不会回退成live ProjectContext，也不自动complete租约。requestMatrix/readiness解决的是已接受输入与请求结果守恒，不替代adapter真实成功或用户生产验收；frozen file/page和inputClosure都只读取工件已有字节，缺输入时必须停止。",
     "freshness": "matched"
   },
   {
     "topicId": "09",
-    "title": "计划、宿主任务与可恢复工作流",
-    "question": "分析结束后，什么时候可以清掉恢复点？",
+    "title": "计划与恢复点",
+    "question": "分析结束后，能清掉恢复点吗？",
     "compare": [
       {
         "id": "case-09-1",
@@ -7333,41 +7333,41 @@
     "diagrams": [
       {
         "id": "hw-packet",
-        "title": "ProjectContext事实到有界任务包",
+        "title": "如何把源码线索交给宿主",
         "viewType": "F1",
-        "description": "按真实builder内部调用绘制；briefing与模型执行由宿主另外编排。",
+        "description": "先整理可以定位的证据，再按维度和预算装配任务单元。稳定标识让宿主把完成情况写回对应任务。",
         "nodes": [
           {
             "id": "hwp-input",
-            "label": "ProjectContext presenter输入",
+            "label": "项目上下文",
             "role": "input",
             "path": "src/workflows/surfaces/host-agent/briefing/HostAgentAnalysisPacketBuilder.ts",
             "symbol": "buildHostAgentAnalysisPacketFromProjectContext"
           },
           {
             "id": "hwp-normalize",
-            "label": "规范化事实",
+            "label": "结构化事实",
             "role": "service",
             "path": "src/workflows/surfaces/host-agent/briefing/analysis-packet/ProjectContextNormalize.ts",
             "symbol": "normalizeProjectContextPresenterInput"
           },
           {
             "id": "hwp-candidates",
-            "label": "收集候选refs",
+            "label": "可定位的引用",
             "role": "service",
             "path": "src/workflows/surfaces/host-agent/briefing/HostAgentAnalysisPacketBuilder.ts",
             "symbol": "collectProjectContextCandidates"
           },
           {
             "id": "hwp-units",
-            "label": "按维度预算构造units",
+            "label": "每个维度的任务",
             "role": "projection",
             "path": "src/workflows/surfaces/host-agent/briefing/HostAgentAnalysisPacketBuilder.ts",
             "symbol": "buildProjectContextAnalysisUnit"
           },
           {
             "id": "hwp-progress",
-            "label": "稳定packet与进度seed",
+            "label": "任务包和初始进度",
             "role": "projection",
             "path": "src/workflows/surfaces/host-agent/briefing/HostAgentAnalysisPacketBuilder.ts",
             "symbol": "buildHostAgentAnalysisPacketFromProjectContext"
@@ -7378,7 +7378,7 @@
             "id": "hw-p1",
             "from": "hwp-input",
             "to": "hwp-normalize",
-            "label": "规范presenter输入",
+            "label": "整理输入",
             "kind": "call",
             "source": {
               "path": "src/workflows/surfaces/host-agent/briefing/HostAgentAnalysisPacketBuilder.ts",
@@ -7399,7 +7399,7 @@
             "id": "hw-p2",
             "from": "hwp-normalize",
             "to": "hwp-candidates",
-            "label": "采集可导航证据",
+            "label": "收集证据",
             "kind": "call",
             "source": {
               "path": "src/workflows/surfaces/host-agent/briefing/HostAgentAnalysisPacketBuilder.ts",
@@ -7420,7 +7420,7 @@
             "id": "hw-p3",
             "from": "hwp-candidates",
             "to": "hwp-units",
-            "label": "每个选定维度构造unit",
+            "label": "分配预算",
             "kind": "call",
             "source": {
               "path": "src/workflows/surfaces/host-agent/briefing/HostAgentAnalysisPacketBuilder.ts",
@@ -7441,7 +7441,7 @@
             "id": "hw-p4",
             "from": "hwp-units",
             "to": "hwp-progress",
-            "label": "绑定packetId并产生seed",
+            "label": "绑定任务标识",
             "kind": "call",
             "source": {
               "path": "src/workflows/surfaces/host-agent/briefing/HostAgentAnalysisPacketBuilder.ts",
@@ -7458,41 +7458,41 @@
       {
         "id": "hw-session",
         "format": "sequence",
-        "title": "维度完成到会话恢复",
+        "title": "进度如何跨会话保留",
         "viewType": "S0",
-        "description": "这是单manager正常保存链；R11说明多manager交错写入仍可丢更新。",
+        "description": "完成一个维度会记录报告并通知保存。新管理器重新打开快照时，才能看见实际持久化的进度。",
         "nodes": [
           {
             "id": "hws-manager",
-            "label": "GenerateSessionManager",
+            "label": "会话管理",
             "role": "service",
             "path": "src/workflows/surfaces/host-agent/session/GenerateSession.ts",
             "symbol": "GenerateSessionManager"
           },
           {
             "id": "hws-session",
-            "label": "带onChange的session",
+            "label": "分析会话",
             "role": "state",
             "path": "src/workflows/surfaces/host-agent/session/GenerateSession.ts",
             "symbol": "GenerateSession"
           },
           {
             "id": "hws-report",
-            "label": "维度报告与质量",
+            "label": "维度报告",
             "role": "state",
             "path": "src/workflows/surfaces/host-agent/session/GenerateSession.ts",
             "symbol": "GenerateSession"
           },
           {
             "id": "hws-disk",
-            "label": "active-sessions.json",
+            "label": "本地快照",
             "role": "storage",
             "path": "src/workflows/surfaces/host-agent/session/GenerateSession.ts",
             "symbol": "GenerateSessionManager"
           },
           {
             "id": "hws-reload",
-            "label": "新manager恢复",
+            "label": "新会话",
             "role": "state",
             "path": "src/workflows/surfaces/host-agent/session/GenerateSession.ts",
             "symbol": "GenerateSessionManager"
@@ -7503,7 +7503,7 @@
             "id": "hw-s1",
             "from": "hws-manager",
             "to": "hws-session",
-            "label": "创建并绑定保存回调",
+            "label": "绑定保存操作",
             "kind": "binding",
             "source": {
               "path": "src/workflows/surfaces/host-agent/session/GenerateSession.ts",
@@ -7525,7 +7525,7 @@
             "id": "hw-s2",
             "from": "hws-session",
             "to": "hws-report",
-            "label": "标记完成并记录报告",
+            "label": "记录完成",
             "kind": "state",
             "source": {
               "path": "src/workflows/surfaces/host-agent/session/GenerateSession.ts",
@@ -7547,7 +7547,7 @@
             "id": "hw-s3",
             "from": "hws-report",
             "to": "hws-disk",
-            "label": "onChange快照rename",
+            "label": "替换快照",
             "kind": "state",
             "source": {
               "path": "src/workflows/surfaces/host-agent/session/GenerateSession.ts",
@@ -7569,7 +7569,7 @@
             "id": "hw-s4",
             "from": "hws-disk",
             "to": "hws-reload",
-            "label": "读快照并还原session",
+            "label": "重开进度",
             "kind": "recovery",
             "source": {
               "path": "src/workflows/surfaces/host-agent/session/GenerateSession.ts",
@@ -7591,9 +7591,9 @@
       },
       {
         "id": "hw-checkpoints",
-        "title": "耐久结果成功后才能清理恢复点",
+        "title": "清理的两个前提",
         "viewType": "R0",
-        "description": "snapshot和report分别保存；任一失败或跳过保留当前session检查点。",
+        "description": "快照和报告都保存后，只清理本会话的恢复点。保存失败或跳过时保留它们，供调用方核对。",
         "nodes": [
           {
             "id": "hwc-start",
@@ -7720,8 +7720,8 @@
       },
       {
         "id": "hw-plan-modes",
-        "title": "full与rescan共享计划如何选择扫描和清理边界",
-        "description": "全部为计划构造调用与字段投影；图中没有实际删除/扫描动作。full-reset guard只保护计划边界，宿主执行另有责任。",
+        "title": "全量和增量计划差在哪里",
+        "description": "全量计划先确认扫描根与清理边界。重扫计划要看本次意图选择的范围，不能单凭名称推断只扫描变化文件。",
         "viewType": "F1",
         "nodes": [
           {
@@ -7933,8 +7933,8 @@
       },
       {
         "id": "strict-plan-compilation",
-        "title": "完整严格计划：校验、完整分母与上限拒绝",
-        "description": "这些边都在 compileColdStartPlan 内，表示真实调用或返回数据；它不会执行 schedule，也不把超限输入裁剪为 first-N。",
+        "title": "严格计划为什么会被拒绝",
+        "description": "先列齐每个范围要回答的问题，再核对执行能力和硬预算。需要的工作超过上限会停止，不能用截取前几项冒充全量。",
         "viewType": "F1",
         "nodes": [
           {
@@ -8665,13 +8665,13 @@
       }
     ],
     "path": "maps/09-planning-host-workflows/README.md",
-    "body": "Core 把分析范围整理为任务包，宿主执行分析。每完成一个维度都可以保存检查点。结束时还要分别确认结果快照和报告，这样才能判断中断后应从哪里继续。\n\n## 两条路线与真实边界\n\n本专题连接计划事实、普通host-agent任务和工作流持久化。严格生产的完整分母、独立评审与authority另见专题15；普通维度target、quality score、coverage grade与CompletenessCritic均为建议，不能替代严格生产授权。Core提供可运行的采集、投影、会话、覆盖账本和保存逻辑；模型调用、工具执行、MCP、文件投递与外层调度仍归宿主。\n\ncollectPlanProjectContext在同一个ProjectContext session中采集space→repo→map，再按配置选少量文件细节。模块seed来自repo的canonical partition；maxFiles只限制扫描库存，不能用它偷偷截断模块划分。收集回执分别记录截断、过滤、缺口与来源。full与incremental计划由buildGenerateWorkflowPlanParts汇合，full-reset的清理根和扫描根不同；ProjectScope成员源码根不能成为误删清理目标。\n\n## 面向宿主的任务投影\n\nHostAgentAnalysisPacketBuilder消费presenter input和维度清单，归一事实、收集候选refs、按maxUnits投影units，再聚合requiredReadSet、structuralEvidenceRefs与progressSeed。稳定键包括scope、文件、符号和范围；shortAlias只用于展示搜索。遗漏通过budget表达，不把提示预算当全事实分母。MissionBriefing提供技术栈、维度SOP与submission contract，旧snapshot没有的数据保持空值，不生成假调用图。\n\nMain的ProjectContextWorkflowFacts真实把同一presenterInput交给briefing与packet两个builder。两个产物并列服务宿主，Core中没有一条“briefing必然执行agent”的调用。图只展示实际builder调用，宿主编排在consumer证据中说明。\n\n## 会话、落盘与恢复\n\nGenerateSessionManager按项目管理阻塞lease，创建前重读存储并拒绝未过期同项目session；session维护维度报告、候选提交和跨维度hint。markDimensionComplete拒绝未知维度，写入sessionStore、提取负空间信号并计算质量，再触发onChange。配置dataRoot时manager将完整快照写临时文件再rename至active-sessions.json；未配置存储时是内存会话。重启后恢复同一session id和报告。\n\nR11已确认：两个manager持有同一session时，普通onChange写前不重新加载磁盘、无revision CAS或共享写锁；顺序交错更新也可能丢另一manager已完成维度。rename仅避免半写，不解决丢更新。既有“createSession触发reload后再写”测试不能证明普通onChange多writer安全，当前Atlas保留此限制，不修复产品。\n\n最终persistWorkflowResult先保存snapshot，再写report。只有snapshot=saved且report非null时才清理当前session的DimensionCheckpoint；失败或跳过保留检查点并记录重试诊断，其他session不受影响。它不是跨SQLite/JSON/检查点的一次事务，因此恢复者须检查每项实际结果后重试。CoverageLedgerAdvisor和CompletenessCritic仍返回建议，不自动派工、不阻止完成，也不授权发布。\n\n## 视图与术语\n\n本页手工图描述已核对的关系与关键分叉；F1 也承担所列调用范围的业务纵切（V0）阅读，不能推出未画出的宿主自动调度。F0 文件依赖精选由同页选择集和 TypeScript 导入图生成，不是运行时轨迹。S0/R0 只描述正文指定的 owner、状态和恢复前提。公开 API、全部文件及变更影响见阅读器的对应入口。\n\n`source` 为代码来源，`direct` 为直接绑定调用及断言，`indirect` 为经 helper/fixture 或间接行为的断言，`none` 为明确未覆盖。正文中的“宿主”指真实外层装配，不属于 Core 内部运行时。\n\n## 模块协作与恢复边界深化\n\n计划对象表达将要做什么，不能替代已经扫描或清理的结果。full与incremental两个公开wrapper都会调用buildGenerateWorkflowPlanParts，但full固定清理意图full-reset与scan.incremental=false；rescan wrapper的mode虽然叫incremental，force意图仍输出incremental=false。图中清理节点因此是计划字段，不是文件系统操作。host-agent full以dataRoot为清理根，可把扫描根规范到ProjectScope controlRoot，并仅列成员sourceFolders；legacy executor标签只是兼容输入，不意味着Core实现internal agent。\n\n计划事实还有两个分母：repo canonical partition和受maxFiles限制的扫描库存。前者不随后者硬截断，否则小预算会让真实模块消失。collection分别记录partitionTruncated、sourceScanTruncated、dropped与filtered。docs-only没有module seeds时可以contextStatus=complete且gaps为空；只有确有代码却缺模块、或seed有而详情无，才进入对应gap。applyPlanSelection的基础shape验证也不能替代阶段要求或严格生产计划验证，宿主必须选择正确入口。\n\n会话与checkpoint是不同恢复面。GenerateSession保存lease、累计维度和submission evidence；DimensionCheckpoint按维度文件保存可恢复片段，默认24小时，仅承担文件读写，外层负责同一planSelection内消费。checkpoint save失败会记录告警但不抛出，load损坏文件直接略过，因而调用成功或空Map都不是完整耐久证明。最终结果先写snapshot再写report，二者都成功才删当前session的checkpoint；失败后部分结果可以已存在，重试应看返回状态而不是重建所有工作。\n\nR11仍要求明确：同dataRoot多manager的普通onChange可能覆盖另一writer状态。rename只能避免半写，当前不存在revision CAS和增量合并。文档只能说明现状与恢复owner，不自动修复/重写会话，也不把普通coverage/quality建议升级为严格生产授权。\n\n## 严格规划与普通任务选择的分界\n\n`applyPlanSelection` 与 `compileColdStartPlan` 服务不同目标。普通计划是任务选择投影；严格编译器核对 registry、配置来源和已接受 cognition，再建立完整 module×dimension cell universe 与 required fact applicability。未适用的cell保留为excluded，已适用但缺backend的义务会阻断编译；不能靠只保留成功部分得到“完整”。\n\n事实义务以 family、capability、canonical subject、analysis scale 和 complete-frozen-subject 去重，共享同一subject的cell不必重复抓取。完整schedule超过factQueryObligationCap时抛MINING_SCALE_UNSUPPORTED；该上限与module/cell wire bound都属于拒绝门，不是第一批N条的截断参数。编译输出仅提供冻结计划，后续冻结字节执行、语义观察与独立评审均是显式下一步。参见业务旅程J03。",
+    "body": "每完成一个分析维度，宿主都可以留下进度。结束时还要分别保存结果快照和报告。缺少其中一项，就仍然有需要恢复的工作。\n\n计划描述接下来要分析什么。会话记录这次实际做到了哪里。检查点供中断恢复，结果快照和报告供之后查阅，它们的用途不同。\n\n## 两条路线与真实边界\n\n本专题连接计划事实、普通host-agent任务和工作流持久化。严格生产的完整分母、独立评审与authority另见专题15；普通维度target、quality score、coverage grade与CompletenessCritic均为建议，不能替代严格生产授权。Core提供可运行的采集、投影、会话、覆盖账本和保存逻辑；模型调用、工具执行、MCP、文件投递与外层调度仍归宿主。\n\ncollectPlanProjectContext在同一个ProjectContext session中采集space→repo→map，再按配置选少量文件细节。模块seed来自repo的canonical partition；maxFiles只限制扫描库存，不能用它偷偷截断模块划分。收集回执分别记录截断、过滤、缺口与来源。full与incremental计划由buildGenerateWorkflowPlanParts汇合，full-reset的清理根和扫描根不同；ProjectScope成员源码根不能成为误删清理目标。\n\n## 面向宿主的任务投影\n\nHostAgentAnalysisPacketBuilder消费presenter input和维度清单，归一事实、收集候选refs、按maxUnits投影units，再聚合requiredReadSet、structuralEvidenceRefs与progressSeed。稳定键包括scope、文件、符号和范围；shortAlias只用于展示搜索。遗漏通过budget表达，不把提示预算当全事实分母。MissionBriefing提供技术栈、维度SOP与submission contract，旧snapshot没有的数据保持空值，不生成假调用图。\n\nMain的ProjectContextWorkflowFacts真实把同一presenterInput交给briefing与packet两个builder。两个产物并列服务宿主，Core中没有一条“briefing必然执行agent”的调用。图只展示实际builder调用，宿主编排在consumer证据中说明。\n\n## 会话、落盘与恢复\n\nGenerateSessionManager按项目管理阻塞lease，创建前重读存储并拒绝未过期同项目session；session维护维度报告、候选提交和跨维度hint。markDimensionComplete拒绝未知维度，写入sessionStore、提取负空间信号并计算质量，再触发onChange。配置dataRoot时manager将完整快照写临时文件再rename至active-sessions.json；未配置存储时是内存会话。重启后恢复同一session id和报告。\n\nR11已确认：两个manager持有同一session时，普通onChange写前不重新加载磁盘、无revision CAS或共享写锁；顺序交错更新也可能丢另一manager已完成维度。rename仅避免半写，不解决丢更新。既有“createSession触发reload后再写”测试不能证明普通onChange多writer安全，当前Atlas保留此限制，不修复产品。\n\n最终persistWorkflowResult先保存snapshot，再写report。只有snapshot=saved且report非null时才清理当前session的DimensionCheckpoint；失败或跳过保留检查点并记录重试诊断，其他session不受影响。它不是跨SQLite/JSON/检查点的一次事务，因此恢复者须检查每项实际结果后重试。CoverageLedgerAdvisor和CompletenessCritic仍返回建议，不自动派工、不阻止完成，也不授权发布。\n\n## 视图与术语\n\n本页手工图描述已核对的关系与关键分叉；F1 也承担所列调用范围的业务纵切（V0）阅读，不能推出未画出的宿主自动调度。F0 文件依赖精选由同页选择集和 TypeScript 导入图生成，不是运行时轨迹。S0/R0 只描述正文指定的 owner、状态和恢复前提。公开 API、全部文件及变更影响见阅读器的对应入口。\n\n`source` 为代码来源，`direct` 为直接绑定调用及断言，`indirect` 为经 helper/fixture 或间接行为的断言，`none` 为明确未覆盖。正文中的“宿主”指真实外层装配，不属于 Core 内部运行时。\n\n## 模块协作与恢复边界深化\n\n计划对象表达将要做什么，不能替代已经扫描或清理的结果。full与incremental两个公开wrapper都会调用buildGenerateWorkflowPlanParts，但full固定清理意图full-reset与scan.incremental=false；rescan wrapper的mode虽然叫incremental，force意图仍输出incremental=false。图中清理节点因此是计划字段，不是文件系统操作。host-agent full以dataRoot为清理根，可把扫描根规范到ProjectScope controlRoot，并仅列成员sourceFolders；legacy executor标签只是兼容输入，不意味着Core实现internal agent。\n\n计划事实还有两个分母：repo canonical partition和受maxFiles限制的扫描库存。前者不随后者硬截断，否则小预算会让真实模块消失。collection分别记录partitionTruncated、sourceScanTruncated、dropped与filtered。docs-only没有module seeds时可以contextStatus=complete且gaps为空；只有确有代码却缺模块、或seed有而详情无，才进入对应gap。applyPlanSelection的基础shape验证也不能替代阶段要求或严格生产计划验证，宿主必须选择正确入口。\n\n会话与checkpoint是不同恢复面。GenerateSession保存lease、累计维度和submission evidence；DimensionCheckpoint按维度文件保存可恢复片段，默认24小时，仅承担文件读写，外层负责同一planSelection内消费。checkpoint save失败会记录告警但不抛出，load损坏文件直接略过，因而调用成功或空Map都不是完整耐久证明。最终结果先写snapshot再写report，二者都成功才删当前session的checkpoint；失败后部分结果可以已存在，重试应看返回状态而不是重建所有工作。\n\nR11仍要求明确：同dataRoot多manager的普通onChange可能覆盖另一writer状态。rename只能避免半写，当前不存在revision CAS和增量合并。文档只能说明现状与恢复owner，不自动修复/重写会话，也不把普通coverage/quality建议升级为严格生产授权。\n\n## 严格规划与普通任务选择的分界\n\n`applyPlanSelection` 与 `compileColdStartPlan` 服务不同目标。普通计划是任务选择投影；严格编译器核对 registry、配置来源和已接受 cognition，再建立完整 module×dimension cell universe 与 required fact applicability。未适用的cell保留为excluded，已适用但缺backend的义务会阻断编译；不能靠只保留成功部分得到“完整”。\n\n事实义务以 family、capability、canonical subject、analysis scale 和 complete-frozen-subject 去重，共享同一subject的cell不必重复抓取。完整schedule超过factQueryObligationCap时抛MINING_SCALE_UNSUPPORTED；该上限与module/cell wire bound都属于拒绝门，不是第一批N条的截断参数。编译输出仅提供冻结计划，后续冻结字节执行、语义观察与独立评审均是显式下一步。参见业务旅程J03。",
     "freshness": "matched"
   },
   {
     "topicId": "10",
-    "title": "知识创作与持久化",
-    "question": "约定已经写进文件，为什么还搜不到？",
+    "title": "知识写入与同步",
+    "question": "约定已经写进文件，为什么搜不到？",
     "compare": [
       {
         "id": "case-10-1",
@@ -8829,9 +8829,9 @@
       {
         "id": "knowledge-lifecycle",
         "format": "state",
-        "title": "一条知识可以转到哪些状态？",
+        "title": "候选怎样成为正式知识",
         "viewType": "S0",
-        "description": "六个状态、十四种合法转移。箭头只表示允许的方向。具体命令还要核对内容、权限或检索条件。暂存同时属于候选集合与可消费集合。",
+        "description": "待审核的条目可以直接发布，也可以先暂存。暂存条目已经能被部分功能使用。箭头表示允许的方向，具体操作还要满足内容和检索条件。",
         "nodes": [
           {
             "id": "pending",
@@ -9108,9 +9108,9 @@
       },
       {
         "id": "knowledge-create",
-        "title": "知识创建的文件优先提交",
+        "title": "为什么先写文件再建索引",
         "viewType": "F1",
-        "description": "已准备实体进入提交协调器；文件和SQLite按顺序写入，成功之后才运行衍生效果。",
+        "description": "正文保存后再写数据库，随后核对读回的条目 ID。只有主写入已确认，才继续更新关系、记录审计和通知其他服务。",
         "nodes": [
           {
             "id": "service",
@@ -9275,9 +9275,9 @@
       },
       {
         "id": "knowledge-recovery",
-        "title": "文件与数据库分歧的显式恢复",
+        "title": "在哪一步失败，决定怎样恢复",
         "viewType": "R0",
-        "description": "文件失败阻断DB；文件成功后的分歧保留真相，恢复由外部显式选择，协调器不自动同步。",
+        "description": "文件被拒绝时还没提交数据库。文件已保存、索引却失败时，应保留文件，按分歧错误给出的身份核对并显式同步。",
         "nodes": [
           {
             "id": "commit",
@@ -9450,48 +9450,48 @@
       },
       {
         "id": "r3-authoring-and-sync-effects",
-        "title": "校验、创建与同步的不同完成边界",
-        "description": "本图展开普通创作门和sync后置维护；不重复旧file-first图，也不声称Gateway失败会自动sync。",
+        "title": "校验、创建和后续维护各确认什么",
+        "description": "批量提交会逐项检查，前一项成功不会因为后一项被拒绝而消失。创建后还有质量评估，显式同步后还可能需要向量维护。",
         "viewType": "A1",
         "nodes": [
           {
             "id": "gw",
-            "label": "普通批次Gateway",
+            "label": "批量提交",
             "role": "service"
           },
           {
             "id": "validator",
-            "label": "结构/内容/唯一性",
+            "label": "内容和重复检查",
             "role": "service"
           },
           {
             "id": "rejected",
-            "label": "单项rejected",
+            "label": "拒绝该条",
             "role": "failure"
           },
           {
             "id": "create",
-            "label": "KnowledgeService.create",
+            "label": "逐条创建",
             "role": "service"
           },
           {
             "id": "quality",
-            "label": "后置质量评分",
+            "label": "质量评分",
             "role": "effect"
           },
           {
             "id": "sync",
-            "label": "宿主显式syncAll",
+            "label": "显式同步",
             "role": "boundary"
           },
           {
             "id": "db",
-            "label": "逐文件DB索引同步",
+            "label": "更新数据库索引",
             "role": "persistence"
           },
           {
             "id": "vector",
-            "label": "后置权威向量维护",
+            "label": "向量维护",
             "role": "effect"
           }
         ],
@@ -9500,7 +9500,7 @@
             "id": "K3-E1",
             "from": "gw",
             "to": "validator",
-            "label": "先验证每个候选",
+            "label": "先校验",
             "kind": "call",
             "source": {
               "path": "src/service/knowledge/RecipeProductionGateway.ts",
@@ -9519,9 +9519,9 @@
           },
           {
             "id": "K3-E2",
-            "from": "gw",
+            "from": "validator",
             "to": "rejected",
-            "label": "校验不通过归类",
+            "label": "校验失败",
             "kind": "state",
             "source": {
               "path": "src/service/knowledge/RecipeProductionGateway.ts",
@@ -9540,9 +9540,9 @@
           },
           {
             "id": "K3-E3",
-            "from": "gw",
+            "from": "validator",
             "to": "create",
-            "label": "合格项逐个创建",
+            "label": "校验通过",
             "kind": "call",
             "source": {
               "path": "src/service/knowledge/RecipeProductionGateway.ts",
@@ -9561,9 +9561,9 @@
           },
           {
             "id": "K3-E4",
-            "from": "gw",
+            "from": "create",
             "to": "quality",
-            "label": "created之后尝试评分",
+            "label": "写入后评分",
             "kind": "call",
             "source": {
               "path": "src/service/knowledge/RecipeProductionGateway.ts",
@@ -9584,7 +9584,7 @@
             "id": "K3-E5",
             "from": "sync",
             "to": "db",
-            "label": "先同步Markdown到DB",
+            "label": "扫描文件",
             "kind": "call",
             "source": {
               "path": "src/service/knowledge/KnowledgeSyncService.ts",
@@ -9603,9 +9603,9 @@
           },
           {
             "id": "K3-E6",
-            "from": "sync",
+            "from": "db",
             "to": "vector",
-            "label": "DB同步后await维护",
+            "label": "索引更新后",
             "kind": "call",
             "source": {
               "path": "src/service/knowledge/KnowledgeSyncService.ts",
@@ -9626,9 +9626,9 @@
       },
       {
         "id": "knowledge-delete-recovery",
-        "title": "删除失败后先确定哪一段已完成",
+        "title": "删除失败后先确认主记录是否存在",
         "viewType": "R0",
-        "description": "只画fileStore已注入路径；文件、referrer、目标/FK事务、审计、事件并非一个事务。恢复箭头由调用者显式执行。",
+        "description": "文件删除后要清理反向引用和数据库记录。若失败发生在后续通知阶段，重试删除已经无法修复通知。",
         "nodes": [
           {
             "id": "d1",
@@ -9917,9 +9917,9 @@
       },
       {
         "id": "knowledge-sync-post-maintenance",
-        "title": "syncAll先改变DB，再等待独立维护",
+        "title": "同步返回后还要看哪份报告",
         "viewType": "R0",
-        "description": "completed仅表示维护调用返回。reject与resolve-failed是不同分支；真实store恢复由单独标注的fixture接线验证。",
+        "description": "数据库同步先发生。后续维护返回只代表调用结束，实际索引状态还要读维护报告和存储。同一次扫描中的读取异常也要单独检查。",
         "nodes": [
           {
             "id": "s1",
@@ -11041,13 +11041,13 @@
       }
     ],
     "path": "maps/10-knowledge-authoring-persistence/README.md",
-    "body": "以“网络请求设置超时”为例，宿主先提交候选。知识服务检查内容和重复标题，再根据置信度决定初始状态。启用文件存储时，Markdown 保存正文，SQLite 提供查询索引。正式发布和检索可用性还需要分别确认。\n\n## 入口、输入与责任\n\n公开入口是 `@alembic/core/knowledge`。`RecipeProductionGateway.create` 接收来源、items及策略选项，先做统一结构/唯一性校验，再做去重、相似度与融合；普通 `KnowledgeService.create` 也可直接被消费，不能画成所有创建必经Gateway。服务接收wire实体及userId，检查标题冲突、构造pending实体、运行提交Hook，再由ConfidenceRouter选择staging/pending/deprecated。严格生产的prepared写入与普通创建有不同准入凭据，详见专题15。\n\n## 主持久化与衍生效果\n\n`commitKnowledgeWrite`拥有提交顺序。注入fileStore时先调用同步文件端口，之后才执行异步repository闭包并检查读回id。`KnowledgeFileWriter`核对目标所有权，设置sourceFile，序列化完整Markdown，采用临时文件、文件fsync、rename、目录fsync；新路径耐久后才清理旧路径。Markdown是此模式的知识内容真相；SQLite仍有独立业务数据，不能把整库叫作缓存。外层KnowledgeModule真实注入repository、writer、Hook和eventBus。\n\n服务在持久化之后投射relations、提交审计、触发创建Hook和knowledge:changed。自动关系发现与创建Hook含best-effort异步分支；它们不属于文件加数据库的跨资源原子事务。文件写入失败转成FileWriteError，DB闭包不执行。文件已成功而DB抛错或读回身份不符会保留文件并抛DivergenceError。没有fileStore时是显式legacy DB-only分支，保留旧null与后续错误/审计顺序。\n\n## 分歧恢复与限制\n\nDivergenceError中的operation/reconcileVia决定恢复分流。仅当create/update等persist路径保留原文件真相时，调用者排除DB故障后显式sync/syncAll；knowledge.delete分歧需确认主行仍在再同IDdelete，详见删除操作卡。sync/syncAll的扫描路径为：扫描candidates/recipes，解析wire与hash，经RawDbSyncAdapter upsert索引，报告手改与孤儿。syncAll另行await可选的权威向量维护；它不能依赖此处没有发出的服务事件。部分读取/解析错误可跳过并报告，审计持久化错误继续上抛。\n\n既有真实SQLite/Markdown测试覆盖文件拒绝和三种DB故障恢复；读回错误id分支尚未见对应具体case，不冒充完整覆盖。来源解析的symlink边界问题R02仍在专题02记录。上述覆盖描述属于2026-10-22源码复核；0.3新增V06/V07的实际范围见独立证据记录，产品缺陷未修复。\n\n## 视图与术语\n\n本页手工图描述已核对的关系与关键分叉；F1 也承担所列调用范围的业务纵切（V0）阅读，不能推出未画出的宿主自动调度。F0 文件依赖精选由同页选择集和 TypeScript 导入图生成，不是运行时轨迹。S0/R0 只描述正文指定的 owner、状态和恢复前提。公开 API、全部文件及变更影响见阅读器的对应入口。\n\n`source` 为代码来源，`direct` 为直接绑定调用及断言，`indirect` 为经 helper/fixture 或间接行为的断言，`none` 为明确未覆盖。正文中的“宿主”指真实外层装配，不属于 Core 内部运行时。\n\n## 模块协作与恢复边界深化\n\n候选验证、服务创建和同步是三个用例边界。统一校验器同时返回结构诊断与含唯一性的最终结果；Gateway按候选收集拒绝/创建，不提供整批事务。普通融合建议故障会退回直接提交，质量评分故障可保留created，因此返回集合需要逐项理解。服务提交前的Hook block与提交后的关系/审计/事件不是同一阶段。同步是对Markdown内容的索引重建，逐文件前进；审计失败上抛，其余文件错误可跳过，后续孤儿扫描仍运行。syncAll在这些DB变更之后才等待向量维护。恢复必须先区分“未进入写入”“文件/DB分歧”“主数据已变而衍生失败”，而不是收到异常就重建全部或再次create。该段形成于2026-10-22源码复核；mock gateway测试仅证明策略分支，后续V06/V07按各自运行范围单列。\n\n[FigJam：知识写入与显式恢复](https://www.figma.com/board/NFOhWgtow19Hss7laEFzpC)是本页创建/更新路径的辅助总览，覆盖文件优先、DB分歧与调用者显式sync；不将其扩展到删除、批次补偿或后置衍生效果的事务保证。仓库图与源码锚点是维护依据。\n\n## 0.3 删除与同步恢复操作\n\n删除是独立操作，见[删除阅读路径](../../journeys/j05.md)。不能把create分歧的sync建议套用到已删除文件的DB cleanup。审计失败只warn，事件listener抛错则可能发生在主行已无之后；先读回当前真相。\n\nsyncAll先改DB，再等待注入维护。completed只表示端口resolve，未知业务report可能失败；reject则没有SyncAllReport而DB效果保留。V07分别给真实HNSW恢复、resolve-failed合同、短暂读取失败与真实缺文件对照。fixture把reconcileIndex.errors转reject的策略有单独说明，不声称当前宿主必然抛错。",
+    "body": "把“网络请求设置超时”提交后，团队至少关心三件事。正文有没有保存，条目到了什么状态，检索现在能否返回它。每一项都有自己的确认方式。\n\n启用文件存储时，Markdown 保存正文，SQLite 为查询建立索引。提交成功后还可能需要审核和发布。使用向量搜索时，再核对当前可见的向量版本。\n\n## 入口、输入与责任\n\n公开入口是 `@alembic/core/knowledge`。`RecipeProductionGateway.create` 接收来源、items及策略选项，先做统一结构/唯一性校验，再做去重、相似度与融合；普通 `KnowledgeService.create` 也可直接被消费，不能画成所有创建必经Gateway。服务接收wire实体及userId，检查标题冲突、构造pending实体、运行提交Hook，再由ConfidenceRouter选择staging/pending/deprecated。严格生产的prepared写入与普通创建有不同准入凭据，详见专题15。\n\n## 主持久化与衍生效果\n\n`commitKnowledgeWrite`拥有提交顺序。注入fileStore时先调用同步文件端口，之后才执行异步repository闭包并检查读回id。`KnowledgeFileWriter`核对目标所有权，设置sourceFile，序列化完整Markdown，采用临时文件、文件fsync、rename、目录fsync；新路径耐久后才清理旧路径。Markdown是此模式的知识内容真相；SQLite仍有独立业务数据，不能把整库叫作缓存。外层KnowledgeModule真实注入repository、writer、Hook和eventBus。\n\n服务在持久化之后投射relations、提交审计、触发创建Hook和knowledge:changed。自动关系发现与创建Hook含best-effort异步分支；它们不属于文件加数据库的跨资源原子事务。文件写入失败转成FileWriteError，DB闭包不执行。文件已成功而DB抛错或读回身份不符会保留文件并抛DivergenceError。没有fileStore时是显式legacy DB-only分支，保留旧null与后续错误/审计顺序。\n\n## 分歧恢复与限制\n\nDivergenceError中的operation/reconcileVia决定恢复分流。仅当create/update等persist路径保留原文件真相时，调用者排除DB故障后显式sync/syncAll；knowledge.delete分歧需确认主行仍在再同IDdelete，详见删除操作卡。sync/syncAll的扫描路径为：扫描candidates/recipes，解析wire与hash，经RawDbSyncAdapter upsert索引，报告手改与孤儿。syncAll另行await可选的权威向量维护；它不能依赖此处没有发出的服务事件。部分读取/解析错误可跳过并报告，审计持久化错误继续上抛。\n\n既有真实SQLite/Markdown测试覆盖文件拒绝和三种DB故障恢复；读回错误id分支尚未见对应具体case，不冒充完整覆盖。来源解析的symlink边界问题R02仍在专题02记录。上述覆盖描述属于2026-10-22源码复核；0.3新增V06/V07的实际范围见独立证据记录，产品缺陷未修复。\n\n## 视图与术语\n\n本页手工图描述已核对的关系与关键分叉；F1 也承担所列调用范围的业务纵切（V0）阅读，不能推出未画出的宿主自动调度。F0 文件依赖精选由同页选择集和 TypeScript 导入图生成，不是运行时轨迹。S0/R0 只描述正文指定的 owner、状态和恢复前提。公开 API、全部文件及变更影响见阅读器的对应入口。\n\n`source` 为代码来源，`direct` 为直接绑定调用及断言，`indirect` 为经 helper/fixture 或间接行为的断言，`none` 为明确未覆盖。正文中的“宿主”指真实外层装配，不属于 Core 内部运行时。\n\n## 模块协作与恢复边界深化\n\n候选验证、服务创建和同步是三个用例边界。统一校验器同时返回结构诊断与含唯一性的最终结果；Gateway按候选收集拒绝/创建，不提供整批事务。普通融合建议故障会退回直接提交，质量评分故障可保留created，因此返回集合需要逐项理解。服务提交前的Hook block与提交后的关系/审计/事件不是同一阶段。同步是对Markdown内容的索引重建，逐文件前进；审计失败上抛，其余文件错误可跳过，后续孤儿扫描仍运行。syncAll在这些DB变更之后才等待向量维护。恢复必须先区分“未进入写入”“文件/DB分歧”“主数据已变而衍生失败”，而不是收到异常就重建全部或再次create。该段形成于2026-10-22源码复核；mock gateway测试仅证明策略分支，后续V06/V07按各自运行范围单列。\n\n[FigJam：知识写入与显式恢复](https://www.figma.com/board/NFOhWgtow19Hss7laEFzpC)是本页创建/更新路径的辅助总览，覆盖文件优先、DB分歧与调用者显式sync；不将其扩展到删除、批次补偿或后置衍生效果的事务保证。仓库图与源码锚点是维护依据。\n\n## 0.3 删除与同步恢复操作\n\n删除是独立操作，见[删除阅读路径](../../journeys/j05.md)。不能把create分歧的sync建议套用到已删除文件的DB cleanup。审计失败只warn，事件listener抛错则可能发生在主行已无之后；先读回当前真相。\n\nsyncAll先改DB，再等待注入维护。completed只表示端口resolve，未知业务report可能失败；reject则没有SyncAllReport而DB效果保留。V07分别给真实HNSW恢复、resolve-failed合同、短暂读取失败与真实缺文件对照。fixture把reconcileIndex.errors转reject的策略有单独说明，不声称当前宿主必然抛错。",
     "freshness": "matched"
   },
   {
     "topicId": "11",
-    "title": "检索与RecipeContext",
-    "question": "向量命中了，为什么结果里没有这条约定？",
+    "title": "搜索与结果筛选",
+    "question": "向量命中了，结果里为什么没有它？",
     "compare": [
       {
         "id": "case-11-1",
@@ -11148,44 +11148,44 @@
     "diagrams": [
       {
         "id": "retrieval-live-truth",
-        "title": "召回、真相过滤与有界补窗",
+        "title": "候选如何变成可用结果",
         "viewType": "F1",
-        "description": "policy拥有补窗，retriever提供候选，projector从当前知识真相确认身份与过滤；查询不写向量。",
+        "description": "先按身份去重，再读取当前条目并过滤。如果结果还不够，下一轮可以扩大范围，但不会越过预算。",
         "nodes": [
           {
             "id": "policy",
-            "label": "检索策略\nKnowledgeRetrievalPolicy",
+            "label": "检索策略",
             "role": "coordinator",
             "path": "src/service/search/KnowledgeRetrieval.ts",
             "symbol": "KnowledgeRetrievalPolicy"
           },
           {
             "id": "retriever",
-            "label": "召回准备\nHybridCandidateRetriever",
+            "label": "准备查询",
             "role": "service",
             "path": "src/service/search/KnowledgeRetrieval.ts",
             "symbol": "HybridCandidateRetriever"
           },
           {
             "id": "lanes",
-            "label": "dense与sparse候选",
+            "label": "关键词和向量候选",
             "role": "port"
           },
           {
             "id": "projector",
-            "label": "知识投影\nKnowledgeTruthProjector",
+            "label": "筛选候选",
             "role": "service",
             "path": "src/service/search/KnowledgeRetrieval.ts",
             "symbol": "KnowledgeTruthProjector"
           },
           {
             "id": "truth",
-            "label": "当前知识实体\ntruth.findByIds",
+            "label": "当前知识记录",
             "role": "persistence"
           },
           {
             "id": "window",
-            "label": "排名稳定/耗尽/预算\n否则补窗",
+            "label": "决定是否继续",
             "role": "state"
           }
         ],
@@ -11194,7 +11194,7 @@
             "id": "RT-01",
             "from": "policy",
             "to": "retriever",
-            "label": "prepare查询会话",
+            "label": "建立会话",
             "kind": "call",
             "source": {
               "path": "src/service/search/KnowledgeRetrieval.ts",
@@ -11215,7 +11215,7 @@
             "id": "RT-02",
             "from": "policy",
             "to": "lanes",
-            "label": "collect当前窗口",
+            "label": "取一批候选",
             "kind": "call",
             "source": {
               "path": "src/service/search/KnowledgeRetrieval.ts",
@@ -11236,7 +11236,7 @@
             "id": "RT-03",
             "from": "policy",
             "to": "projector",
-            "label": "投影候选与过滤条件",
+            "label": "提供过滤条件",
             "kind": "call",
             "source": {
               "path": "src/service/search/KnowledgeRetrieval.ts",
@@ -11257,7 +11257,7 @@
             "id": "RT-04",
             "from": "projector",
             "to": "truth",
-            "label": "按去重Recipe身份回读",
+            "label": "按条目编号回读",
             "kind": "call",
             "source": {
               "path": "src/service/search/KnowledgeRetrieval.ts",
@@ -11278,7 +11278,7 @@
             "id": "RT-05",
             "from": "policy",
             "to": "window",
-            "label": "检查排名与预算终态",
+            "label": "检查排名和预算",
             "kind": "state",
             "source": {
               "path": "src/service/search/KnowledgeRetrieval.ts",
@@ -11299,7 +11299,7 @@
             "id": "RT-06",
             "from": "window",
             "to": "policy",
-            "label": "窗口翻倍但不超预算",
+            "label": "预算内扩大范围",
             "kind": "state",
             "source": {
               "path": "src/service/search/KnowledgeRetrieval.ts",
@@ -11320,8 +11320,8 @@
       },
       {
         "id": "r3-retrieval-stop-and-degrade",
-        "title": "检索中的降级与停止",
-        "description": "区分健康lane继续、truth失败空集、取消抛错与预算有界返回。",
+        "title": "有一路失败时还能回答吗？",
+        "description": "一路召回失败时仍可以使用另一路。当前记录无法核对时不交出原始命中，调用方取消则单独终止。",
         "viewType": "R0",
         "nodes": [
           {
@@ -11790,13 +11790,13 @@
       }
     ],
     "path": "maps/11-retrieval-recipe-context/README.md",
-    "body": "搜索先用关键词或向量找出可能相关的条目，再按身份读取数据库中的当前记录，执行过滤、排序和数量限制。旧向量仍可能指向已经删除的内容，因此命中只提供候选。\n\n## 两层查询入口\n\n`@alembic/core/search`公开SearchEngine兼容入口和统一检索原语；`@alembic/core/recipe-context-capabilities`提供RecipeContext所需能力。没有`@alembic/core/recipe-context`包入口。SearchEngine仍支持keyword/weighted/semantic/auto、缓存、详情补齐与source drift降权；canonical检索结果跳过旧的粗排/多信号重排。RecipeContext的search和prime优先使用注入的KnowledgeRetrievalPort，否则分别使用旧search/vector端口；后者是兼容绑定，不证明所有宿主已经采用新组合。\n\n## 候选不是真相\n\n`HybridCandidateRetriever.prepare`区分query embedding和document embedding，embedding缺失、空向量、熔断或lane失败形成明确fallback。collect并行收集dense与sparse；一个lane失败不会让另一个lane失效，但取消继续传播。`KnowledgeTruthProjector.project`先把region命中折叠到Recipe身份，再经truth.findByIds读取当前实体，剔除孤儿、deprecated与不匹配元数据。每Recipe每lane只贡献一次RRF，原dense相似度和sparse分数作为证据保留，多个region不能靠重复数抬高排名。\n\n`KnowledgeRetrievalPolicy.retrieve`控制Top-K、初始窗口和最大预算。它先过滤live truth，再判断Top-K的顺序上界是否稳定；否则逐轮扩窗，直到排名稳定、来源耗尽或预算达到。truth读取失败返回空候选与诊断，不能泄出未核验命中。结果同时给出候选、region证据和过滤/补窗/fallback诊断。prime投影候选的语义块与预算，不在普通读取时现场重建向量；同一候选模型使search与prime不会各自发明知识身份。\n\n## 适配器限制与证据\n\n真实Main的KnowledgeRetrievalModule装配SearchEngine、vector store、HybridRetriever和代际管理；这个样本证明兼容链仍有消费者，不等同canonical policy全接通。RecipeContext只读适配器通过KnowledgeService.get/list访问知识，不拥有创建、发布或生命周期写入。\n\nR07仍存在：仓储裸文件查询能命中带行范围sourcePath，但handler又作字符串严格相等过滤，将其丢掉。R08仍存在：toListFilters未透传moduleName，tags只取第一项，查询含义和分页总数可能改变。既有policy过滤测试不覆盖这个真实adapter缺口，因此不能用它宣称RecipeContext所有过滤正确。这里继承产品测试源码断言，未新执行，也未修复上述问题。\n\n## 视图与术语\n\n本页手工图描述已核对的关系与关键分叉；F1 也承担所列调用范围的业务纵切（V0）阅读，不能推出未画出的宿主自动调度。F0 文件依赖精选由同页选择集和 TypeScript 导入图生成，不是运行时轨迹。S0/R0 只描述正文指定的 owner、状态和恢复前提。公开 API、全部文件及变更影响见阅读器的对应入口。\n\n`source` 为代码来源，`direct` 为直接绑定调用及断言，`indirect` 为经 helper/fixture 或间接行为的断言，`none` 为明确未覆盖。正文中的“宿主”指真实外层装配，不属于 Core 内部运行时。\n\n## 模块协作与恢复边界深化\n\n召回故障需按三层判断。embedding失联、空向量或熔断是dense准备层的降级；dense/sparse端口失败由allSettled隔离，剩余lane仍须经过live truth；truth失败则停止可信候选投影并返回空集，而不能沿用raw候选。取消是独立终止路径，传播请求signal的reason，不是一次成功的稀疏回退。Policy以排序稳定性、来源耗尽和预算三个条件结束，budget fallback下有候选并不等于全局Top-K已稳定。RecipeContext与SearchEngine是消费面，是否连接canonical port由宿主决定；来源有界引用丢失R07和list的module/tags语义丢失R08继续作为已知限制，本轮不修复。",
+    "body": "向量索引里可能还留着昨天的内容。条目今天已经删除、弃用或移出了查询范围时，检索不应该把它当作当前可用的知识返回。\n\n关键词和向量都只能给出候选。检索端再按条目 ID 查当前记录，去掉不符合条件的条目。过滤会让结果变少，搜索可以在预算内再取一批。\n\n## 两层查询入口\n\n`@alembic/core/search`公开SearchEngine兼容入口和统一检索原语；`@alembic/core/recipe-context-capabilities`提供RecipeContext所需能力。没有`@alembic/core/recipe-context`包入口。SearchEngine仍支持keyword/weighted/semantic/auto、缓存、详情补齐与source drift降权；canonical检索结果跳过旧的粗排/多信号重排。RecipeContext的search和prime优先使用注入的KnowledgeRetrievalPort，否则分别使用旧search/vector端口；后者是兼容绑定，不证明所有宿主已经采用新组合。\n\n## 候选不是真相\n\n`HybridCandidateRetriever.prepare`区分query embedding和document embedding，embedding缺失、空向量、熔断或lane失败形成明确fallback。collect并行收集dense与sparse；一个lane失败不会让另一个lane失效，但取消继续传播。`KnowledgeTruthProjector.project`先把region命中折叠到Recipe身份，再经truth.findByIds读取当前实体，剔除孤儿、deprecated与不匹配元数据。每Recipe每lane只贡献一次RRF，原dense相似度和sparse分数作为证据保留，多个region不能靠重复数抬高排名。\n\n`KnowledgeRetrievalPolicy.retrieve`控制Top-K、初始窗口和最大预算。它先过滤live truth，再判断Top-K的顺序上界是否稳定；否则逐轮扩窗，直到排名稳定、来源耗尽或预算达到。truth读取失败返回空候选与诊断，不能泄出未核验命中。结果同时给出候选、region证据和过滤/补窗/fallback诊断。prime投影候选的语义块与预算，不在普通读取时现场重建向量；同一候选模型使search与prime不会各自发明知识身份。\n\n## 适配器限制与证据\n\n真实Main的KnowledgeRetrievalModule装配SearchEngine、vector store、HybridRetriever和代际管理；这个样本证明兼容链仍有消费者，不等同canonical policy全接通。RecipeContext只读适配器通过KnowledgeService.get/list访问知识，不拥有创建、发布或生命周期写入。\n\nR07仍存在：仓储裸文件查询能命中带行范围sourcePath，但handler又作字符串严格相等过滤，将其丢掉。R08仍存在：toListFilters未透传moduleName，tags只取第一项，查询含义和分页总数可能改变。既有policy过滤测试不覆盖这个真实adapter缺口，因此不能用它宣称RecipeContext所有过滤正确。这里继承产品测试源码断言，未新执行，也未修复上述问题。\n\n## 视图与术语\n\n本页手工图描述已核对的关系与关键分叉；F1 也承担所列调用范围的业务纵切（V0）阅读，不能推出未画出的宿主自动调度。F0 文件依赖精选由同页选择集和 TypeScript 导入图生成，不是运行时轨迹。S0/R0 只描述正文指定的 owner、状态和恢复前提。公开 API、全部文件及变更影响见阅读器的对应入口。\n\n`source` 为代码来源，`direct` 为直接绑定调用及断言，`indirect` 为经 helper/fixture 或间接行为的断言，`none` 为明确未覆盖。正文中的“宿主”指真实外层装配，不属于 Core 内部运行时。\n\n## 模块协作与恢复边界深化\n\n召回故障需按三层判断。embedding失联、空向量或熔断是dense准备层的降级；dense/sparse端口失败由allSettled隔离，剩余lane仍须经过live truth；truth失败则停止可信候选投影并返回空集，而不能沿用raw候选。取消是独立终止路径，传播请求signal的reason，不是一次成功的稀疏回退。Policy以排序稳定性、来源耗尽和预算三个条件结束，budget fallback下有候选并不等于全局Top-K已稳定。RecipeContext与SearchEngine是消费面，是否连接canonical port由宿主决定；来源有界引用丢失R07和list的module/tags语义丢失R08继续作为已知限制，本轮不修复。",
     "freshness": "matched"
   },
   {
     "topicId": "12",
-    "title": "向量与代际",
-    "question": "索引重建中，读者能搜到半成品吗？",
+    "title": "向量索引与切换",
+    "question": "重建索引时会搜到半成品吗？",
     "compare": [
       {
         "id": "case-12-1",
@@ -11874,54 +11874,54 @@
     "diagrams": [
       {
         "id": "vector-generation-visibility",
-        "title": "影子代际到可见路由",
+        "title": "切换前检查什么",
         "viewType": "S0",
-        "description": "完整同步和inspection先于ready；CAS之后才成为可见active，失败保留旧代际。",
+        "description": "同步完成后检查实际向量存储。激活时再比较旧代际身份，避免较慢的任务覆盖已经切换的新入口。",
         "nodes": [
           {
             "id": "manager",
-            "label": "buildAndActivate\n代际管理",
+            "label": "重建向量索引",
             "role": "coordinator",
             "path": "src/service/vector/RecipeVectorGeneration.ts",
             "symbol": "RecipeVectorGenerationManager"
           },
           {
             "id": "old",
-            "label": "previous active路由",
+            "label": "当前可见版本",
             "role": "state"
           },
           {
             "id": "shadow",
-            "label": "shadow与building清单",
+            "label": "独立构建空间",
             "role": "persistence"
           },
           {
             "id": "sync",
-            "label": "region权威全量同步",
+            "label": "同步全部知识片段",
             "role": "service",
             "path": "src/service/vector/RecipeRegionVectorIndex.ts",
             "symbol": "syncRecipeSemanticRegionVectors"
           },
           {
             "id": "inspect",
-            "label": "完整性inspection",
+            "label": "检查真实存储",
             "role": "service",
             "path": "src/service/vector/RecipeVectorGeneration.ts",
             "symbol": "inspectRecipeVectorGeneration"
           },
           {
             "id": "ready",
-            "label": "ready manifest",
+            "label": "新版本就绪",
             "role": "state"
           },
           {
             "id": "active",
-            "label": "CAS后active",
+            "label": "切换读取入口",
             "role": "state"
           },
           {
             "id": "failed",
-            "label": "failed与清理shadow",
+            "label": "标记失败并清理",
             "role": "failure"
           }
         ],
@@ -11930,7 +11930,7 @@
             "id": "VG-01",
             "from": "manager",
             "to": "old",
-            "label": "读取原可见代际",
+            "label": "先读原版本",
             "kind": "call",
             "source": {
               "path": "src/service/vector/RecipeVectorGeneration.ts",
@@ -11951,7 +11951,7 @@
             "id": "VG-02",
             "from": "manager",
             "to": "shadow",
-            "label": "创建隔离store并记building",
+            "label": "开始构建",
             "kind": "call",
             "source": {
               "path": "src/service/vector/RecipeVectorGeneration.ts",
@@ -11972,7 +11972,7 @@
             "id": "VG-03",
             "from": "shadow",
             "to": "sync",
-            "label": "完整corpus同步region",
+            "label": "写入新版本",
             "kind": "call",
             "source": {
               "path": "src/service/vector/RecipeVectorGeneration.ts",
@@ -11993,7 +11993,7 @@
             "id": "VG-04",
             "from": "sync",
             "to": "inspect",
-            "label": "completed后核实实际store",
+            "label": "同步返回",
             "kind": "call",
             "source": {
               "path": "src/service/vector/RecipeVectorGeneration.ts",
@@ -12014,7 +12014,7 @@
             "id": "VG-05",
             "from": "inspect",
             "to": "ready",
-            "label": "healthy才置ready",
+            "label": "核实通过",
             "kind": "state",
             "source": {
               "path": "src/service/vector/RecipeVectorGeneration.ts",
@@ -12035,7 +12035,7 @@
             "id": "VG-06",
             "from": "ready",
             "to": "active",
-            "label": "比较旧generation后原子激活",
+            "label": "比对旧版本再切换",
             "kind": "call",
             "source": {
               "path": "src/service/vector/RecipeVectorGeneration.ts",
@@ -12056,7 +12056,7 @@
             "id": "VG-07",
             "from": "manager",
             "to": "failed",
-            "label": "异常记录failed并清理",
+            "label": "构建异常",
             "kind": "recovery",
             "source": {
               "path": "src/service/vector/RecipeVectorGeneration.ts",
@@ -12077,7 +12077,7 @@
             "id": "VG-08",
             "from": "failed",
             "to": "old",
-            "label": "失败结果重新读取当前active",
+            "label": "重读当前版本",
             "kind": "state",
             "source": {
               "path": "src/service/vector/RecipeVectorGeneration.ts",
@@ -12098,8 +12098,8 @@
       },
       {
         "id": "r3-file-index-and-wal",
-        "title": "文件索引与WAL确认边界",
-        "description": "文件索引写入所注入store；选择HNSW实现时，后续WAL确认按本支运行。恢复后的内存不是已完成持久化。",
+        "title": "中途崩溃后从哪里继续",
+        "description": "文件分块后批量写入，变更另有日志。持久化成功且没有新待写内容时才清理日志，失败的批次回到队首。",
         "viewType": "R0",
         "nodes": [
           {
@@ -12655,13 +12655,13 @@
       }
     ],
     "path": "maps/12-vector-generations/README.md",
-    "body": "新版向量先写进隔离存储。维护流程核实实际内容和健康状况后，才有资格切换读取入口。切换时还要确认原来可见的那一代没有被另一个任务替换。\n\n## 两条索引与公开端口\n\n`@alembic/core/vector`提供文件分块索引、Recipe region投影、向量存储与代际管理。文件通路由IndexingPipeline扫描、Chunker按AST/section/fixed分块、sourceHash判断增量、BatchEmbedder批处理后写入store。Recipe通路以canonical retrieval document set为身份来源，RecipeRegionVectorIndex产生region chunks和检索元数据。query与document embedding端口区分用途；provider适配层报告对称或非对称能力，Core不负责宿主模型安装或API密钥管理。\n\n## 影子构建与可见性\n\n`RecipeVectorGenerationManager.buildAndActivate`先读当前route，再按provider、model、dimension、projection/schema和corpusFingerprint生成manifest。相同manifest也要重新inspection且存在ready清单，才能返回already-active。其他情况创建shadow并先写building清单，以完整authoritative corpus调用region同步；仅当同步completed、实际IDs/metadata/hash/dimension检查healthy后写ready，再调用router.activate(next, expectedPreviousGenerationId)。这个compare-and-swap是可见性切换点，创建shadow不是发布成功。\n\n失败会记录errors、尝试写failed清单并清理shadow，本次失败不主动切换active；错误结果重新读取当前route，没有并发外部切换时仍是旧代际。回滚也是显式调用，不能靠失败结果假定宿主已回滚。Main的KnowledgeRetrievalModule实际把同一storage注入factory/router，另用GenerationRoutingVectorStore负责外层读取路由；这些是宿主接线，与Core的确定性状态检查分工。\n\n## 增量维护、删除与恢复边界\n\nregion子集刷新不能删除未列入子集的Recipe；删除全量孤儿需要显式authoritative Recipe IDs。活知识的旧chunk要等replacement写后读回成功再删除。VectorLifecycleCoordinator按事件排队，终态删除不依赖embedding在线，flush/destroy等待清理。普通检索只用reader，不在读取路径隐式重建region。\n\nHNSW存原始向量与图，SQ8用于粗排，最终候选仍用原向量余弦重排；ASVEC快照与CRC32 WAL提供持久恢复。显式flush失败应传播并保留dirty/WAL，兼容destroy和旧JSON后端的best-effort路径承诺较弱。IndexingPipeline只在完整扫描和确证消失时删旧块；dryRun限制store写入，但前序分块/enrichment/embedding仍可能执行。此页对manager边引用内存router测试，不把它冒充磁盘崩溃或宿主路由端到端测试；2026-10-22内容复核未重跑产品测试；0.2的V04与0.3的V07独立运行范围见[证据记录](../../evidence/README.md)。这些样本没有调用外部embedding服务。\n\n## 视图与术语\n\n本页手工图描述已核对的关系与关键分叉；F1 也承担所列调用范围的业务纵切（V0）阅读，不能推出未画出的宿主自动调度。F0 文件依赖精选由同页选择集和 TypeScript 导入图生成，不是运行时轨迹。S0/R0 只描述正文指定的 owner、状态和恢复前提。公开 API、全部文件及变更影响见阅读器的对应入口。\n\n`source` 为代码来源，`direct` 为直接绑定调用及断言，`indirect` 为经 helper/fixture 或间接行为的断言，`none` 为明确未覆盖。正文中的“宿主”指真实外层装配，不属于 Core 内部运行时。\n\n## 模块协作与恢复边界深化\n\n文件索引与Recipe代际是两条不同写链。文件链的删除权限来自producer marker、扫描完整性和ENOENT确认，不来自“本次列表里没有”。AST fallback、enrichment失败与embedding失败可能继续产生可用文本，但这些结果不能冒充完整语义向量。HNSW适配器当前先修改内存再append WAL；AsyncPersistence的文件头设计描述不能替代调用顺序。recover逐行CRC检查，仅把有效日志投射回内存并加入pending，真正确认点是onPersist成功之后清理该批WAL；快照进行时新增的操作保留供下一批。后台持久化失败会按间隔重试，显式flush则拒绝并要求调用方处理。坏CRC、无可重放append及进程终止前未确认的内存状态并非自动可恢复。现有EISDIR测试是真实文件系统失败与重开验证，onReplay/onPersist收集fixture则仅证明WAL协议，不混称真实断电/磁盘崩溃证据。",
+    "body": "重建时，新向量先写入独立存储。读者仍然查询当前可见的一代。只有校验新存储并切换成功，后续查询才会读到新内容。\n\n两个任务可能同时开始重建。较慢的任务即使最后写完，也需要确认当前入口仍指向它开始时看到的那一代。\n\n## 两条索引与公开端口\n\n`@alembic/core/vector`提供文件分块索引、Recipe region投影、向量存储与代际管理。文件通路由IndexingPipeline扫描、Chunker按AST/section/fixed分块、sourceHash判断增量、BatchEmbedder批处理后写入store。Recipe通路以canonical retrieval document set为身份来源，RecipeRegionVectorIndex产生region chunks和检索元数据。query与document embedding端口区分用途；provider适配层报告对称或非对称能力，Core不负责宿主模型安装或API密钥管理。\n\n## 影子构建与可见性\n\n`RecipeVectorGenerationManager.buildAndActivate`先读当前route，再按provider、model、dimension、projection/schema和corpusFingerprint生成manifest。相同manifest也要重新inspection且存在ready清单，才能返回already-active。其他情况创建shadow并先写building清单，以完整authoritative corpus调用region同步；仅当同步completed、实际IDs/metadata/hash/dimension检查healthy后写ready，再调用router.activate(next, expectedPreviousGenerationId)。这个compare-and-swap是可见性切换点，创建shadow不是发布成功。\n\n失败会记录errors、尝试写failed清单并清理shadow，本次失败不主动切换active；错误结果重新读取当前route，没有并发外部切换时仍是旧代际。回滚也是显式调用，不能靠失败结果假定宿主已回滚。Main的KnowledgeRetrievalModule实际把同一storage注入factory/router，另用GenerationRoutingVectorStore负责外层读取路由；这些是宿主接线，与Core的确定性状态检查分工。\n\n## 增量维护、删除与恢复边界\n\nregion子集刷新不能删除未列入子集的Recipe；删除全量孤儿需要显式authoritative Recipe IDs。活知识的旧chunk要等replacement写后读回成功再删除。VectorLifecycleCoordinator按事件排队，终态删除不依赖embedding在线，flush/destroy等待清理。普通检索只用reader，不在读取路径隐式重建region。\n\nHNSW存原始向量与图，SQ8用于粗排，最终候选仍用原向量余弦重排；ASVEC快照与CRC32 WAL提供持久恢复。显式flush失败应传播并保留dirty/WAL，兼容destroy和旧JSON后端的best-effort路径承诺较弱。IndexingPipeline只在完整扫描和确证消失时删旧块；dryRun限制store写入，但前序分块/enrichment/embedding仍可能执行。此页对manager边引用内存router测试，不把它冒充磁盘崩溃或宿主路由端到端测试；2026-10-22内容复核未重跑产品测试；0.2的V04与0.3的V07独立运行范围见[证据记录](../../evidence/README.md)。这些样本没有调用外部embedding服务。\n\n## 视图与术语\n\n本页手工图描述已核对的关系与关键分叉；F1 也承担所列调用范围的业务纵切（V0）阅读，不能推出未画出的宿主自动调度。F0 文件依赖精选由同页选择集和 TypeScript 导入图生成，不是运行时轨迹。S0/R0 只描述正文指定的 owner、状态和恢复前提。公开 API、全部文件及变更影响见阅读器的对应入口。\n\n`source` 为代码来源，`direct` 为直接绑定调用及断言，`indirect` 为经 helper/fixture 或间接行为的断言，`none` 为明确未覆盖。正文中的“宿主”指真实外层装配，不属于 Core 内部运行时。\n\n## 模块协作与恢复边界深化\n\n文件索引与Recipe代际是两条不同写链。文件链的删除权限来自producer marker、扫描完整性和ENOENT确认，不来自“本次列表里没有”。AST fallback、enrichment失败与embedding失败可能继续产生可用文本，但这些结果不能冒充完整语义向量。HNSW适配器当前先修改内存再append WAL；AsyncPersistence的文件头设计描述不能替代调用顺序。recover逐行CRC检查，仅把有效日志投射回内存并加入pending，真正确认点是onPersist成功之后清理该批WAL；快照进行时新增的操作保留供下一批。后台持久化失败会按间隔重试，显式flush则拒绝并要求调用方处理。坏CRC、无可重放append及进程终止前未确认的内存状态并非自动可恢复。现有EISDIR测试是真实文件系统失败与重开验证，onReplay/onPersist收集fixture则仅证明WAL协议，不混称真实断电/磁盘崩溃证据。",
     "freshness": "matched"
   },
   {
     "topicId": "13",
-    "title": "Guard与反馈",
-    "question": "检查没有报错，代码就符合约定吗？",
+    "title": "规则检查与反馈",
+    "question": "零违规，意味着每条规则都检查过吗？",
     "compare": [
       {
         "id": "case-13-1",
@@ -12726,51 +12726,51 @@
     "diagrams": [
       {
         "id": "guard-audit-feedback",
-        "title": "分层审计与独立反馈循环",
+        "title": "一次检查会经过哪些范围",
         "viewType": "F1",
-        "description": "批次审计组合单文件和跨文件结果，规则/能力未知与使用反馈保持不同含义。",
+        "description": "先按文件和语言筛选适用规则。批量检查还会处理跨文件问题，最后再把结果交给反馈流程。",
         "nodes": [
           {
             "id": "batch",
-            "label": "auditFiles批次入口",
+            "label": "批量检查",
             "role": "service",
             "path": "src/service/guard/GuardCheckEngine.ts",
             "symbol": "GuardCheckEngine"
           },
           {
             "id": "single",
-            "label": "auditFile单文件",
+            "label": "单个文件",
             "role": "service",
             "path": "src/service/guard/GuardCheckEngine.ts",
             "symbol": "GuardCheckEngine"
           },
           {
             "id": "checks",
-            "label": "checkCode分层检查",
+            "label": "适用的规则",
             "role": "service",
             "path": "src/service/guard/GuardCheckEngine.ts",
             "symbol": "GuardCheckEngine"
           },
           {
             "id": "cross",
-            "label": "跨文件规则",
+            "label": "跨文件检查",
             "role": "service"
           },
           {
             "id": "report",
-            "label": "违规/uncertain摘要",
+            "label": "违规与不确定项",
             "role": "state"
           },
           {
             "id": "feedback",
-            "label": "GuardFeedbackLoop\n宿主另行传入结果",
+            "label": "宿主提交反馈",
             "role": "service",
             "path": "src/service/guard/GuardFeedbackLoop.ts",
             "symbol": "GuardFeedbackLoop"
           },
           {
             "id": "usage",
-            "label": "使用反馈记录",
+            "label": "记录使用情况",
             "role": "port"
           }
         ],
@@ -12779,7 +12779,7 @@
             "id": "GD-01",
             "from": "batch",
             "to": "single",
-            "label": "按文件调用auditFile",
+            "label": "逐文件读取",
             "kind": "call",
             "source": {
               "path": "src/service/guard/GuardCheckEngine.ts",
@@ -12800,7 +12800,7 @@
             "id": "GD-02",
             "from": "single",
             "to": "checks",
-            "label": "按语言和scope执行",
+            "label": "按语言和范围筛选",
             "kind": "call",
             "source": {
               "path": "src/service/guard/GuardCheckEngine.ts",
@@ -12821,7 +12821,7 @@
             "id": "GD-03",
             "from": "batch",
             "to": "cross",
-            "label": "批次再执行跨文件规则",
+            "label": "再看跨文件问题",
             "kind": "call",
             "source": {
               "path": "src/service/guard/GuardCheckEngine.ts",
@@ -12842,7 +12842,7 @@
             "id": "GD-04",
             "from": "batch",
             "to": "report",
-            "label": "聚合uncertain；R03计数缺口保留",
+            "label": "汇总结果",
             "kind": "data",
             "source": {
               "path": "src/service/guard/GuardCheckEngine.ts",
@@ -12858,7 +12858,7 @@
             "id": "GD-05",
             "from": "feedback",
             "to": "report",
-            "label": "读取历史集合与当前结果比较",
+            "label": "比较前后两次报告",
             "kind": "data",
             "source": {
               "path": "src/service/guard/GuardFeedbackLoop.ts",
@@ -12879,7 +12879,7 @@
             "id": "GD-06",
             "from": "feedback",
             "to": "usage",
-            "label": "消失的rule映射为自动usage",
+            "label": "识别消失的违规",
             "kind": "call",
             "source": {
               "path": "src/service/guard/GuardFeedbackLoop.ts",
@@ -12900,8 +12900,8 @@
       },
       {
         "id": "r3-guard-uncertainty",
-        "title": "Guard的skip、uncertain和反馈前提",
-        "description": "没有违规与没有能力结论分开；R03聚合缺口保持可见。",
+        "title": "一次违规消失能说明什么",
+        "description": "规则编译失败会留下不确定项。反馈流程可以观察到两次报告的差集，但仍需确认检查能力和范围是否相同。",
         "viewType": "R0",
         "nodes": [
           {
@@ -13311,14 +13311,44 @@
       }
     ],
     "path": "maps/13-guard-feedback/README.md",
-    "body": "Guard 选择适用于语言和检查范围的规则。规则无法编译或分析器不可用时，要把没有执行的部分与真正检查过的代码分开看。反馈还会比较前后两次报告。\n\n## 规则与检查的分工\n\n`@alembic/core/guard`暴露GuardService、GuardCheckEngine、反馈循环与规则学习工具。GuardService管理kind=rule、knowledgeType=boundary-constraint的KnowledgeEntry，规则存在constraints.guards中；它的create/enable/disable和普通知识一样使用文件优先提交，成功后刷新引擎缓存。AST-only规则保存真实query和description，不要求伪造regex正文。宿主GuardModule负责合并基础与项目配置、注入knowledgeRepository、fileStore与signalBus。\n\nGuardCheckEngine接收源码文本、语言、scope、文件路径及测试标识，组合内置、数据库与注入规则。checkCode先按language、excludePaths、skipTestFiles及project/target/file层级过滤，再计算注释/测试块掩码，逐行regex检查；之后执行code-level规则、AST规则和第二层AST分析。缺grammar或无法执行的规则形成uncertain/skip，不能把空violations自动解释为已证明安全。命中会尝试回写Recipe统计，结果补充whatViolated、whyItMatters和suggestedFix。\n\n## 文件、批次与反馈\n\nauditFile重置单文件collector并返回violations、uncertainResults和摘要；auditFiles逐个调用它，再加跨文件检查、汇总和去重guard信号。GuardFeedbackLoop独立比较当前与上次违规集合，发现消失的ruleId后解析fixSuggestion或规则映射，通过FeedbackCollector记一次自动使用，并可发usage信号。这里的“修复”是违规不再出现的启发式观察，不等同宿主确认已采用某段建议；反馈读取错误和消费者失败采用best-effort诊断。\n\n## 已知限制不能被绿灯隐藏\n\nR03：批次aggregateCollector只加入uncertain条目，没有合并单文件executed/skipped层计数；buildReport在总检查数为零时给出100，因此可能同时显示uncertain和100% checkCoverage。这是实现缺口，不能用coverage数字代替能力完备结论。R04：注入的全局RegExp跨行复用而未重置lastIndex，连续匹配行可交替漏报；非全局pattern并不因此全部失效。两项是上一轮已复现问题，本轮Atlas只显式记录。\n\n既有测试分别验证batch/cross-file结构、相同摘要信号只发一次、真实Markdown/SQLite规则生命周期和反馈记录。它们没有覆盖上述两个反例，也不证明所有语言/AST规则均执行。阅读器应分别展示违规、未知与测试证据，不将图可渲染冒充Guard正确性。\n\n## 视图与术语\n\n本页手工图描述已核对的关系与关键分叉；F1 也承担所列调用范围的业务纵切（V0）阅读，不能推出未画出的宿主自动调度。F0 文件依赖精选由同页选择集和 TypeScript 导入图生成，不是运行时轨迹。S0/R0 只描述正文指定的 owner、状态和恢复前提。公开 API、全部文件及变更影响见阅读器的对应入口。\n\n`source` 为代码来源，`direct` 为直接绑定调用及断言，`indirect` 为经 helper/fixture 或间接行为的断言，`none` 为明确未覆盖。正文中的“宿主”指真实外层装配，不属于 Core 内部运行时。\n\n## 模块协作与恢复边界深化\n\nGuard需要分开“规则未进入执行”“规则执行但不命中”“执行无法确认”三种结果。scope/path/test筛选是预期排除，不必等价错误；编译失败和Layer1 parser不可用则有skip/uncertain；Layer2异常的现有路径日志后返回空数组，不能按统一collector推导覆盖完备。UncertaintyCollector保存计数事实，auditFiles重建时的R03会丢统计；R04则使全局正则lastIndex跨行泄漏。两者继续保留，不因新图增加了失败节点而假定已修复。反馈链依赖两次审计具有可比较性：违规消失可能源于代码修改，也可能源于规则关闭、范围变化或AST未执行。自动usage是现有启发式记录，并非宿主确认采用了修复。",
+    "body": "假设检查器找不到“请求缺少超时”的违规。可能代码确实合规，也可能这条规则不适用、表达式无效或分析器不可用。先确认规则执行了没有。\n\n自然语言约定要配有可执行的规则，才能用于检查。检查结果要同时看违规项和无法判断的项目，再比较前后两次结果。\n\n## 规则与检查的分工\n\n`@alembic/core/guard`暴露GuardService、GuardCheckEngine、反馈循环与规则学习工具。GuardService管理kind=rule、knowledgeType=boundary-constraint的KnowledgeEntry，规则存在constraints.guards中；它的create/enable/disable和普通知识一样使用文件优先提交，成功后刷新引擎缓存。AST-only规则保存真实query和description，不要求伪造regex正文。宿主GuardModule负责合并基础与项目配置、注入knowledgeRepository、fileStore与signalBus。\n\nGuardCheckEngine接收源码文本、语言、scope、文件路径及测试标识，组合内置、数据库与注入规则。checkCode先按language、excludePaths、skipTestFiles及project/target/file层级过滤，再计算注释/测试块掩码，逐行regex检查；之后执行code-level规则、AST规则和第二层AST分析。缺grammar或无法执行的规则形成uncertain/skip，不能把空violations自动解释为已证明安全。命中会尝试回写Recipe统计，结果补充whatViolated、whyItMatters和suggestedFix。\n\n## 文件、批次与反馈\n\nauditFile重置单文件collector并返回violations、uncertainResults和摘要；auditFiles逐个调用它，再加跨文件检查、汇总和去重guard信号。GuardFeedbackLoop独立比较当前与上次违规集合，发现消失的ruleId后解析fixSuggestion或规则映射，通过FeedbackCollector记一次自动使用，并可发usage信号。这里的“修复”是违规不再出现的启发式观察，不等同宿主确认已采用某段建议；反馈读取错误和消费者失败采用best-effort诊断。\n\n## 已知限制不能被绿灯隐藏\n\nR03：批次aggregateCollector只加入uncertain条目，没有合并单文件executed/skipped层计数；buildReport在总检查数为零时给出100，因此可能同时显示uncertain和100% checkCoverage。这是实现缺口，不能用coverage数字代替能力完备结论。R04：注入的全局RegExp跨行复用而未重置lastIndex，连续匹配行可交替漏报；非全局pattern并不因此全部失效。两项是上一轮已复现问题，本轮Atlas只显式记录。\n\n既有测试分别验证batch/cross-file结构、相同摘要信号只发一次、真实Markdown/SQLite规则生命周期和反馈记录。它们没有覆盖上述两个反例，也不证明所有语言/AST规则均执行。阅读器应分别展示违规、未知与测试证据，不将图可渲染冒充Guard正确性。\n\n## 视图与术语\n\n本页手工图描述已核对的关系与关键分叉；F1 也承担所列调用范围的业务纵切（V0）阅读，不能推出未画出的宿主自动调度。F0 文件依赖精选由同页选择集和 TypeScript 导入图生成，不是运行时轨迹。S0/R0 只描述正文指定的 owner、状态和恢复前提。公开 API、全部文件及变更影响见阅读器的对应入口。\n\n`source` 为代码来源，`direct` 为直接绑定调用及断言，`indirect` 为经 helper/fixture 或间接行为的断言，`none` 为明确未覆盖。正文中的“宿主”指真实外层装配，不属于 Core 内部运行时。\n\n## 模块协作与恢复边界深化\n\nGuard需要分开“规则未进入执行”“规则执行但不命中”“执行无法确认”三种结果。scope/path/test筛选是预期排除，不必等价错误；编译失败和Layer1 parser不可用则有skip/uncertain；Layer2异常的现有路径日志后返回空数组，不能按统一collector推导覆盖完备。UncertaintyCollector保存计数事实，auditFiles重建时的R03会丢统计；R04则使全局正则lastIndex跨行泄漏。两者继续保留，不因新图增加了失败节点而假定已修复。反馈链依赖两次审计具有可比较性：违规消失可能源于代码修改，也可能源于规则关闭、范围变化或AST未执行。自动usage是现有启发式记录，并非宿主确认采用了修复。",
     "freshness": "matched"
   },
   {
     "topicId": "14",
-    "title": "维护与提案",
-    "question": "暂存期到了，约定就发布了吗？",
+    "title": "知识维护与提案",
+    "question": "提案显示已执行，正文一定更新了吗？",
     "compare": [
+      {
+        "id": "case-14-2",
+        "title": "提案处理完，超时时间真的变了吗？",
+        "choices": [
+          {
+            "when": "正文修改成功",
+            "result": "条目进入暂存，记录改动字段",
+            "why": "补丁成功且状态转换完成后，执行器记录修改过的字段。此时新的约定还要经过暂存期。",
+            "edge": "proposal-update-and-failure/PR-09"
+          },
+          {
+            "when": "普通更新没有改动",
+            "result": "仍可能显示已执行",
+            "why": "普通更新允许跳过补丁。回到已发布状态后，提案处理结束，但超时时间可以保持原样。",
+            "edge": "proposal-update-and-failure/PR-06"
+          },
+          {
+            "when": "合并没有改动",
+            "result": "合并提案被拒绝",
+            "why": "合并的目的就是改变正文。没有可用修改时，目标条目恢复已发布状态，提案会记为拒绝。",
+            "edge": "proposal-update-and-failure/PR-08"
+          },
+          {
+            "when": "写入补丁时抛错",
+            "result": "先读回正文，再判断改动",
+            "why": "执行器捕获异常后返回空结果，普通更新可能继续走跳过分支。抛错前也可能已有部分写入。按条目 ID 核对文件和数据库，不能只看提案状态。",
+            "edge": "proposal-update-and-failure/PR-04"
+          }
+        ]
+      },
       {
         "id": "case-14-1",
         "title": "暂存条目的下一步是什么？",
@@ -13334,6 +13364,12 @@
             "result": "尝试回退",
             "why": "按明确的复核失败结果走回退流程。要以实际状态转换结果为准。",
             "edge": "r3-staging-two-phase-effects/L3-E3"
+          },
+          {
+            "when": "没有复核结论",
+            "result": "符合条件时仍可尝试晋级",
+            "why": "已到期且允许自动处理时，只有明确的失败结论才会触发回退。没有结论的条目仍需通过状态转换和检索检查。",
+            "edge": "r3-staging-two-phase-effects/L3-E4"
           },
           {
             "when": "发布信息写入失败",
@@ -13390,48 +13426,53 @@
     "diagrams": [
       {
         "id": "proposal-update-and-failure",
-        "title": "update提案与被吞掉的补丁失败",
+        "title": "一次更新会走向哪里？",
         "viewType": "R0",
-        "description": "状态门通过后尝试结构化补丁；成功到staging，普通无patch/被吞异常到active并可能executed，R09明确标出。",
+        "description": "先把条目标为演化中，再尝试补丁。成功写入后申请转为暂存。没有可用补丁时申请恢复已发布状态。两条路径都要等状态转换成功，才能继续记录提案结果。",
         "nodes": [
           {
             "id": "executor",
-            "label": "ProposalExecutor\nupdate执行",
+            "label": "普通更新或合并",
             "role": "coordinator",
             "path": "src/service/sustain/ProposalExecutor.ts",
             "symbol": "ProposalExecutor"
           },
           {
             "id": "evolving",
-            "label": "生命周期evolving",
+            "label": "演化中",
             "role": "state"
           },
           {
             "id": "patcher",
-            "label": "ContentPatcher\n结构化补丁",
+            "label": "尝试修改正文",
             "role": "service",
             "path": "src/service/sustain/ContentPatcher.ts",
             "symbol": "ContentPatcher"
           },
           {
             "id": "staging",
-            "label": "成功后staging",
+            "label": "进入暂存",
             "role": "state"
           },
           {
             "id": "null",
-            "label": "补丁异常被捕获\n返回null（R09）",
+            "label": "记录异常",
             "role": "failure"
           },
           {
             "id": "active",
-            "label": "回active",
+            "label": "恢复已发布状态",
             "role": "state"
           },
           {
             "id": "done",
-            "label": "proposal.executed",
+            "label": "提案已执行",
             "role": "persistence"
+          },
+          {
+            "id": "refused",
+            "label": "合并被拒绝",
+            "role": "failure"
           }
         ],
         "edges": [
@@ -13439,7 +13480,7 @@
             "id": "PR-01",
             "from": "executor",
             "to": "evolving",
-            "label": "先请求evolving转移",
+            "label": "允许更新",
             "kind": "call",
             "source": {
               "path": "src/service/sustain/ProposalExecutor.ts",
@@ -13458,9 +13499,9 @@
           },
           {
             "id": "PR-02",
-            "from": "executor",
+            "from": "evolving",
             "to": "patcher",
-            "label": "实际调用applyProposal",
+            "label": "状态转换后",
             "kind": "call",
             "source": {
               "path": "src/service/sustain/ProposalExecutor.ts",
@@ -13476,7 +13517,7 @@
             "id": "PR-03",
             "from": "patcher",
             "to": "staging",
-            "label": "patchResult.success选择staging",
+            "label": "修改成功",
             "kind": "state",
             "source": {
               "path": "src/service/sustain/ProposalExecutor.ts",
@@ -13492,7 +13533,7 @@
             "id": "PR-04",
             "from": "patcher",
             "to": "null",
-            "label": "catch所有错误后返回null",
+            "label": "修改抛错",
             "kind": "recovery",
             "source": {
               "path": "src/service/sustain/ProposalExecutor.ts",
@@ -13508,7 +13549,7 @@
             "id": "PR-05",
             "from": "null",
             "to": "active",
-            "label": "null选择回active",
+            "label": "未取得成功结果",
             "kind": "state",
             "source": {
               "path": "src/service/sustain/ProposalExecutor.ts",
@@ -13524,7 +13565,7 @@
             "id": "PR-06",
             "from": "active",
             "to": "done",
-            "label": "普通update按旧no-op语义executed",
+            "label": "普通更新允许跳过",
             "kind": "state",
             "source": {
               "path": "src/service/sustain/ProposalExecutor.ts",
@@ -13535,53 +13576,111 @@
               "relation": "none",
               "reason": "R09的文件持久化异常被吞掉是已复现缺陷；既有产品case未覆盖此路径，不能用普通no-op测试当作异常成功证据。"
             }
+          },
+          {
+            "id": "PR-07",
+            "from": "patcher",
+            "to": "active",
+            "label": "没有可用的修改",
+            "kind": "state",
+            "source": {
+              "path": "src/service/sustain/ProposalExecutor.ts",
+              "symbol": "ProposalExecutor",
+              "excerpt": "const nextState = patchResult?.success ? 'staging' : 'active';"
+            },
+            "test": {
+              "relation": "indirect",
+              "path": "test/ProposalExecutorBounding.test.ts",
+              "caseTitle": "U5 #3 退伪成功：consolidation 提案空 suggestedChanges → rejected（非 executed+reverted）",
+              "anchorSymbol": "executor",
+              "assertedBehavior": "没有可用补丁时，合并提案被拒绝，目标条目回到已发布状态。",
+              "assertionExcerpt": "expect(proposalRepo.findById('ep-merge-empty')?.status).toBe('rejected');",
+              "scenarioKind": "negative"
+            }
+          },
+          {
+            "id": "PR-08",
+            "from": "active",
+            "to": "refused",
+            "label": "合并必须有改动",
+            "kind": "state",
+            "source": {
+              "path": "src/service/sustain/ProposalExecutor.ts",
+              "symbol": "ProposalExecutor",
+              "excerpt": "'no applicable merge patch (empty/unstructured suggestedChanges)'"
+            },
+            "test": {
+              "relation": "indirect",
+              "path": "test/ProposalExecutorBounding.test.ts",
+              "caseTitle": "U5 #3 退伪成功：consolidation 提案空 suggestedChanges → rejected（非 executed+reverted）",
+              "anchorSymbol": "executor",
+              "assertedBehavior": "没有可用补丁时，合并提案被拒绝，目标条目回到已发布状态。",
+              "assertionExcerpt": "expect(proposalRepo.findById('ep-merge-empty')?.status).toBe('rejected');",
+              "scenarioKind": "negative"
+            }
+          },
+          {
+            "id": "PR-09",
+            "from": "staging",
+            "to": "done",
+            "label": "记录已修改的字段",
+            "kind": "state",
+            "source": {
+              "path": "src/service/sustain/ProposalExecutor.ts",
+              "symbol": "ProposalExecutor",
+              "excerpt": "this.#repo.markExecuted(proposal.id, `patched=[${patchResult.fieldsPatched.join(',')}]`);"
+            },
+            "test": {
+              "relation": "none",
+              "reason": "此分支依据提案执行器中的具体写入语句，普通更新用例没有单独断言字段清单。"
+            }
           }
         ]
       },
       {
         "id": "r3-staging-two-phase-effects",
-        "title": "staging晋级、复核与分段发布",
-        "description": "真实active转移和发布元数据是两个写入阶段，失败恢复不能假设跨阶段回滚。",
+        "title": "暂存期结束后，发布还差哪一步？",
+        "description": "到期并允许自动晋级的条目才进入复核分支。状态先保存，发布人和发布时间随后写入。第二次写入失败，第一次变更仍保留。",
         "viewType": "R0",
         "nodes": [
           {
             "id": "sweep",
-            "label": "宿主显式checkAndPromote",
+            "label": "检查暂存条目",
             "role": "boundary"
           },
           {
             "id": "waiting",
-            "label": "未到期/非auto/缺执行器",
+            "label": "继续等待",
             "role": "state"
           },
           {
             "id": "fail",
-            "label": "复核fail",
+            "label": "复核未通过",
             "role": "failure"
           },
           {
             "id": "pending",
-            "label": "rollback到pending",
+            "label": "退回待审核",
             "role": "state"
           },
           {
             "id": "transition",
-            "label": "状态机readiness/合法表",
+            "label": "检查发布条件",
             "role": "service"
           },
           {
             "id": "active",
-            "label": "active已持久化",
+            "label": "状态已保存",
             "role": "persistence"
           },
           {
             "id": "metadata",
-            "label": "发布元数据另行写入",
+            "label": "写发布人与时间",
             "role": "effect"
           },
           {
             "id": "partial",
-            "label": "第二段失败：需重读修复",
+            "label": "核对已保存的状态",
             "role": "failure"
           }
         ],
@@ -13590,7 +13689,7 @@
             "id": "L3-E1",
             "from": "sweep",
             "to": "waiting",
-            "label": "条件不满足保留waiting",
+            "label": "不符合晋级条件",
             "kind": "state",
             "source": {
               "path": "src/service/sustain/StagingManager.ts",
@@ -13611,7 +13710,7 @@
             "id": "L3-E2",
             "from": "sweep",
             "to": "fail",
-            "label": "消费明确fail结论",
+            "label": "到期且允许自动处理",
             "kind": "state",
             "source": {
               "path": "src/service/sustain/StagingManager.ts",
@@ -13632,7 +13731,7 @@
             "id": "L3-E3",
             "from": "fail",
             "to": "pending",
-            "label": "到期尝试rollback",
+            "label": "回退成功",
             "kind": "call",
             "source": {
               "path": "src/service/sustain/StagingManager.ts",
@@ -13653,7 +13752,7 @@
             "id": "L3-E4",
             "from": "sweep",
             "to": "transition",
-            "label": "合格项请求active",
+            "label": "允许尝试晋级",
             "kind": "call",
             "source": {
               "path": "src/service/sustain/StagingManager.ts",
@@ -13674,7 +13773,7 @@
             "id": "L3-E5",
             "from": "transition",
             "to": "active",
-            "label": "状态/时钟一并持久化",
+            "label": "状态转换成功",
             "kind": "call",
             "source": {
               "path": "src/service/sustain/LifecycleStateMachine.ts",
@@ -13695,7 +13794,7 @@
             "id": "L3-E6",
             "from": "active",
             "to": "metadata",
-            "label": "转移成功才写publish metadata",
+            "label": "另一次写入",
             "kind": "state",
             "source": {
               "path": "src/service/sustain/StagingManager.ts",
@@ -13716,7 +13815,7 @@
             "id": "L3-E7",
             "from": "metadata",
             "to": "partial",
-            "label": "第二段reject向宿主传播，无rollback",
+            "label": "写入失败",
             "kind": "recovery",
             "source": {
               "path": "src/service/sustain/StagingManager.ts",
@@ -13726,6 +13825,22 @@
             "test": {
               "relation": "none",
               "reason": "无同case失败注入；根据await后无catch/rollback的调用链声明边界。"
+            }
+          },
+          {
+            "id": "L3-E8",
+            "from": "fail",
+            "to": "transition",
+            "label": "没有完成回退",
+            "kind": "call",
+            "source": {
+              "path": "src/service/sustain/StagingManager.ts",
+              "symbol": "StagingManager",
+              "excerpt": "const promoted = await this.#promote(entry);"
+            },
+            "test": {
+              "relation": "none",
+              "reason": "回退若返回 false 而非抛错，循环仍会尝试晋级，最终结果由当前状态与发布条件决定。"
             }
           }
         ]
@@ -14118,13 +14233,13 @@
       }
     ],
     "path": "maps/14-sustain-proposals/README.md",
-    "body": "暂存给复核留出时间。晋级时仍要看复核结论和检索条件。状态与时钟会先持久化，发布人和时间等信息随后写入。排查时要辨认失败发生在哪一次写入。\n\n## 维护输入与确定性决策\n\n`@alembic/core/sustain`和`@alembic/core/evolution`提供知识维护原语。ConsolidationAdvisor在生产前比较内容、trigger与相似度并给create/merge/reorganize/insufficient建议；普通路径有候选上限，strict accepted-corpus入口使用调用方认证的完整集合，不能沿用普通30条启发式分母。RecipeImpactPlanner把added/modified/deleted diff和source-ref桥投射为受影响Recipe，区分来源全丢、部分丢失与内容漂移。GitDiffCheckpointService只在成功routed/catch-up-routed或显式reset后推进baseline，失败/截断保留旧范围。\n\n## 状态、提案与写入\n\nProposalGateway接收valid/update/deprecate；高置信deprecate可先尝试状态转移，guard拒绝则留提案。ProposalExecutor由信号、人工executeOne或有界checkAndExecute驱动，观察窗口、usage、false-positive和状态门控制执行；manual与drift修复豁免范围不同。inFlight集合阻止自身lifecycle信号造成再入。update主链是active→evolving→ContentPatcher→staging；没有可应用patch时回active，consolidation空patch要reject。\n\nContentPatcher仅解析结构化白名单修改，支持replace/append/section/array等操作，保留before/after快照；正文与canonical reasoning先经persistKnowledgeUpdate文件优先落地，然后重建source-ref桥。桥表更新是后续效果，不能画成同一个事务。LifecycleStateMachine核对六态合法表，转active时检查retrieval readiness，合并时钟后持久化，再记transition事件和发lifecycle信号。审计写失败可能只warn，返回event对象不等于耐久审计已经成功。\n\n## 时限与失败边界\n\nStagingManager到期时处理复核；缺复核仍沿既有兼容语义自动晋级，不能把缺报告解释为必然阻断。timeout扫描共享cap，evolving七天回active，pending/decaying三十天deprecated，恢复active仍过readiness。DecayDetector、RedundancyAnalyzer和EnhancementSuggester提供评分或建议，不能替代宿主语义审阅或擅自删除知识。\n\nR09仍存在：#tryApplyPatch捕获ContentPatcher异常后返回null，普通非consolidation update把它当无patch回active并标executed。真实FileWriteError会因此被报告为完成；合法no-op兼容语义与持久化失败必须区分。此页把该错误分叉单独画出，未实施修复。Main的KnowledgeEvolutionModule确实装配executor、lifecycle和patcher，本轮仅复核调用与既有测试，没有重新执行产品测试。\n\n## 视图与术语\n\n本页手工图描述已核对的关系与关键分叉；F1 也承担所列调用范围的业务纵切（V0）阅读，不能推出未画出的宿主自动调度。F0 文件依赖精选由同页选择集和 TypeScript 导入图生成，不是运行时轨迹。S0/R0 只描述正文指定的 owner、状态和恢复前提。公开 API、全部文件及变更影响见阅读器的对应入口。\n\n`source` 为代码来源，`direct` 为直接绑定调用及断言，`indirect` 为经 helper/fixture 或间接行为的断言，`none` 为明确未覆盖。正文中的“宿主”指真实外层装配，不属于 Core 内部运行时。\n\n## 模块协作与恢复边界深化\n\n维护流程有三种时间：stagingDeadline、生命周期enteredAt/创建时钟、proposal观察窗口，不能把它们混成单一过期任务。StagingManager登记宿主复核，不执行概率性判断；到期autoApprovable才尝试晋级，fail复核成功回滚pending，而pass和缺复核维持兼容晋级。晋级调用状态机先写active，之后另写发布元数据，这个分段意味着第二段异常时不能只重扫staging并期望自动补齐。LifecycleStateMachine将状态写入与审计/信号分开，事件失败只warn，状态不回滚。timeout按扫描行数共享预算，staging由另一路管理，返回checked/timedOut不表示整个队列清空。内容补丁仍受R09吞异常问题影响；本轮深化只陈述现有行为和恢复责任，不修产品。",
+    "body": "不一定。比如有人提议把“设置超时”改成“设置 5 秒超时”。提案的处理结果、知识条目的状态和文件里的文字分别保存。即使提案已执行，正文仍可能是旧版本。\n\n先看实际保存的文字，再看条目当前状态，最后核对提案的处理记录。普通更新允许没有内容变化，合并提案却必须真的产生修改。\n\n## 一项维护工作，三类记录\n\n| 记录 | 它回答什么 | 怎样核实 |\n| --- | --- | --- |\n| 提案 | 这次请求如何处理？ | 查看执行、拒绝和跳过原因 |\n| 知识条目 | 现在处于哪一阶段？ | 读回状态和暂存期限 |\n| 正文 | 超时值真的变了吗？ | 打开同一条目的 Markdown 并对照数据库记录 |\n\n## 为什么回退也要看结果\n\n复核失败后，管理器会尝试把条目退回待审核。回退成功就结束本次处理。如果条目已不存在或已离开暂存状态，回退会返回 false，循环仍会尝试晋级。状态机还会检查当前状态和检索条件，尝试晋级并不保证发布。\n\n## 提案之后还要看什么\n\n正文和理由先通过知识服务保存，来源引用随后更新。若第二步失败，正文可能已经改变。检查提案时要分别核对修改的字段、条目状态和来源引用。",
     "freshness": "matched"
   },
   {
     "topicId": "15",
-    "title": "严格生产：事实分母、评审授权与发布恢复",
-    "question": "提交后连接中断，再试一次会多出一条吗？",
+    "title": "严格评审与发布",
+    "question": "通过评审后，为什么还不能对外发布？",
     "compare": [
       {
         "id": "case-15-1",
@@ -14251,48 +14366,48 @@
     "diagrams": [
       {
         "id": "strict-facts",
-        "title": "完整冻结分母到事实执行回执",
+        "title": "计划里的问题都回答了吗？",
         "viewType": "F1",
-        "description": "每个义务检查完整subject；文件失败保留账目但不放行局部harvest。",
+        "description": "每项任务要能追到实际处理的源码和对应结果。只看最终发现了多少条知识，会漏掉没有完成的分析。",
         "nodes": [
           {
             "id": "stf-schedule",
-            "label": "executeStrictFactScheduleV1",
+            "label": "执行事实计划",
             "role": "boundary",
             "path": "src/service/production/StrictFactExecution.ts",
             "symbol": "executeStrictFactScheduleV1"
           },
           {
             "id": "stf-obligation",
-            "label": "逐义务完整subject",
+            "label": "一项分析任务",
             "role": "service",
             "path": "src/service/production/StrictFactExecution.ts",
             "symbol": "executeStrictFactObligation"
           },
           {
             "id": "stf-harvest",
-            "label": "按harvest复用执行",
+            "label": "完整文件集合",
             "role": "service",
             "path": "src/service/production/StrictFactExecution.ts",
             "symbol": "executeStrictDirectFactHarvest"
           },
           {
             "id": "stf-file",
-            "label": "冻结字节与witness",
+            "label": "冻结的文件内容",
             "role": "input",
             "path": "src/service/production/StrictFactExecution.ts",
             "symbol": "executeStrictFactFile"
           },
           {
             "id": "stf-backend",
-            "label": "已注册backend与deadline",
+            "label": "实际执行查询",
             "role": "service",
             "path": "src/service/production/StrictFactExecution.ts",
             "symbol": "executeBackendWithDeadline"
           },
           {
             "id": "stf-result",
-            "label": "事实与分母账目",
+            "label": "事实与执行凭据",
             "role": "projection",
             "path": "src/service/production/StrictFactExecution.ts",
             "symbol": "createStrictFactScheduleResult"
@@ -14303,7 +14418,7 @@
             "id": "st-f1",
             "from": "stf-schedule",
             "to": "stf-obligation",
-            "label": "排序后执行每个义务",
+            "label": "按次序执行",
             "kind": "call",
             "source": {
               "path": "src/service/production/StrictFactExecution.ts",
@@ -14325,7 +14440,7 @@
             "id": "st-f2",
             "from": "stf-obligation",
             "to": "stf-harvest",
-            "label": "选择完整subject文件执行",
+            "label": "选取任务覆盖的文件",
             "kind": "call",
             "source": {
               "path": "src/service/production/StrictFactExecution.ts",
@@ -14347,7 +14462,7 @@
             "id": "st-f3",
             "from": "stf-harvest",
             "to": "stf-file",
-            "label": "逐文件读取冻结事实",
+            "label": "逐一读取",
             "kind": "call",
             "source": {
               "path": "src/service/production/StrictFactExecution.ts",
@@ -14369,7 +14484,7 @@
             "id": "st-f4",
             "from": "stf-file",
             "to": "stf-backend",
-            "label": "校验witness后真实执行",
+            "label": "核对证据来源",
             "kind": "call",
             "source": {
               "path": "src/service/production/StrictFactExecution.ts",
@@ -14391,7 +14506,7 @@
             "id": "st-f5",
             "from": "stf-schedule",
             "to": "stf-result",
-            "label": "汇总事实与每义务receipt",
+            "label": "汇总每项执行结果",
             "kind": "data",
             "source": {
               "path": "src/service/production/StrictFactExecution.ts",
@@ -14413,9 +14528,9 @@
       },
       {
         "id": "strict-authority",
-        "title": "统一authority的证据重验顺序",
+        "title": "谁作出判断，谁负责核对？",
         "viewType": "V0",
-        "description": "已实现公共合同；未发现直接外层消费者，不能代表所有外层发布必经。R01仍是当前缺口。",
+        "description": "宿主负责独立语义评审。Core 核对证据与当前任务的对应关系，并检查每条观察最终被如何处理。",
         "nodes": [
           {
             "id": "sta-entry",
@@ -14619,9 +14734,9 @@
       },
       {
         "id": "strict-recovery",
-        "title": "私有revision与公共route的独立恢复边界",
+        "title": "中断后先分清要恢复什么",
         "viewType": "R0",
-        "description": "两组互不代替的保证：旧revision只重开且WAL完整后签hash；route按精确字节分类，由宿主执行切换。",
+        "description": "重开私有数据库、确认文件摘要和恢复公开入口各有自己的条件。已有内容与准备的字节冲突时，不能直接覆盖。",
         "nodes": [
           {
             "id": "str-sealed",
@@ -14812,9 +14927,9 @@
       },
       {
         "id": "strict-admission-persistence",
-        "title": "完整准入、独立G2与真实prepared写入口",
+        "title": "两轮评审之间为什么还要查重？",
         "viewType": "F1",
-        "description": "箭头分别表示调用与输入绑定。prepareRecipePersistenceV1只派生ID/预期hash，并不调用G2；G2及prepared在Gateway校验处汇合。receipt由外层消费读回字段后另行构造。",
+        "description": "第一轮评审确认候选，再与完整的已接受语料比较。第二轮结论要绑定同一候选和准入结果，写入前还要复核这条关系。",
         "nodes": [
           {
             "id": "stp-g1",
@@ -15081,9 +15196,9 @@
       },
       {
         "id": "strict-final-serving",
-        "title": "持久绑定、候选覆盖与最终serving绑定",
+        "title": "怎样判断可以交付的集合完整？",
         "viewType": "V0",
-        "description": "这些是已实现Core构造器的输入输出关系，由Main编排，不是Core内部自动调用链。hash字段绑定不替代真实存储、G4或向量验证。",
+        "description": "先核对实际写入和来源引用，再核对每个候选的处置与最终可用集合。准备好清单后还要单独切换公开入口。",
         "nodes": [
           {
             "id": "stc-persistence",
@@ -15256,8 +15371,8 @@
       },
       {
         "id": "strict-durable-review",
-        "title": "实际取证、独立host执行与跨进程durable消费",
-        "description": "生成与消费是显式分开的Core合同。attestation输入边是序列化数据绑定，不代表Core自动调用Main；重复拒绝发生在host invoke之后。",
+        "title": "换一个进程怎样复核评审？",
+        "description": "消费方按预先批准的验证策略检查签名与原请求。能验证身份不代表机器已经证明判断内容正确。",
         "viewType": "F1",
         "nodes": [
           {
@@ -15474,8 +15589,8 @@
       },
       {
         "id": "strict-population-cluster-formation",
-        "title": "执行分母如何变为 population 与机制簇",
-        "description": "population→cluster 是调用者传参的数据关系；Core 不在两者间执行 Analyst，也不会把 unknown 自动修成 complete。",
+        "title": "只有成功样本够吗？",
+        "description": "整理观察时要解释每条记录的去向。遗漏、截断或错误会影响完整性，不能只汇总支持结论的样本。",
         "viewType": "V0",
         "nodes": [
           {
@@ -15687,8 +15802,8 @@
       },
       {
         "id": "strict-induction-falsification-formation",
-        "title": "归纳与反证回执：先保留分母，再作有界判定",
-        "description": "归纳和反证是两个显式构造入口；箭头中的 data 表示调用者提交假设或独立评审材料，不是 Core 自动分析/调用模型。",
+        "title": "没有找到反例，还是没有查完？",
+        "description": "先检查必须执行的查询是否齐全。缺少材料时结论保持未知，只有收齐证据才能判断假设是否经受住反证。",
         "viewType": "V0",
         "nodes": [
           {
@@ -15968,58 +16083,58 @@
       },
       {
         "id": "strict-prepared-replay",
-        "title": "Prepared重放：先重验授权，再精确inspect",
+        "title": "重复提交会不会多写一条？",
         "viewType": "R0",
-        "description": "authorize/inspect/create均为注入端口；Core不写journal consumed、不重算端口hash，也不自动重试。V08明确使用内存合同。",
+        "description": "先验证授权再检查固定身份。完全匹配就复用，确认缺失才创建，内容冲突则停止。新建后还要读回。",
         "nodes": [
           {
             "id": "p1",
-            "label": "同item / prepared / context",
+            "label": "同一次提交",
             "role": "operation"
           },
           {
             "id": "p2",
-            "label": "同步payload与authority重验",
+            "label": "核对内容和权限",
             "role": "operation"
           },
           {
             "id": "p3",
-            "label": "await authorize端口",
+            "label": "请求授权",
             "role": "operation"
           },
           {
             "id": "p4",
-            "label": "await inspect端口",
+            "label": "检查目标记录",
             "role": "operation"
           },
           {
             "id": "p5",
-            "label": "精确existing / recovered",
+            "label": "复用已有记录",
             "role": "operation"
           },
           {
             "id": "p6",
-            "label": "missing / await create",
+            "label": "按原编号创建",
             "role": "operation"
           },
           {
             "id": "p7",
-            "label": "ID核对 / await再inspect",
+            "label": "再次读取",
             "role": "operation"
           },
           {
             "id": "p8",
-            "label": "精确匹配 / created",
+            "label": "确认创建",
             "role": "operation"
           },
           {
             "id": "pe",
-            "label": "拒绝或端口异常",
+            "label": "中止本次操作",
             "role": "operation"
           },
           {
             "id": "pr",
-            "label": "调用方保留身份并排故",
+            "label": "核对实际结果",
             "role": "boundary"
           }
         ],
@@ -16028,7 +16143,7 @@
             "id": "pr-1",
             "from": "p1",
             "to": "p2",
-            "label": "任何写前同步核对",
+            "label": "写入前",
             "kind": "call",
             "source": {
               "path": "src/service/knowledge/RecipeProductionGateway.ts",
@@ -16049,7 +16164,7 @@
             "id": "pr-2",
             "from": "p2",
             "to": "p3",
-            "label": "重验后await授权",
+            "label": "内容与身份一致",
             "kind": "call",
             "source": {
               "path": "src/service/knowledge/RecipeProductionGateway.ts",
@@ -16070,7 +16185,7 @@
             "id": "pr-3",
             "from": "p3",
             "to": "p4",
-            "label": "授权允许才inspect",
+            "label": "授权通过",
             "kind": "call",
             "source": {
               "path": "src/service/knowledge/RecipeProductionGateway.ts",
@@ -16091,7 +16206,7 @@
             "id": "pr-4",
             "from": "p4",
             "to": "p5",
-            "label": "existing须10字段匹配",
+            "label": "已有记录完全吻合",
             "kind": "state",
             "source": {
               "path": "src/service/knowledge/RecipeProductionGateway.ts",
@@ -16112,7 +16227,7 @@
             "id": "pr-5",
             "from": "p4",
             "to": "p6",
-            "label": "missing才create固定ID",
+            "label": "确认不存在",
             "kind": "call",
             "source": {
               "path": "src/service/knowledge/RecipeProductionGateway.ts",
@@ -16133,7 +16248,7 @@
             "id": "pr-6",
             "from": "p6",
             "to": "p7",
-            "label": "create返回后再次读回",
+            "label": "创建返回",
             "kind": "call",
             "source": {
               "path": "src/service/knowledge/RecipeProductionGateway.ts",
@@ -16154,7 +16269,7 @@
             "id": "pr-7",
             "from": "p7",
             "to": "p8",
-            "label": "精确inspection才能created",
+            "label": "读回一致",
             "kind": "state",
             "source": {
               "path": "src/service/knowledge/RecipeProductionGateway.ts",
@@ -16175,7 +16290,7 @@
             "id": "pr-8",
             "from": "p2",
             "to": "pe",
-            "label": "payload/authority错配写前拒绝",
+            "label": "内容或权限不符",
             "kind": "state",
             "source": {
               "path": "src/service/knowledge/RecipeProductionGateway.ts",
@@ -16196,7 +16311,7 @@
             "id": "pr-9",
             "from": "p3",
             "to": "pe",
-            "label": "授权拒绝",
+            "label": "拒绝授权",
             "kind": "state",
             "source": {
               "path": "src/service/knowledge/RecipeProductionGateway.ts",
@@ -16217,7 +16332,7 @@
             "id": "pr-10",
             "from": "p4",
             "to": "pe",
-            "label": "读回冲突不覆盖",
+            "label": "记录冲突",
             "kind": "state",
             "source": {
               "path": "src/service/knowledge/RecipeProductionGateway.ts",
@@ -16238,7 +16353,7 @@
             "id": "pr-11",
             "from": "p6",
             "to": "pe",
-            "label": "端口已产生效果后可抛错",
+            "label": "写入后仍可能报错",
             "kind": "state",
             "source": {
               "path": "src/service/knowledge/RecipeProductionGateway.ts",
@@ -16259,7 +16374,7 @@
             "id": "pr-12",
             "from": "pe",
             "to": "pr",
-            "label": "调用方按原身份检查",
+            "label": "保留原身份",
             "kind": "boundary",
             "source": {
               "path": "src/service/knowledge/RecipeProductionGateway.ts",
@@ -16280,7 +16395,7 @@
             "id": "pr-13",
             "from": "pr",
             "to": "p1",
-            "label": "显式同身份重调",
+            "label": "显式重试",
             "kind": "recovery",
             "source": {
               "path": "src/service/knowledge/RecipeProductionGateway.ts",
@@ -16301,9 +16416,9 @@
       },
       {
         "id": "strict-wal-checkpoint",
-        "title": "WAL checkpoint：已提交不等于主文件可签",
+        "title": "数据库已提交，为何仍不能签发摘要？",
         "viewType": "R0",
-        "description": "reader释放与重试由调用方执行；FULL可部分推进。receipt validator是独立身份校验，不重读磁盘。",
+        "description": "写入可能还在预写日志里。只有完成检查点并核实主文件，摘要才对应要交付的数据库字节。",
         "nodes": [
           {
             "id": "w1",
@@ -18104,13 +18219,13 @@
       }
     ],
     "path": "maps/15-strict-production-authority/README.md",
-    "body": "严格生产先核对事实、独立评审和准入凭据。重试时要带回同一份已准备的身份和内容。拿到授权后先检查目标，再决定能否创建。最后还需单独完成覆盖核验和对外发布。\n\n## 分母、执行与独立评审\n\n严格计划从认证planning facts、维度和lens catalog及runtime硬预算生成完整义务分母；超cap或缺backend时关闭成功路径，不用first-N裁掉义务。executeStrictFactScheduleV1先校验输入和注册身份，再按义务执行。subject binding来自认证inventory，文件内容来自冻结工件；direct witness需要Evidence Ledger真实code.read内容、行范围、blob与ProjectContext ref共同匹配。\n\n内部harvest逐文件调用真实AST、ProjectContext或配置backend。backend/witness authority有进程内注册身份，自报executeFile不能代替注册。每个文件都有执行账目；任一失败后不发布该harvest的部分fact，但保留staged/discarded/emitted分母。unknown、failed和完整空结果不同。Population保留重复、排除、无模式等处置；cluster、induction、falsification与expression lineage必须守恒，不能靠“已完成”字符串授权。\n\n独立语义评审要求Producer和Reviewer的run/invocation/output不同。V5 durable gateway从evidenceStore实际load证据，核对harvest group、reviewer模型装载回执，再签Ed25519回执；消费端使用预先批准的trust policy验证，不能信任任务payload自带key root。模型推理由外层host adapter完成，Core拥有确定性约束和回执验证。\n\n## 统一入口与接通范围\n\ncreateStrictProductionAuthorityReceiptV1重验schedule lineage、fact execution、population、review、cluster、analysis evidence、expression closure、fixpoint以及candidate/admission/terminal证据，再产生authorityHash。它已实现且有公共合同组合测试，但本轮在Main、Plugin、Agent真实源码中仍未发现直接外层调用。Main实际消费executeStrictFactScheduleV1、private revision和route primitives；不能把统一入口画成所有外层生产必经节点。\n\nR01已确认：结构复制后的FactRecord.value被改写而保留factId/valueHash等字段时，公开统一authority仍可能通过且authorityHash相同。当前validateFactRecordGraphV1校验ID图、premise和无环，未从value重建其hash；正例测试不抵消此缺口。该结论限定Core公开重验边界，不宣称已证明完整外层发布利用链。\n\n## 准入、持久与恢复\n\nG1硬轴通过后，Admission对完整accepted corpus做去重/合并；独立G2再绑定G1和Admission的fingerprint、revision与novelty/duplicate决策。prepared persistence由run/fixpoint/revision/admission/fingerprint派生确定ID并绑定DB/file/journal hash，真正Gateway写入后才能签持久回执。Candidate coverage与final serving coverage不同，不能用content-ready代替ready。\n\n私有revision初始化创建固定且原先不存在的namespace，逐层拒绝symlink、执行真实migration、检查空corpus和SQLite；恢复只打开已有revision，不创建或迁移。checkpoint必须FULL WAL完成才能签DB hash。route preparation输出canonical bytes，Core仅分类null需写、完全相同表示rename已成功、其余冲突；真实route安装与切换由外层完成。下面恢复图包含两组独立保证，未用虚构箭头把checkpoint直接等同serving或发布。\n\n## 准入到serving：精确输入输出与真实接线\n\n| Core owner | 输入与输出 | 不能自动推导的结论 |\n| --- | --- | --- |\n| `RecipeProductionGateway.admitCandidate` | item、G1、reviewed projection与run/fixpoint/revision；通过注入inspection加载完整accepted corpus，输出projection与Admission receipt | 这是评估阶段，不调用知识写入；complete/truncated/continuation必须匹配 |\n| `createStrictG2ReceiptV1` | G1、Admission、reviewed fingerprint、Producer/Reviewer身份、六轴、novelty、duplicate；输出pass/revise/reject receipt | 构造器不执行模型；相同Producer/Reviewer identity拒绝 |\n| `prepareRecipePersistenceV1` | run、fixpoint、revision、admission、authoredFingerprint及预期DB/file/journal hashes；输出确定preparedRecipeId与preparedHash | 它不消费G2，也不写盘；顺序由宿主控制，不能画成G2内部自动调用prepare |\n| `persistPreparedReviewedCandidate` | item、prepared、G1/Admission/G2、reviewedProjection、journalToken；校验后返回created/recovered与精确inspection | 先inspection已有行可直接恢复；新写才调用注入KnowledgeService.create，随后必须再inspection |\n| `createStrictPersistenceReceiptV1` | prepared与完整授权链，以及实际ID、authoredFingerprint、storage/DB/file hashes、lifecycle；输出独立receipt | 此函数不读磁盘；Main从真实Gateway与存储检查结果组装输入，它并非Gateway内部自动调用 |\n| refs与production binding | 三组非空同集ref、persistence receipt、run/plan/manifest/cell/module；输出ref receipt与bindingHash | 不能把外层未核验的普通字符串冒充已观察存储事实 |\n| candidate/final coverage | 完整required cell宇宙和binding hashes→candidate receipt；candidate receipt、G4/data hashes、final IDs/fingerprints→final receipt | content-ready与ready是两个阶段；Core核对集合和绑定，实际G4/ready检查由宿主实施 |\n| serving与route | finalCoverage、servingValidation、vector、certified facts等hash→serving manifest；manifest hash与lineage→canonical route | Core不构建向量、不执行外层serving oracle、不安装公共route |\n\n真实Main `StrictPrivateCorpusRuntime`为Gateway注入KnowledgeService、repository/file inspection和journal授权，实际调用prepared写入；随后另行构造持久receipt、refs、binding并推进private corpus状态。`StrictFinalizationRuntime`聚合required cells，调用Core final coverage，执行外层serving验证后绑定Core serving manifest和route。Atlas的data边只表示这些构造器消费字段；消费者证据记录真实外层接线，不把它升级为统一authority已接通。Gateway测试中的create/inspection是注入fixture，能证明调用和幂等分支；真实Markdown/SQLite耐久写链另见知识持久化专题及其真实runtime测试。\n\n\n## 视图与术语\n\n本页手工图描述已核对的关系与关键分叉；F1 也承担所列调用范围的业务纵切（V0）阅读，不能推出未画出的宿主自动调度。F0 文件依赖精选由同页选择集和 TypeScript 导入图生成，不是运行时轨迹。S0/R0 只描述正文指定的 owner、状态和恢复前提。公开 API、全部文件及变更影响见阅读器的对应入口。\n\n`source` 为代码来源，`direct` 为直接绑定调用及断言，`indirect` 为经 helper/fixture 或间接行为的断言，`none` 为明确未覆盖。正文中的“宿主”指真实外层装配，不属于 Core 内部运行时。\n\n## 模块协作与恢复边界深化\n\n独立语义评审的权威来自三段不同事实：证据store实际读到了什么，宿主adapter实际返回了什么，以及消费端预先信任谁。V5 gateway先按semanticRequest的完整harvest-group集合加载证据，生成evidence authority与load receipt，再构造固定V4 request/prompt交hostGateway。这里同一物理文件可支持多个scale/harvest，但不能丢掉其中一条执行receipt，也不能通过复制证据根多算分母。\n\nV4 hostGateway保存实际adapter和模型load receipt的进程内authority。execute核对当前request，调用adapter.invoke，然后检查success、零tool calls、精确JSON decision和reviewer独立身份。之后才检查execution/invocation/output是否复用并登记Set。因此这套重复防护是结果权威防复用，不是外部模型调用前去重；失败或重复时已经发生的load/invoke不会被Core回滚。模型重试与执行日志属于宿主owner。\n\n签名也有清晰边界。createDurableAttestationV5对request、host execution与load receipts的规范payload签Ed25519，并自验结果。新进程的assertSemanticDispositionReviewDurableAttestationV5只需要serialized材料和预批准trust policy，不依赖原WeakMap；它重建每个load receipt，核对一对一证据authority、完整执行集合、模型load receipt及签名。这个纯验证器不写跨进程一次消费账本，不能把valid signature误读成“本次从未消费”。消费合同还必须把完整请求与expectedSemanticRequest再比对，才产出可用于处置的KnowledgeDispositionReview。\n\n可恢复与不可修补的情形也不同：损坏attestation应从可信store重取；输入请求变了就需新评审；reader阻塞WAL应由持有事务者释放后重试checkpoint。Core不自动丢弃已创建私有revision、不自动修改模型输出、不让旧签名改绑新请求。现有Atlas仍没有统一createStrictProductionAuthorityReceiptV1直接外层消费证据；本轮仅Core深化，不把primitive接线提升为统一入口必经。R01明确保留为当前内容完整性缺口，说明hash集合自洽与实际value内容可信仍有差距。\n\n## 从执行结果形成可核验分析材料\n\n事实执行返回receipt后，调用者还要说明每条观察的去向。population把accepted、duplicate、excluded、error、inspected-no-pattern与omitted都纳入完整分母，并以真实execution集合决定complete或unknown。仅传若干hash、标记complete或删去失败观察，都不能获得完整资格。\n\ncluster承载调用者提出的机制，Core核验成员和全部事实，允许一条观察进入多个机制簇，但保留唯一disposition。induction记录recurring或bounded-singleton，既不生成假设也不扩写证据；零假设必须有独立精确review。falsification核验已登记反证、真实execution和review，缺项优先unknown，只有完整范围才能survived/refuted。R01仍限制fact.value完整性，不因新增解释或hash节点而消失。\n\n## 评审、准入、写入和服务是不同完成点\n\nV5 durable知识处置review与候选G1/Admission/G2是不同合同。全库Admission不写Recipe；prepared确定ID也不执行G2；Gateway仅在同链授权和journal许可后写入或精确恢复。持久化之后还需实际refs、production binding、完整candidate coverage、final ready与serving validation；Core的manifest/route构造器不代替这些外层检查，也不执行公开rename。J04逐段标明call、data/binding和host-action，避免把阅读顺序画成无人接线的自动流水线。\n\n## 0.3 同身份重放与checkpoint恢复\n\nPrepared重放依赖完整item/prepared/authority与注入端口的精确inspection。V08沿用内存端口合同，固定db/file hash不等于现场字节校验；Core不自动消费journal或重试。\n\nWAL checkpoint由调用者在同context中显式请求。V09用真实双连接观察writer已提交而旧reader仍停在旧快照；释放reader后重试并独立读主文件hash。FULL失败可部分推进，validator也不会重读当前磁盘，二者边界分别保存。",
+    "body": "一次评审只能说明特定证据上的判断已经作出。要让团队读取新的知识，仍需确认分析范围没有遗漏、实际保存的内容与批准的一致，并显式切换公开入口。\n\n这条路线用于需要可复核证据的生产流程。普通提交不必逐一走完这些步骤。读图时先区分事实、判断、写入和公开四件事。\n\n## 分母、执行与独立评审\n\n严格计划从认证planning facts、维度和lens catalog及runtime硬预算生成完整义务分母；超cap或缺backend时关闭成功路径，不用first-N裁掉义务。executeStrictFactScheduleV1先校验输入和注册身份，再按义务执行。subject binding来自认证inventory，文件内容来自冻结工件；direct witness需要Evidence Ledger真实code.read内容、行范围、blob与ProjectContext ref共同匹配。\n\n内部harvest逐文件调用真实AST、ProjectContext或配置backend。backend/witness authority有进程内注册身份，自报executeFile不能代替注册。每个文件都有执行账目；任一失败后不发布该harvest的部分fact，但保留staged/discarded/emitted分母。unknown、failed和完整空结果不同。Population保留重复、排除、无模式等处置；cluster、induction、falsification与expression lineage必须守恒，不能靠“已完成”字符串授权。\n\n独立语义评审要求Producer和Reviewer的run/invocation/output不同。V5 durable gateway从evidenceStore实际load证据，核对harvest group、reviewer模型装载回执，再签Ed25519回执；消费端使用预先批准的trust policy验证，不能信任任务payload自带key root。模型推理由外层host adapter完成，Core拥有确定性约束和回执验证。\n\n## 统一入口与接通范围\n\ncreateStrictProductionAuthorityReceiptV1重验schedule lineage、fact execution、population、review、cluster、analysis evidence、expression closure、fixpoint以及candidate/admission/terminal证据，再产生authorityHash。它已实现且有公共合同组合测试，但本轮在Main、Plugin、Agent真实源码中仍未发现直接外层调用。Main实际消费executeStrictFactScheduleV1、private revision和route primitives；不能把统一入口画成所有外层生产必经节点。\n\nR01已确认：结构复制后的FactRecord.value被改写而保留factId/valueHash等字段时，公开统一authority仍可能通过且authorityHash相同。当前validateFactRecordGraphV1校验ID图、premise和无环，未从value重建其hash；正例测试不抵消此缺口。该结论限定Core公开重验边界，不宣称已证明完整外层发布利用链。\n\n## 准入、持久与恢复\n\nG1硬轴通过后，Admission对完整accepted corpus做去重/合并；独立G2再绑定G1和Admission的fingerprint、revision与novelty/duplicate决策。prepared persistence由run/fixpoint/revision/admission/fingerprint派生确定ID并绑定DB/file/journal hash，真正Gateway写入后才能签持久回执。Candidate coverage与final serving coverage不同，不能用content-ready代替ready。\n\n私有revision初始化创建固定且原先不存在的namespace，逐层拒绝symlink、执行真实migration、检查空corpus和SQLite；恢复只打开已有revision，不创建或迁移。checkpoint必须FULL WAL完成才能签DB hash。route preparation输出canonical bytes，Core仅分类null需写、完全相同表示rename已成功、其余冲突；真实route安装与切换由外层完成。下面恢复图包含两组独立保证，未用虚构箭头把checkpoint直接等同serving或发布。\n\n## 准入到serving：精确输入输出与真实接线\n\n| Core owner | 输入与输出 | 不能自动推导的结论 |\n| --- | --- | --- |\n| `RecipeProductionGateway.admitCandidate` | item、G1、reviewed projection与run/fixpoint/revision；通过注入inspection加载完整accepted corpus，输出projection与Admission receipt | 这是评估阶段，不调用知识写入；complete/truncated/continuation必须匹配 |\n| `createStrictG2ReceiptV1` | G1、Admission、reviewed fingerprint、Producer/Reviewer身份、六轴、novelty、duplicate；输出pass/revise/reject receipt | 构造器不执行模型；相同Producer/Reviewer identity拒绝 |\n| `prepareRecipePersistenceV1` | run、fixpoint、revision、admission、authoredFingerprint及预期DB/file/journal hashes；输出确定preparedRecipeId与preparedHash | 它不消费G2，也不写盘；顺序由宿主控制，不能画成G2内部自动调用prepare |\n| `persistPreparedReviewedCandidate` | item、prepared、G1/Admission/G2、reviewedProjection、journalToken；校验后返回created/recovered与精确inspection | 先inspection已有行可直接恢复；新写才调用注入KnowledgeService.create，随后必须再inspection |\n| `createStrictPersistenceReceiptV1` | prepared与完整授权链，以及实际ID、authoredFingerprint、storage/DB/file hashes、lifecycle；输出独立receipt | 此函数不读磁盘；Main从真实Gateway与存储检查结果组装输入，它并非Gateway内部自动调用 |\n| refs与production binding | 三组非空同集ref、persistence receipt、run/plan/manifest/cell/module；输出ref receipt与bindingHash | 不能把外层未核验的普通字符串冒充已观察存储事实 |\n| candidate/final coverage | 完整required cell宇宙和binding hashes→candidate receipt；candidate receipt、G4/data hashes、final IDs/fingerprints→final receipt | content-ready与ready是两个阶段；Core核对集合和绑定，实际G4/ready检查由宿主实施 |\n| serving与route | finalCoverage、servingValidation、vector、certified facts等hash→serving manifest；manifest hash与lineage→canonical route | Core不构建向量、不执行外层serving oracle、不安装公共route |\n\n真实Main `StrictPrivateCorpusRuntime`为Gateway注入KnowledgeService、repository/file inspection和journal授权，实际调用prepared写入；随后另行构造持久receipt、refs、binding并推进private corpus状态。`StrictFinalizationRuntime`聚合required cells，调用Core final coverage，执行外层serving验证后绑定Core serving manifest和route。Atlas的data边只表示这些构造器消费字段；消费者证据记录真实外层接线，不把它升级为统一authority已接通。Gateway测试中的create/inspection是注入fixture，能证明调用和幂等分支；真实Markdown/SQLite耐久写链另见知识持久化专题及其真实runtime测试。\n\n\n## 视图与术语\n\n本页手工图描述已核对的关系与关键分叉；F1 也承担所列调用范围的业务纵切（V0）阅读，不能推出未画出的宿主自动调度。F0 文件依赖精选由同页选择集和 TypeScript 导入图生成，不是运行时轨迹。S0/R0 只描述正文指定的 owner、状态和恢复前提。公开 API、全部文件及变更影响见阅读器的对应入口。\n\n`source` 为代码来源，`direct` 为直接绑定调用及断言，`indirect` 为经 helper/fixture 或间接行为的断言，`none` 为明确未覆盖。正文中的“宿主”指真实外层装配，不属于 Core 内部运行时。\n\n## 模块协作与恢复边界深化\n\n独立语义评审的权威来自三段不同事实：证据store实际读到了什么，宿主adapter实际返回了什么，以及消费端预先信任谁。V5 gateway先按semanticRequest的完整harvest-group集合加载证据，生成evidence authority与load receipt，再构造固定V4 request/prompt交hostGateway。这里同一物理文件可支持多个scale/harvest，但不能丢掉其中一条执行receipt，也不能通过复制证据根多算分母。\n\nV4 hostGateway保存实际adapter和模型load receipt的进程内authority。execute核对当前request，调用adapter.invoke，然后检查success、零tool calls、精确JSON decision和reviewer独立身份。之后才检查execution/invocation/output是否复用并登记Set。因此这套重复防护是结果权威防复用，不是外部模型调用前去重；失败或重复时已经发生的load/invoke不会被Core回滚。模型重试与执行日志属于宿主owner。\n\n签名也有清晰边界。createDurableAttestationV5对request、host execution与load receipts的规范payload签Ed25519，并自验结果。新进程的assertSemanticDispositionReviewDurableAttestationV5只需要serialized材料和预批准trust policy，不依赖原WeakMap；它重建每个load receipt，核对一对一证据authority、完整执行集合、模型load receipt及签名。这个纯验证器不写跨进程一次消费账本，不能把valid signature误读成“本次从未消费”。消费合同还必须把完整请求与expectedSemanticRequest再比对，才产出可用于处置的KnowledgeDispositionReview。\n\n可恢复与不可修补的情形也不同：损坏attestation应从可信store重取；输入请求变了就需新评审；reader阻塞WAL应由持有事务者释放后重试checkpoint。Core不自动丢弃已创建私有revision、不自动修改模型输出、不让旧签名改绑新请求。现有Atlas仍没有统一createStrictProductionAuthorityReceiptV1直接外层消费证据；本轮仅Core深化，不把primitive接线提升为统一入口必经。R01明确保留为当前内容完整性缺口，说明hash集合自洽与实际value内容可信仍有差距。\n\n## 从执行结果形成可核验分析材料\n\n事实执行返回receipt后，调用者还要说明每条观察的去向。population把accepted、duplicate、excluded、error、inspected-no-pattern与omitted都纳入完整分母，并以真实execution集合决定complete或unknown。仅传若干hash、标记complete或删去失败观察，都不能获得完整资格。\n\ncluster承载调用者提出的机制，Core核验成员和全部事实，允许一条观察进入多个机制簇，但保留唯一disposition。induction记录recurring或bounded-singleton，既不生成假设也不扩写证据；零假设必须有独立精确review。falsification核验已登记反证、真实execution和review，缺项优先unknown，只有完整范围才能survived/refuted。R01仍限制fact.value完整性，不因新增解释或hash节点而消失。\n\n## 评审、准入、写入和服务是不同完成点\n\nV5 durable知识处置review与候选G1/Admission/G2是不同合同。全库Admission不写Recipe；prepared确定ID也不执行G2；Gateway仅在同链授权和journal许可后写入或精确恢复。持久化之后还需实际refs、production binding、完整candidate coverage、final ready与serving validation；Core的manifest/route构造器不代替这些外层检查，也不执行公开rename。J04逐段标明call、data/binding和host-action，避免把阅读顺序画成无人接线的自动流水线。\n\n## 0.3 同身份重放与checkpoint恢复\n\nPrepared重放依赖完整item/prepared/authority与注入端口的精确inspection。V08沿用内存端口合同，固定db/file hash不等于现场字节校验；Core不自动消费journal或重试。\n\nWAL checkpoint由调用者在同context中显式请求。V09用真实双连接观察writer已提交而旧reader仍停在旧快照；释放reader后重试并独立读主文件hash。FULL失败可部分推进，validator也不会重读当前磁盘，二者边界分别保存。",
     "freshness": "matched"
   },
   {
     "topicId": "16",
-    "title": "运行时契约与观测",
-    "question": "任务取消了，迟到的成功消息还能改结果吗？",
+    "title": "作业与运行状态",
+    "question": "任务取消后，迟到的成功消息还能改结果吗？",
     "compare": [
       {
         "id": "case-16-1",
@@ -18192,38 +18307,38 @@
     "diagrams": [
       {
         "id": "job-terminal-protection",
-        "title": "作业状态与晚到结果保护",
+        "title": "为什么终态要受到保护？",
         "viewType": "S0",
-        "description": "Core保存job状态和终态保护，宿主显式执行worker与重启恢复。",
+        "description": "从排队到运行再到结束，每次写入都受当前状态约束。重启时只处理仍在排队或执行的任务。",
         "nodes": [
           {
             "id": "host",
-            "label": "宿主调用JobStore",
+            "label": "宿主创建任务",
             "role": "boundary"
           },
           {
             "id": "queued",
-            "label": "queued",
+            "label": "排队中",
             "role": "state"
           },
           {
             "id": "running",
-            "label": "running",
+            "label": "运行中",
             "role": "state"
           },
           {
             "id": "terminal",
-            "label": "completed/failed/cancelled",
+            "label": "已完成、失败或取消",
             "role": "state"
           },
           {
             "id": "interrupted",
-            "label": "宿主选择中断恢复",
+            "label": "中断恢复",
             "role": "recovery"
           },
           {
             "id": "file",
-            "label": "临时JSON→rename",
+            "label": "保存作业记录",
             "role": "persistence"
           }
         ],
@@ -18232,7 +18347,7 @@
             "id": "JB-01",
             "from": "host",
             "to": "queued",
-            "label": "create构造queued",
+            "label": "创建记录",
             "kind": "state",
             "source": {
               "path": "src/daemon/JobStore.ts",
@@ -18253,7 +18368,7 @@
             "id": "JB-02",
             "from": "queued",
             "to": "running",
-            "label": "markRunning只接queued",
+            "label": "只从排队中启动",
             "kind": "state",
             "source": {
               "path": "src/daemon/JobStore.ts",
@@ -18274,7 +18389,7 @@
             "id": "JB-03",
             "from": "running",
             "to": "terminal",
-            "label": "complete/fail/cancel经update",
+            "label": "提交结果",
             "kind": "call",
             "source": {
               "path": "src/daemon/JobStore.ts",
@@ -18295,7 +18410,7 @@
             "id": "JB-04",
             "from": "terminal",
             "to": "terminal",
-            "label": "晚到结果保留现有终态",
+            "label": "保留原终态",
             "kind": "state",
             "source": {
               "path": "src/daemon/JobStore.ts",
@@ -18316,7 +18431,7 @@
             "id": "JB-05",
             "from": "interrupted",
             "to": "terminal",
-            "label": "仅活动任务标failed",
+            "label": "将活动任务标为失败",
             "kind": "recovery",
             "source": {
               "path": "src/daemon/JobStore.ts",
@@ -18337,7 +18452,7 @@
             "id": "JB-06",
             "from": "queued",
             "to": "file",
-            "label": "create通过#write保存",
+            "label": "写入临时文件再改名",
             "kind": "call",
             "source": {
               "path": "src/daemon/JobStore.ts",
@@ -18358,9 +18473,9 @@
       },
       {
         "id": "events-signals-waiting",
-        "title": "信号桥接与事件等待语义",
+        "title": "发出事件和等到处理结束有何不同？",
         "viewType": "F1",
-        "description": "订阅绑定与实际发射分别标注；同步emit与串行await的emitAsync是两种消费承诺。",
+        "description": "普通通知触发监听器。需要逐个等待异步监听器完成时，必须使用对应的异步入口。",
         "nodes": [
           {
             "id": "signal",
@@ -18483,8 +18598,8 @@
       },
       {
         "id": "r3-shutdown-resource-ownership",
-        "title": "关闭hook的顺序、失败隔离与强退",
-        "description": "这里只画shutdown真实执行；TimerRegistry/DB/vector必须由宿主注册合适hook，不虚构自动发现或调用。",
+        "title": "关闭资源时怎样处理错误？",
+        "description": "按注册顺序的反向逐个执行清理函数。一项失败仍尝试后续清理，到达期限时可以强制结束。",
         "viewType": "R0",
         "nodes": [
           {
@@ -18939,12 +19054,12 @@
       }
     ],
     "path": "maps/16-runtime-events-lifecycle/README.md",
-    "body": "持久化作业有自己的状态，事件负责通知观察者。一个任务结束后仍可能收到异步完成回调。写入时重新检查终态，避免后到的通知覆盖已经确认的结果。\n\n## Core保存合同与状态，宿主拥有进程\n\n`@alembic/core/daemon`提供DaemonState、JobStore、resident/runtime capability、job process event/display snapshot等可复用结构。它不启动HTTP服务、MCP窗口或模型调用；Main/Plugin负责实际worker与路由。DaemonState解析workspace数据根及runtime路径，读取时核验state版本/必要字段；resident合同描述owner、capability、unavailable原因和恢复能力，不是一次真实服务健康探测的替代品。process event的developer view按sourceClass/display policy投射公开信息，原始provider、secret与hidden-reasoning分类不会自动进入开发者视图。\n\n## JobStore的耐久状态\n\ncreate生成queued记录并写JSON，markRunning仅接受queued，complete/fail/cancel通过update执行终态规则。终态记录不接受晚到worker覆盖；projectRoot/dataRoot/id/kind/createdAt由旧记录保留。markActiveInterrupted由宿主显式调用，把queued/running标failed并保留reason，已结束任务不改。写入采用同目录临时文件后rename，读取损坏JSON返回null；这里不能据rename推导与知识文件相同的fsync耐久承诺，也不能据单进程状态守卫推出多进程CAS。Main InfraModule真实消费JobStore，终态保护可由既有晚到worker测试定位。\n\n## 同步事件、异步事件与可选留痕\n\nSignalBus同步分发精确/通配订阅，隔离handler抛错；subscribe返回取消函数。SignalBridge订阅signal并投射到EventBus的signal:event和guard:updated。EventBus.emit沿Node EventEmitter同步语义返回是否有监听者，并记录有界内存历史；emitAsync使用rawListeners顺序await，保留once包装器及this绑定。两者的错误与等待语义不能混用，也都不是耐久队列。\n\nSignalTraceWriter另将信号按类型追加JSONL，拒绝路径型type；写入失败不阻断信号。SignalAggregator按滑窗写ReportStore，dispose释放订阅；日志/trace是观测材料，不能取代业务提交结果。shutdown协调器只执行宿主已注册的hooks，LIFO、失败隔离与超时退出明确；它不凭自身存在保证所有资源都被注册或数据库已经checkpoint。Main SignalModule展示真实装配与shutdown注册，资源拥有者仍须选择stop/dispose的正确承诺。此页引用已有事件/Job测试源码，不新执行宿主进程或产品测试。\n\n## 视图与术语\n\n本页手工图描述已核对的关系与关键分叉；F1 也承担所列调用范围的业务纵切（V0）阅读，不能推出未画出的宿主自动调度。F0 文件依赖精选由同页选择集和 TypeScript 导入图生成，不是运行时轨迹。S0/R0 只描述正文指定的 owner、状态和恢复前提。公开 API、全部文件及变更影响见阅读器的对应入口。\n\n`source` 为代码来源，`direct` 为直接绑定调用及断言，`indirect` 为经 helper/fixture 或间接行为的断言，`none` 为明确未覆盖。正文中的“宿主”指真实外层装配，不属于 Core 内部运行时。\n\n## 模块协作与恢复边界深化\n\n关闭应被理解为宿主建立的资源依赖顺序，而不是一个万能shutdown按钮。LIFO只对已register的hook生效；hook必须自行停止接收工作、等待队列、完成flush，再释放句柄，TimerRegistry.dispose放在最后且不代替排空。单hook失败不阻断后续清理，但最终exit(1)，硬超时则结束进程，未耐久工作只能交各组件自己的恢复协议。EventBus和SignalBus错误语义不同：emitAsync逐个await，首个失败终止后续；SignalBus隔离同步异常但不等待异步Promise。两种总线都不是耐久任务队列，history或JSONL也不能证明所有消费者成功。SignalAggregator.stop与dispose不同，后者解绑并丢弃窗口，若需要最后报告必须先flushNow。该专题未执行任何会退出进程的测试，也没有把内存事件fixture称为持久恢复证明。",
+    "body": "不能。异步回调可能晚于取消操作到达。写入结果时要重读任务状态，已经结束的任务保留原来的结局。\n\n任务状态保存在作业记录中。事件用来通知其他组件，监听器何时处理完和作业何时结束需要分别判断。管理进程的责任在宿主。\n\n## Core保存合同与状态，宿主拥有进程\n\n`@alembic/core/daemon`提供DaemonState、JobStore、resident/runtime capability、job process event/display snapshot等可复用结构。它不启动HTTP服务、MCP窗口或模型调用；Main/Plugin负责实际worker与路由。DaemonState解析workspace数据根及runtime路径，读取时核验state版本/必要字段；resident合同描述owner、capability、unavailable原因和恢复能力，不是一次真实服务健康探测的替代品。process event的developer view按sourceClass/display policy投射公开信息，原始provider、secret与hidden-reasoning分类不会自动进入开发者视图。\n\n## JobStore的耐久状态\n\ncreate生成queued记录并写JSON，markRunning仅接受queued，complete/fail/cancel通过update执行终态规则。终态记录不接受晚到worker覆盖；projectRoot/dataRoot/id/kind/createdAt由旧记录保留。markActiveInterrupted由宿主显式调用，把queued/running标failed并保留reason，已结束任务不改。写入采用同目录临时文件后rename，读取损坏JSON返回null；这里不能据rename推导与知识文件相同的fsync耐久承诺，也不能据单进程状态守卫推出多进程CAS。Main InfraModule真实消费JobStore，终态保护可由既有晚到worker测试定位。\n\n## 同步事件、异步事件与可选留痕\n\nSignalBus同步分发精确/通配订阅，隔离handler抛错；subscribe返回取消函数。SignalBridge订阅signal并投射到EventBus的signal:event和guard:updated。EventBus.emit沿Node EventEmitter同步语义返回是否有监听者，并记录有界内存历史；emitAsync使用rawListeners顺序await，保留once包装器及this绑定。两者的错误与等待语义不能混用，也都不是耐久队列。\n\nSignalTraceWriter另将信号按类型追加JSONL，拒绝路径型type；写入失败不阻断信号。SignalAggregator按滑窗写ReportStore，dispose释放订阅；日志/trace是观测材料，不能取代业务提交结果。shutdown协调器只执行宿主已注册的hooks，LIFO、失败隔离与超时退出明确；它不凭自身存在保证所有资源都被注册或数据库已经checkpoint。Main SignalModule展示真实装配与shutdown注册，资源拥有者仍须选择stop/dispose的正确承诺。此页引用已有事件/Job测试源码，不新执行宿主进程或产品测试。\n\n## 视图与术语\n\n本页手工图描述已核对的关系与关键分叉；F1 也承担所列调用范围的业务纵切（V0）阅读，不能推出未画出的宿主自动调度。F0 文件依赖精选由同页选择集和 TypeScript 导入图生成，不是运行时轨迹。S0/R0 只描述正文指定的 owner、状态和恢复前提。公开 API、全部文件及变更影响见阅读器的对应入口。\n\n`source` 为代码来源，`direct` 为直接绑定调用及断言，`indirect` 为经 helper/fixture 或间接行为的断言，`none` 为明确未覆盖。正文中的“宿主”指真实外层装配，不属于 Core 内部运行时。\n\n## 模块协作与恢复边界深化\n\n关闭应被理解为宿主建立的资源依赖顺序，而不是一个万能shutdown按钮。LIFO只对已register的hook生效；hook必须自行停止接收工作、等待队列、完成flush，再释放句柄，TimerRegistry.dispose放在最后且不代替排空。单hook失败不阻断后续清理，但最终exit(1)，硬超时则结束进程，未耐久工作只能交各组件自己的恢复协议。EventBus和SignalBus错误语义不同：emitAsync逐个await，首个失败终止后续；SignalBus隔离同步异常但不等待异步Promise。两种总线都不是耐久任务队列，history或JSONL也不能证明所有消费者成功。SignalAggregator.stop与dispose不同，后者解绑并丢弃窗口，若需要最后报告必须先flushNow。该专题未执行任何会退出进程的测试，也没有把内存事件fixture称为持久恢复证明。",
     "freshness": "matched"
   },
   {
     "topicId": "17",
-    "title": "契约、工具与验证",
+    "title": "公共接口与发布验证",
     "question": "本地能导入，发布后也能用吗？",
     "compare": [
       {
@@ -19038,52 +19153,52 @@
     "diagrams": [
       {
         "id": "verification-authority-inputs",
-        "title": "包边界与层规则的验证输入",
+        "title": "入口可见和层次合法是两件事",
         "viewType": "E0",
-        "description": "图示开发检查的配置输入和结果；不表示这些脚本是Core产品运行链的一部分。",
+        "description": "包清单说明对外暴露哪些路径，分层规则说明内部模块可以依赖谁。两者分别检查。",
         "nodes": [
           {
             "id": "exports",
-            "label": "package.json exports",
+            "label": "包导出清单",
             "role": "contract",
             "path": "package.json"
           },
           {
             "id": "policy",
-            "label": "public-api-boundary.json",
+            "label": "公开入口策略",
             "role": "contract",
             "path": "config/public-api-boundary.json"
           },
           {
             "id": "classifier",
-            "label": "正式API分类器",
+            "label": "入口分类器",
             "role": "tool",
             "path": "scripts/public-api-boundary-policy.mjs",
             "symbol": "makePublicApiBoundaryClassifier"
           },
           {
             "id": "apiGate",
-            "label": "check-public-api-boundary",
+            "label": "核对公开接口",
             "role": "tool",
             "path": "scripts/check-public-api-boundary.mjs",
             "symbol": "buildReport"
           },
           {
             "id": "layers",
-            "label": "layer-contract.json",
+            "label": "分层规则",
             "role": "contract",
             "path": "config/layer-contract.json"
           },
           {
             "id": "layerGate",
-            "label": "lint-layer-contract",
+            "label": "检查层间依赖",
             "role": "tool",
             "path": "scripts/lint-layer-contract.mjs",
             "symbol": "main"
           },
           {
             "id": "issues",
-            "label": "issues/exitCode\n验证证据",
+            "label": "报告问题与退出状态",
             "role": "evidence"
           }
         ],
@@ -19092,7 +19207,7 @@
             "id": "CT-01",
             "from": "policy",
             "to": "classifier",
-            "label": "加载并验证正式policy",
+            "label": "载入策略",
             "kind": "data",
             "source": {
               "path": "scripts/public-api-boundary-policy.mjs",
@@ -19108,7 +19223,7 @@
             "id": "CT-02",
             "from": "exports",
             "to": "apiGate",
-            "label": "读取真实exports键",
+            "label": "检查真实导出",
             "kind": "data",
             "source": {
               "path": "scripts/check-public-api-boundary.mjs",
@@ -19124,7 +19239,7 @@
             "id": "CT-03",
             "from": "classifier",
             "to": "apiGate",
-            "label": "分类未归属入口",
+            "label": "核对入口分类",
             "kind": "data",
             "source": {
               "path": "scripts/check-public-api-boundary.mjs",
@@ -19140,7 +19255,7 @@
             "id": "CT-04",
             "from": "apiGate",
             "to": "issues",
-            "label": "issueCount非零设失败",
+            "label": "发现问题时失败",
             "kind": "boundary",
             "source": {
               "path": "scripts/check-public-api-boundary.mjs",
@@ -19156,7 +19271,7 @@
             "id": "CT-05",
             "from": "layers",
             "to": "layerGate",
-            "label": "载入原层矩阵与子层规则",
+            "label": "读取允许的方向",
             "kind": "data",
             "source": {
               "path": "scripts/lint-layer-contract.mjs",
@@ -19172,7 +19287,7 @@
             "id": "CT-06",
             "from": "layerGate",
             "to": "issues",
-            "label": "报告runtime方向违规",
+            "label": "报告依赖违规",
             "kind": "data",
             "source": {
               "path": "scripts/lint-layer-contract.mjs",
@@ -19188,9 +19303,9 @@
       },
       {
         "id": "consumer-import-verification",
-        "title": "消费者import扫描与策略判定",
+        "title": "外层仓库能使用这个入口吗？",
         "viewType": "E0",
-        "description": "该开发工具读取消费者源码与配置，不执行消费者产品业务。",
+        "description": "扫描工具对照各仓库的使用范围检查真实导入。没有对应仓库时会跳过，跳过不代表已经核验。",
         "nodes": [
           {
             "id": "scan",
@@ -19315,8 +19430,8 @@
       },
       {
         "id": "r3-release-readiness-gates",
-        "title": "从源码与打包清单到发布准备报告",
-        "description": "开发检查流程：dry-run不是发布；精确export检查、必需资源和政策输入分别形成issues。",
+        "title": "打包时最后核对什么？",
+        "description": "把导出目标与打包清单逐项比对，再合并版本和依赖检查。准备检查通过后，发布仍需另行执行。",
         "viewType": "E0",
         "nodes": [
           {
@@ -19774,7 +19889,7 @@
       }
     ],
     "path": "maps/17-contracts-tooling-verification/README.md",
-    "body": "调用方先看包的 exports，再查公开入口策略。还要检查构建后打包清单是否带上目标文件。当前 Core 要求 Node.js ≥ 26.13.1，CI 和发布流程都选择 Node 26。Atlas 有独立的构建和验证命令。\n\n## 包入口与层规则是不同合同\n\npackage.json的exports定义外层可解析的长期入口；config/public-api-boundary.json给这些入口分类为stable-public、provisional-public或transitional-internal，并约束收缩、删除入口复活、归属、弃用与审阅日期。scripts/public-api-boundary-policy.mjs是正式分类器，check-public-api-boundary读取真实exports与policy生成issues，非零issueCount返回失败。默认运行只读；--record-trend是显式写policy历史的另外动作。Atlas可以展示入口与分类，却不能修改这些权威文件来让图谱通过。\n\nconfig/layer-contract.json规定allowedRuntimeImports、typeOnly豁免、逐文件blessed例外及更细subAreaRules。lint-layer-contract扫描src的导入并按这些规则报告，类型桥通常豁免，但某些子层规则明确includeTypeOnly，不能用“type-only”一律逃避语法/事实/链接分层。其现有扫描器以语句pattern为主，和Atlas新增TypeScript Compiler API静态投影应各自标清能力；不同工具结果不自动成为新架构权威。\n\n## 消费者、产物与发布证据\n\nlint-consumer-core-imports-all依正式consumer表调用单仓扫描器，消费Alembic、AlembicAgent、AlembicPlugin各自配置。缺仓或缺配置会明确skipped，真实扫描失败或issues非零才使门失败；skip绝不代表下游已验证。Main和Agent的allowlist/referenceLimits是真实接入预算，不是Atlas自行合成的依赖方向。smoke-public-api检查构建声明与值入口，CorePackage和公共API测试验证稳定门面，四项Core边界测试阻止delivery/tool/agent/Codex/MCP等运行时职责混入源码或exports。\n\nwire、故障taxonomy、结果预算、旧字段兼容和命名/退役符号也有各自脚本及测试。构建、类型检查、lint和Vitest分别验证不同性质；通过其中一个不能推导图文语义正确、外层完整接通或发布成功。dist是ignored产物，root npm files白名单决定发布内容；这个独立Atlas应在自己的package与.build中生成阅读产物。\n\n## 维护时怎样解释证据\n\n本专题是验证责任图，箭头代表配置输入、检查与报告，不表示产品运行时执行这些开发脚本。这里引用的是现有脚本实现与既有测试断言，产品测试结果保留原运行时间。Atlas的来源指纹、图渲染回执与浏览器检查只证明自己的来源/阅读面；没有重新运行的产品门必须明确写未运行，不能借静态“当前”标签刷新历史验证。更改API或层矩阵仍需遵守Core原有兼容与真实消费者规则，本次不改变产品合同。\n\n## 视图与术语\n\n本页手工图描述已核对的关系与关键分叉；F1 也承担所列调用范围的业务纵切（V0）阅读，不能推出未画出的宿主自动调度。F0 文件依赖精选由同页选择集和 TypeScript 导入图生成，不是运行时轨迹。S0/R0 只描述正文指定的 owner、状态和恢复前提。公开 API、全部文件及变更影响见阅读器的对应入口。\n\n`source` 为代码来源，`direct` 为直接绑定调用及断言，`indirect` 为经 helper/fixture 或间接行为的断言，`none` 为明确未覆盖。正文中的“宿主”指真实外层装配，不属于 Core 内部运行时。\n\n## 模块协作与恢复边界深化\n\n验证链也有调用和失败恢复责任。smoke与预算门消费dist，release-readiness再消费npm pack dry-run清单；源码类型检查通过不代表构建声明存在，更不代表声明进入发布包。API政策门和层矩阵门回答允许什么，smoke回答可以导入什么，产品测试才回答所断言的行为。图谱本身的静态证据与阅读器验证是另外两轴。\n\nrelease-readiness并不发布。它组合元数据、依赖、必需文件与精确export检查，issues非零时退出失败，异常同样失败。wildcard目标在逐文件段跳过，因此通过不能外推每一个通配实例都检查过；dirty工作区被报告而不单独形成issue。修复应回到相应构建/包合同owner，不能让文档脚本改源码或发布政策。\n\n输出预算与归档helper刻意只提供可复用合同。一个artifact-ref字符串不会保存原payload，一个非空archiveRef也不会被此函数读盘验证。恢复能力应由实际生产和消费这些引用的宿主验证；本轮没有调用发布、重置或修改外层接线。",
+    "body": "能在工作区找到源码，不代表安装包里有这个入口。接入前要看公开路径、使用规则和真正打进包里的文件。三项检查分别回答不同问题。\n\n当前 Core 要求 Node.js 26.13.1 或更高版本。主应用、Agent 和插件通过包名接入。遇到导入失败，先确认是入口不可用、调用方越界，还是产物缺失。\n\n## 包入口与层规则是不同合同\n\npackage.json的exports定义外层可解析的长期入口；config/public-api-boundary.json给这些入口分类为stable-public、provisional-public或transitional-internal，并约束收缩、删除入口复活、归属、弃用与审阅日期。scripts/public-api-boundary-policy.mjs是正式分类器，check-public-api-boundary读取真实exports与policy生成issues，非零issueCount返回失败。默认运行只读；--record-trend是显式写policy历史的另外动作。Atlas可以展示入口与分类，却不能修改这些权威文件来让图谱通过。\n\nconfig/layer-contract.json规定allowedRuntimeImports、typeOnly豁免、逐文件blessed例外及更细subAreaRules。lint-layer-contract扫描src的导入并按这些规则报告，类型桥通常豁免，但某些子层规则明确includeTypeOnly，不能用“type-only”一律逃避语法/事实/链接分层。其现有扫描器以语句pattern为主，和Atlas新增TypeScript Compiler API静态投影应各自标清能力；不同工具结果不自动成为新架构权威。\n\n## 消费者、产物与发布证据\n\nlint-consumer-core-imports-all依正式consumer表调用单仓扫描器，消费Alembic、AlembicAgent、AlembicPlugin各自配置。缺仓或缺配置会明确skipped，真实扫描失败或issues非零才使门失败；skip绝不代表下游已验证。Main和Agent的allowlist/referenceLimits是真实接入预算，不是Atlas自行合成的依赖方向。smoke-public-api检查构建声明与值入口，CorePackage和公共API测试验证稳定门面，四项Core边界测试阻止delivery/tool/agent/Codex/MCP等运行时职责混入源码或exports。\n\nwire、故障taxonomy、结果预算、旧字段兼容和命名/退役符号也有各自脚本及测试。构建、类型检查、lint和Vitest分别验证不同性质；通过其中一个不能推导图文语义正确、外层完整接通或发布成功。dist是ignored产物，root npm files白名单决定发布内容；这个独立Atlas应在自己的package与.build中生成阅读产物。\n\n## 维护时怎样解释证据\n\n本专题是验证责任图，箭头代表配置输入、检查与报告，不表示产品运行时执行这些开发脚本。这里引用的是现有脚本实现与既有测试断言，产品测试结果保留原运行时间。Atlas的来源指纹、图渲染回执与浏览器检查只证明自己的来源/阅读面；没有重新运行的产品门必须明确写未运行，不能借静态“当前”标签刷新历史验证。更改API或层矩阵仍需遵守Core原有兼容与真实消费者规则，本次不改变产品合同。\n\n## 视图与术语\n\n本页手工图描述已核对的关系与关键分叉；F1 也承担所列调用范围的业务纵切（V0）阅读，不能推出未画出的宿主自动调度。F0 文件依赖精选由同页选择集和 TypeScript 导入图生成，不是运行时轨迹。S0/R0 只描述正文指定的 owner、状态和恢复前提。公开 API、全部文件及变更影响见阅读器的对应入口。\n\n`source` 为代码来源，`direct` 为直接绑定调用及断言，`indirect` 为经 helper/fixture 或间接行为的断言，`none` 为明确未覆盖。正文中的“宿主”指真实外层装配，不属于 Core 内部运行时。\n\n## 模块协作与恢复边界深化\n\n验证链也有调用和失败恢复责任。smoke与预算门消费dist，release-readiness再消费npm pack dry-run清单；源码类型检查通过不代表构建声明存在，更不代表声明进入发布包。API政策门和层矩阵门回答允许什么，smoke回答可以导入什么，产品测试才回答所断言的行为。图谱本身的静态证据与阅读器验证是另外两轴。\n\nrelease-readiness并不发布。它组合元数据、依赖、必需文件与精确export检查，issues非零时退出失败，异常同样失败。wildcard目标在逐文件段跳过，因此通过不能外推每一个通配实例都检查过；dirty工作区被报告而不单独形成issue。修复应回到相应构建/包合同owner，不能让文档脚本改源码或发布政策。\n\n输出预算与归档helper刻意只提供可复用合同。一个artifact-ref字符串不会保存原payload，一个非空archiveRef也不会被此函数读盘验证。恢复能力应由实际生产和消费这些引用的宿主验证；本轮没有调用发布、重置或修改外层接线。",
     "freshness": "matched"
   }
 ]

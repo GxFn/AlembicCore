@@ -12,6 +12,8 @@ export interface TopicCard {
   title: string;
   question: string;
   cases: { id: string; title: string }[];
+  graphCount: number;
+  moduleCount: number;
   ownedFileCount: number;
   reviewDepth: string;
   path: string | null;

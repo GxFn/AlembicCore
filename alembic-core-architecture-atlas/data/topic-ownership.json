@@ -3,8 +3,8 @@
     {
       "id": "01",
       "slug": "overall-package-boundaries",
-      "title": "总体、公开包与宿主边界",
-      "question": "宿主和 Core 各做哪一步？",
+      "title": "系统边界与公开入口",
+      "question": "一次调用经过谁的手？",
       "publicExports": [
         ".",
         "./knowledge",
@@ -17,8 +17,8 @@
     {
       "id": "02",
       "slug": "workspace-config-io",
-      "title": "工作区、配置与IO",
-      "question": "代码和知识要写到同一个目录吗？",
+      "title": "工作区与文件写入",
+      "question": "代码在哪里读，数据在哪里写？",
       "publicExports": [
         "./workspace",
         "./config",
@@ -32,7 +32,7 @@
       "id": "03",
       "slug": "database-and-repositories",
       "title": "数据库与仓储",
-      "question": "数据库已经连上，为什么还不能交给仓储？",
+      "question": "连接成功后还要做什么？",
       "publicExports": [
         "./database",
         "./repositories",
@@ -44,8 +44,8 @@
     {
       "id": "04",
       "slug": "syntax-facts-linking",
-      "title": "语法、文件事实与链接",
-      "question": "看到了函数，能断定它调用了谁吗？",
+      "title": "语法、符号与调用",
+      "question": "看到一个函数名，能确定调用了谁吗？",
       "publicExports": [
         "./core/analysis",
         "./core/ast"
@@ -56,7 +56,7 @@
     {
       "id": "05",
       "slug": "discovery-and-intelligence",
-      "title": "发现、框架与架构信号",
+      "title": "项目发现与框架",
       "question": "一个仓库有多套构建配置，按哪套分析？",
       "publicExports": [
         "./enhancement",
@@ -68,7 +68,7 @@
     {
       "id": "06",
       "slug": "project-context",
-      "title": "ProjectContext查询",
+      "title": "实时项目查询",
       "question": "两次查询读到的是同一版代码吗？",
       "publicExports": [
         "./project-context"
@@ -80,7 +80,7 @@
       "id": "07",
       "slug": "source-graph",
       "title": "源码关系索引",
-      "question": "文件已经改了，旧关系还能用吗？",
+      "question": "昨天的引用还能展示今天的代码吗？",
       "publicExports": [
         "./project-context",
         "./repositories"
@@ -92,7 +92,7 @@
       "id": "08",
       "slug": "certified-project-facts",
       "title": "认证项目事实",
-      "question": "换一个进程，怎样确认看到的是同一批事实？",
+      "question": "换一个进程，怎样确认输入没变？",
       "publicExports": [
         "./project-context-foundation"
       ],
@@ -102,8 +102,8 @@
     {
       "id": "09",
       "slug": "planning-host-workflows",
-      "title": "规划与宿主工作流",
-      "question": "分析结束后，什么时候可以清掉恢复点？",
+      "title": "计划与恢复点",
+      "question": "分析结束后，能清掉恢复点吗？",
       "publicExports": [
         "./plans",
         "./host-agent-workflows"
@@ -114,8 +114,8 @@
     {
       "id": "10",
       "slug": "knowledge-authoring-persistence",
-      "title": "知识创作与持久化",
-      "question": "约定已经写进文件，为什么还搜不到？",
+      "title": "知识写入与同步",
+      "question": "约定已经写进文件，为什么搜不到？",
       "publicExports": [
         "./knowledge",
         "./dimensions"
@@ -126,8 +126,8 @@
     {
       "id": "11",
       "slug": "retrieval-recipe-context",
-      "title": "检索与RecipeContext",
-      "question": "向量命中了，为什么结果里没有这条约定？",
+      "title": "搜索与结果筛选",
+      "question": "向量命中了，结果里为什么没有它？",
       "publicExports": [
         "./search",
         "./recipe-context-capabilities"
@@ -138,8 +138,8 @@
     {
       "id": "12",
       "slug": "vector-generations",
-      "title": "向量与代际",
-      "question": "索引重建中，读者能搜到半成品吗？",
+      "title": "向量索引与切换",
+      "question": "重建索引时会搜到半成品吗？",
       "publicExports": [
         "./vector"
       ],
@@ -149,8 +149,8 @@
     {
       "id": "13",
       "slug": "guard-feedback",
-      "title": "Guard与反馈",
-      "question": "检查没有报错，代码就符合约定吗？",
+      "title": "规则检查与反馈",
+      "question": "零违规，意味着每条规则都检查过吗？",
       "publicExports": [
         "./guard"
       ],
@@ -160,8 +160,8 @@
     {
       "id": "14",
       "slug": "sustain-proposals",
-      "title": "维护与提案",
-      "question": "暂存期到了，约定就发布了吗？",
+      "title": "知识维护与提案",
+      "question": "提案显示已执行，正文一定更新了吗？",
       "publicExports": [
         "./sustain",
         "./evolution"
@@ -172,8 +172,8 @@
     {
       "id": "15",
       "slug": "strict-production-authority",
-      "title": "严格生产与发布证据",
-      "question": "提交后连接中断，再试一次会多出一条吗？",
+      "title": "严格评审与发布",
+      "question": "通过评审后，为什么还不能对外发布？",
       "publicExports": [
         "./production",
         "./host-agent-workflows",
@@ -186,8 +186,8 @@
     {
       "id": "16",
       "slug": "runtime-events-lifecycle",
-      "title": "运行时契约与观测",
-      "question": "任务取消了，迟到的成功消息还能改结果吗？",
+      "title": "作业与运行状态",
+      "question": "任务取消后，迟到的成功消息还能改结果吗？",
       "publicExports": [
         "./daemon",
         "./events",
@@ -200,7 +200,7 @@
     {
       "id": "17",
       "slug": "contracts-tooling-verification",
-      "title": "契约、工具与验证",
+      "title": "公共接口与发布验证",
       "question": "本地能导入，发布后也能用吗？",
       "publicExports": [
         "./shared",

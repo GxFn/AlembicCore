@@ -1,7 +1,7 @@
 ---
 topicId: "12"
-title: 向量与代际
-question: 索引重建中，读者能搜到半成品吗？
+title: 向量索引与切换
+question: 重建索引时会搜到半成品吗？
 compare:
   - id: case-12-1
     title: 新一代向量现在可见吗？
@@ -62,47 +62,45 @@ risks:
   - 显式flush与兼容destroy/旧JSON后端的错误传播承诺不同。
 diagrams:
   - id: vector-generation-visibility
-    title: 影子代际到可见路由
+    title: "切换前检查什么"
     viewType: S0
-    description: 完整同步和inspection先于ready；CAS之后才成为可见active，失败保留旧代际。
+    description: "同步完成后检查实际向量存储。激活时再比较旧代际身份，避免较慢的任务覆盖已经切换的新入口。"
     nodes:
       - id: manager
-        label: |-
-          buildAndActivate
-          代际管理
+        label: "重建向量索引"
         role: coordinator
         path: src/service/vector/RecipeVectorGeneration.ts
         symbol: RecipeVectorGenerationManager
       - id: old
-        label: previous active路由
+        label: "当前可见版本"
         role: state
       - id: shadow
-        label: shadow与building清单
+        label: "独立构建空间"
         role: persistence
       - id: sync
-        label: region权威全量同步
+        label: "同步全部知识片段"
         role: service
         path: src/service/vector/RecipeRegionVectorIndex.ts
         symbol: syncRecipeSemanticRegionVectors
       - id: inspect
-        label: 完整性inspection
+        label: "检查真实存储"
         role: service
         path: src/service/vector/RecipeVectorGeneration.ts
         symbol: inspectRecipeVectorGeneration
       - id: ready
-        label: ready manifest
+        label: "新版本就绪"
         role: state
       - id: active
-        label: CAS后active
+        label: "切换读取入口"
         role: state
       - id: failed
-        label: failed与清理shadow
+        label: "标记失败并清理"
         role: failure
     edges:
       - id: VG-01
         from: manager
         to: old
-        label: 读取原可见代际
+        label: "先读原版本"
         kind: call
         source:
           path: src/service/vector/RecipeVectorGeneration.ts
@@ -123,7 +121,7 @@ diagrams:
       - id: VG-02
         from: manager
         to: shadow
-        label: 创建隔离store并记building
+        label: "开始构建"
         kind: call
         source:
           path: src/service/vector/RecipeVectorGeneration.ts
@@ -144,7 +142,7 @@ diagrams:
       - id: VG-03
         from: shadow
         to: sync
-        label: 完整corpus同步region
+        label: "写入新版本"
         kind: call
         source:
           path: src/service/vector/RecipeVectorGeneration.ts
@@ -165,7 +163,7 @@ diagrams:
       - id: VG-04
         from: sync
         to: inspect
-        label: completed后核实实际store
+        label: "同步返回"
         kind: call
         source:
           path: src/service/vector/RecipeVectorGeneration.ts
@@ -186,7 +184,7 @@ diagrams:
       - id: VG-05
         from: inspect
         to: ready
-        label: healthy才置ready
+        label: "核实通过"
         kind: state
         source:
           path: src/service/vector/RecipeVectorGeneration.ts
@@ -207,7 +205,7 @@ diagrams:
       - id: VG-06
         from: ready
         to: active
-        label: 比较旧generation后原子激活
+        label: "比对旧版本再切换"
         kind: call
         source:
           path: src/service/vector/RecipeVectorGeneration.ts
@@ -228,7 +226,7 @@ diagrams:
       - id: VG-07
         from: manager
         to: failed
-        label: 异常记录failed并清理
+        label: "构建异常"
         kind: recovery
         source:
           path: src/service/vector/RecipeVectorGeneration.ts
@@ -245,7 +243,7 @@ diagrams:
       - id: VG-08
         from: failed
         to: old
-        label: 失败结果重新读取当前active
+        label: "重读当前版本"
         kind: state
         source:
           path: src/service/vector/RecipeVectorGeneration.ts
@@ -260,8 +258,8 @@ diagrams:
           assertionExcerpt: "expect(result.active).toEqual({ generationId: 'old-generation', manifestHash: 'old-manifest' });"
           scenarioKind: negative
   - id: r3-file-index-and-wal
-    title: 文件索引与WAL确认边界
-    description: 文件索引写入所注入store；选择HNSW实现时，后续WAL确认按本支运行。恢复后的内存不是已完成持久化。
+    title: "中途崩溃后从哪里继续"
+    description: "文件分块后批量写入，变更另有日志。持久化成功且没有新待写内容时才清理日志，失败的批次回到队首。"
     viewType: R0
     nodes:
       - id: pipeline
@@ -690,7 +688,9 @@ failureModes:
       - ./vector
 ---
 
-新版向量先写进隔离存储。维护流程核实实际内容和健康状况后，才有资格切换读取入口。切换时还要确认原来可见的那一代没有被另一个任务替换。
+重建时，新向量先写入独立存储。读者仍然查询当前可见的一代。只有校验新存储并切换成功，后续查询才会读到新内容。
+
+两个任务可能同时开始重建。较慢的任务即使最后写完，也需要确认当前入口仍指向它开始时看到的那一代。
 
 ## 两条索引与公开端口
 
@@ -843,30 +843,30 @@ HNSW存原始向量与图，SQ8用于粗排，最终候选仍用原向量余弦�
 
 <a id="graph-vector-generation-visibility"></a>
 
-### 影子代际到可见路由
+### 切换前检查什么
 
-图 ID：`vector-generation-visibility` · S0 · 完整同步和inspection先于ready；CAS之后才成为可见active，失败保留旧代际。
+图 ID：`vector-generation-visibility` · S0 · 同步完成后检查实际向量存储。激活时再比较旧代际身份，避免较慢的任务覆盖已经切换的新入口。
 
 ```mermaid
 flowchart TD
-accTitle: 影子代际到可见路由
-accDescr: 完整同步和inspection先于ready；CAS之后才成为可见active，失败保留旧代际。
-n0["buildAndActivate<br/>代际管理"]
-n1["previous active路由"]
-n2["shadow与building清单"]
-n3["region权威全量同步"]
-n4["完整性inspection"]
-n5["ready manifest"]
-n6["CAS后active"]
-n7["failed与清理shadow"]
-n0 e0@-->|"读取原可见代际"| n1
-n0 e1@-->|"创建隔离store并记building"| n2
-n2 e2@-->|"完整corpus同步region"| n3
-n3 e3@-->|"completed后核实实际store"| n4
-n4 e4@-->|"healthy才置ready"| n5
-n5 e5@-->|"比较旧generation后原子激活"| n6
-n0 e6@-->|"异常记录failed并清理"| n7
-n7 e7@-->|"失败结果重新读取当前active"| n1
+accTitle: 切换前检查什么
+accDescr: 同步完成后检查实际向量存储。激活时再比较旧代际身份，避免较慢的任务覆盖已经切换的新入口。
+n0["重建向量索引"]
+n1["当前可见版本"]
+n2["独立构建空间"]
+n3["同步全部知识片段"]
+n4["检查真实存储"]
+n5["新版本就绪"]
+n6["切换读取入口"]
+n7["标记失败并清理"]
+n0 e0@-->|"先读原版本"| n1
+n0 e1@-->|"开始构建"| n2
+n2 e2@-->|"写入新版本"| n3
+n3 e3@-->|"同步返回"| n4
+n4 e4@-->|"核实通过"| n5
+n5 e5@-->|"比对旧版本再切换"| n6
+n0 e6@-->|"构建异常"| n7
+n7 e7@-->|"重读当前版本"| n1
 classDef entry fill:#e1f1ed,stroke:#44796b,color:#173d33
 classDef host fill:#eef0f8,stroke:#7a85a3,color:#303c5c
 classDef store fill:#e5eff7,stroke:#7596b2,color:#243e54
@@ -877,25 +877,25 @@ class n7 error
 
 | 边 ID | 关系 | 源码定位 | 断言关系 | case / 缺口 | 相关旅程步骤 |
 | --- | --- | --- | --- | --- | --- |
-| <a id="e-vector-generation-visibility--VG-01"></a>VG-01 | 读取原可见代际 | `src/service/vector/RecipeVectorGeneration.ts#RecipeVectorGenerationManager` | direct | activates only a fully verified shadow generation and can atomically roll back |  |
-| <a id="e-vector-generation-visibility--VG-02"></a>VG-02 | 创建隔离store并记building | `src/service/vector/RecipeVectorGeneration.ts#RecipeVectorGenerationManager` | direct | activates only a fully verified shadow generation and can atomically roll back |  |
-| <a id="e-vector-generation-visibility--VG-03"></a>VG-03 | 完整corpus同步region | `src/service/vector/RecipeVectorGeneration.ts#RecipeVectorGenerationManager` | direct | activates only a fully verified shadow generation and can atomically roll back | [J01 · 需要 dense 检索时单独确认向量路由可见](../../journeys/j01.md#J01-07) |
-| <a id="e-vector-generation-visibility--VG-04"></a>VG-04 | completed后核实实际store | `src/service/vector/RecipeVectorGeneration.ts#RecipeVectorGenerationManager` | direct | activates only a fully verified shadow generation and can atomically roll back | [J01 · 需要 dense 检索时单独确认向量路由可见](../../journeys/j01.md#J01-07) |
-| <a id="e-vector-generation-visibility--VG-05"></a>VG-05 | healthy才置ready | `src/service/vector/RecipeVectorGeneration.ts#RecipeVectorGenerationManager` | direct | activates only a fully verified shadow generation and can atomically roll back | [J01 · 需要 dense 检索时单独确认向量路由可见](../../journeys/j01.md#J01-07) |
-| <a id="e-vector-generation-visibility--VG-06"></a>VG-06 | 比较旧generation后原子激活 | `src/service/vector/RecipeVectorGeneration.ts#RecipeVectorGenerationManager` | direct | activates only a fully verified shadow generation and can atomically roll back | [J01 · 需要 dense 检索时单独确认向量路由可见](../../journeys/j01.md#J01-07) |
-| <a id="e-vector-generation-visibility--VG-07"></a>VG-07 | 异常记录failed并清理 | `src/service/vector/RecipeVectorGeneration.ts#RecipeVectorGenerationManager` | direct | leaves the old generation queryable when shadow embedding fails |  |
-| <a id="e-vector-generation-visibility--VG-08"></a>VG-08 | 失败结果重新读取当前active | `src/service/vector/RecipeVectorGeneration.ts#RecipeVectorGenerationManager` | direct | leaves the old generation queryable when shadow embedding fails | [J01 · 需要 dense 检索时单独确认向量路由可见](../../journeys/j01.md#J01-07) |
+| <a id="e-vector-generation-visibility--VG-01"></a>VG-01 | 先读原版本 | `src/service/vector/RecipeVectorGeneration.ts#RecipeVectorGenerationManager` | direct | activates only a fully verified shadow generation and can atomically roll back |  |
+| <a id="e-vector-generation-visibility--VG-02"></a>VG-02 | 开始构建 | `src/service/vector/RecipeVectorGeneration.ts#RecipeVectorGenerationManager` | direct | activates only a fully verified shadow generation and can atomically roll back |  |
+| <a id="e-vector-generation-visibility--VG-03"></a>VG-03 | 写入新版本 | `src/service/vector/RecipeVectorGeneration.ts#RecipeVectorGenerationManager` | direct | activates only a fully verified shadow generation and can atomically roll back | [J01 · 需要 dense 检索时单独确认向量路由可见](../../journeys/j01.md#J01-07) |
+| <a id="e-vector-generation-visibility--VG-04"></a>VG-04 | 同步返回 | `src/service/vector/RecipeVectorGeneration.ts#RecipeVectorGenerationManager` | direct | activates only a fully verified shadow generation and can atomically roll back | [J01 · 需要 dense 检索时单独确认向量路由可见](../../journeys/j01.md#J01-07) |
+| <a id="e-vector-generation-visibility--VG-05"></a>VG-05 | 核实通过 | `src/service/vector/RecipeVectorGeneration.ts#RecipeVectorGenerationManager` | direct | activates only a fully verified shadow generation and can atomically roll back | [J01 · 需要 dense 检索时单独确认向量路由可见](../../journeys/j01.md#J01-07) |
+| <a id="e-vector-generation-visibility--VG-06"></a>VG-06 | 比对旧版本再切换 | `src/service/vector/RecipeVectorGeneration.ts#RecipeVectorGenerationManager` | direct | activates only a fully verified shadow generation and can atomically roll back | [J01 · 需要 dense 检索时单独确认向量路由可见](../../journeys/j01.md#J01-07) |
+| <a id="e-vector-generation-visibility--VG-07"></a>VG-07 | 构建异常 | `src/service/vector/RecipeVectorGeneration.ts#RecipeVectorGenerationManager` | direct | leaves the old generation queryable when shadow embedding fails |  |
+| <a id="e-vector-generation-visibility--VG-08"></a>VG-08 | 重读当前版本 | `src/service/vector/RecipeVectorGeneration.ts#RecipeVectorGenerationManager` | direct | leaves the old generation queryable when shadow embedding fails | [J01 · 需要 dense 检索时单独确认向量路由可见](../../journeys/j01.md#J01-07) |
 
 <a id="graph-r3-file-index-and-wal"></a>
 
-### 文件索引与WAL确认边界
+### 中途崩溃后从哪里继续
 
-图 ID：`r3-file-index-and-wal` · R0 · 文件索引写入所注入store；选择HNSW实现时，后续WAL确认按本支运行。恢复后的内存不是已完成持久化。
+图 ID：`r3-file-index-and-wal` · R0 · 文件分块后批量写入，变更另有日志。持久化成功且没有新待写内容时才清理日志，失败的批次回到队首。
 
 ```mermaid
 flowchart TD
-accTitle: 文件索引与WAL确认边界
-accDescr: 文件索引写入所注入store；选择HNSW实现时，后续WAL确认按本支运行。恢复后的内存不是已完成持久化。
+accTitle: 中途崩溃后从哪里继续
+accDescr: 文件分块后批量写入，变更另有日志。持久化成功且没有新待写内容时才清理日志，失败的批次回到队首。
 n0["IndexingPipeline"]
 n1["分块+embedding"]
 n2["VectorStore/HNSW"]

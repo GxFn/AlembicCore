@@ -1,7 +1,7 @@
 ---
 topicId: "07"
-title: 源码图：代际构建、关系查询与新鲜度
-question: 文件已经改了，旧关系还能用吗？
+title: 源码关系索引
+question: 昨天的引用还能展示今天的代码吗？
 compare:
   - id: case-07-1
     title: 启动检查发现了什么？
@@ -65,37 +65,37 @@ risks:
   - 某些语言和模块惯例依赖trusted/heuristic来源；索引并非编译器完整语义模型。
 diagrams:
   - id: sg-build
-    title: 库存到事务性代际发布
+    title: "新的一代如何产生"
     viewType: F1
-    description: 展示自有事实生产和持久化；可选外部补边有独立来源与降级状态。
+    description: "先清点文件、解析符号，再连接跨文件关系。发布前检查是否已取消，最后把同一代的结果一起写入。"
     nodes:
       - id: sg-indexer
-        label: SourceGraphIndexer
+        label: "构建索引"
         role: service
         path: src/service/source-graph/SourceGraphIndexer.ts
         symbol: SourceGraphIndexer
       - id: sg-inventory
-        label: 文件库存与hash
+        label: "文件清单与摘要"
         role: input
         path: src/service/source-graph/SourceGraphInventory.ts
         symbol: collectInventory
       - id: sg-analysis
-        label: 单文件语法事实
+        label: "单文件事实"
         role: service
         path: src/service/source-graph/SourceGraphFileAnalyzer.ts
         symbol: analyzeInventoryFile
       - id: sg-link
-        label: 跨文件链接
+        label: "跨文件关系"
         role: service
         path: src/service/source-graph/SourceGraphLinker.ts
         symbol: linkFile
       - id: sg-repository
-        label: 代际事务写入
+        label: "保存整代结果"
         role: storage
         path: src/repository/source-graph/SourceGraphRepository.ts
         symbol: SourceGraphRepositoryImpl
       - id: sg-readback
-        label: 文件符号边读回
+        label: "读回文件与关系"
         role: projection
         path: src/service/source-graph/SourceGraphIndexer.ts
         symbol: SourceGraphIndexer
@@ -103,7 +103,7 @@ diagrams:
       - id: sg-b1
         from: sg-indexer
         to: sg-inventory
-        label: 规范输入后枚举库存
+        label: "清点源码"
         kind: call
         source:
           path: src/service/source-graph/SourceGraphIndexer.ts
@@ -122,7 +122,7 @@ diagrams:
       - id: sg-b2
         from: sg-inventory
         to: sg-analysis
-        label: 有界并发单文件分析
+        label: "分批解析"
         kind: call
         source:
           path: src/service/source-graph/SourceGraphIndexer.ts
@@ -141,7 +141,7 @@ diagrams:
       - id: sg-b3
         from: sg-analysis
         to: sg-link
-        label: 链接声明、导入与调用
+        label: "解析引用目标"
         kind: call
         source:
           path: src/service/source-graph/SourceGraphIndexer.ts
@@ -160,7 +160,7 @@ diagrams:
       - id: sg-b4
         from: sg-link
         to: sg-repository
-        label: 取消检查后发布整代
+        label: "确认未取消"
         kind: call
         source:
           path: src/service/source-graph/SourceGraphIndexer.ts
@@ -178,7 +178,7 @@ diagrams:
       - id: sg-b5
         from: sg-repository
         to: sg-readback
-        label: 按代际读取结果
+        label: "按代际读取"
         kind: call
         source:
           path: src/service/source-graph/SourceGraphIndexer.ts
@@ -195,9 +195,9 @@ diagrams:
           scenarioKind: success
           reason: 经测试中的 SourceGraphIndexer 入口/fixture 间接经过该内部边；断言支撑所列行为，不声称单独调用此内部owner。
   - id: sg-refresh
-    title: 新鲜度检查与增量恢复
+    title: "启动时是否需要重建"
     viewType: R0
-    description: 追索引是显式操作；没有代际或身份变化必须全量，依赖变化需要重连未改文件。
+    description: "没有旧图时全量构建。有变化时请求增量更新，索引身份不兼容则重新全量构建。没有变化时直接沿用旧图。"
     nodes:
       - id: sgr-ensure
         label: ensureIndex 显式追赶
@@ -311,9 +311,9 @@ diagrams:
           scenarioKind: lifecycle
           reason: 经测试中的 openProject 入口/fixture 间接经过该内部边；断言支撑所列行为，不声称单独调用此内部owner。
   - id: sg-evidence
-    title: 当前正文必须与引用hash一致
+    title: "从引用回到当前正文"
     viewType: V0
-    description: 关系查询读最新代际；evidence另读当前文件，旧ref不附新正文。
+    description: "查询旧图不会自动重建。只有请求正文、内容摘要相同且范围有效时，返回值才会附带代码片段。"
     nodes:
       - id: sge-query
         label: query 关系请求
@@ -414,8 +414,8 @@ diagrams:
           scenarioKind: stale-input
           reason: 经测试中的 openProject 入口/fixture 间接经过该内部边；断言支撑所列行为，不声称单独调用此内部owner。
   - id: sg-partial-conservation
-    title: 本轮与沿用解析缺口怎样影响新代状态
-    description: 区分阻塞partial/failed与unsupported提示；沿用缺口仍进入policy，不允许增量洗白。
+    title: "未改文件的分析缺口仍然存在"
+    description: "本轮跳过的文件和从上一代沿用的文件都要保留完整性信息。只看本轮有没有报错会漏掉过去没有解决的问题。"
     viewType: S0
     nodes:
       - id: sgp-analyze
@@ -998,7 +998,9 @@ failureModes:
     apiRefs: []
 ---
 
-源码图把同一轮解析的文件、符号和连线保存为一代。查图可以知道上次建立的关系，展示引用正文还要确认磁盘内容与那一代一致。启动时的追赶操作才决定是否构建新的一代。
+源码图把同一轮分析的文件、符号和关系保存为一代。它回答上次分析看到了什么。要展示当前文件中的某段文字，还需要重新核对文件。
+
+例如工具记录了第 42 行的调用，后来有人在开头加了十行。旧引用仍能说明当时的关系，直接截取今天的第 42 行却会指向错误内容。
 
 ## 公开接缝与内部 owner
 
@@ -1070,9 +1072,9 @@ R06是这套分类中已经确认的例外：提取器的callSitesComplete=false
 | 状态与副作用 | 分析/链接并原子发布代际；可调用外部CodeGraph补边 |
 | 能力边界 | 身份变化全量；集合/配置改变会重连未改文件；发布前取消必须阻止新代 |
 
-关联：[新鲜度检查与增量恢复](README.md#graph-sg-refresh) · [库存到事务性代际发布](README.md#graph-sg-build) · [本轮与沿用解析缺口怎样影响新代状态](README.md#graph-sg-partial-conservation) · [sgf-cancel-publication · 输入AbortSignal在分析/外部引擎执行后、replaceGeneration前取消](README.md#f-sgf-cancel-publication) · [sgf-dependent-change · 导入目标改动/删除/出现，或模块解析配置发生变化](README.md#f-sgf-dependent-change) · [sgf-optional-external · CodeGraph外部引擎未装、超时或非取消错误](README.md#f-sgf-optional-external)
+关联：[启动时是否需要重建](README.md#graph-sg-refresh) · [新的一代如何产生](README.md#graph-sg-build) · [未改文件的分析缺口仍然存在](README.md#graph-sg-partial-conservation) · [sgf-cancel-publication · 输入AbortSignal在分析/外部引擎执行后、replaceGeneration前取消](README.md#f-sgf-cancel-publication) · [sgf-dependent-change · 导入目标改动/删除/出现，或模块解析配置发生变化](README.md#f-sgf-dependent-change) · [sgf-optional-external · CodeGraph外部引擎未装、超时或非取消错误](README.md#f-sgf-optional-external)
 
-返回业务旅程：[从源码读取到关系证据与认证工件 · 关系路径：显式 ensureIndex 并事务发布代际](../../journeys/j02.md#J02-04)
+返回业务旅程：[怎样查到一行代码的来历？ · 关系路径：显式 ensureIndex 并事务发布代际](../../journeys/j02.md#J02-04)
 
 <a id="m-M07-02" class="stable-anchor"></a>
 <a id="sourcegraphfreshnessservice不写入的新鲜度检查" class="stable-anchor"></a>
@@ -1089,9 +1091,9 @@ R06是这套分类中已经确认的例外：提取器的callSitesComplete=false
 | 状态与副作用 | 读取库存/文件hash与数据库；不构建或发布代际 |
 | 能力边界 | mtime/size相同仍用内容核对；只检查不自动执行nextAction |
 
-关联：[当前正文必须与引用hash一致](README.md#graph-sg-evidence)
+关联：[从引用回到当前正文](README.md#graph-sg-evidence)
 
-返回业务旅程：[从源码读取到关系证据与认证工件 · 关系查询：旧图身份与当前正文分开核对](../../journeys/j02.md#J02-05)
+返回业务旅程：[怎样查到一行代码的来历？ · 关系查询：旧图身份与当前正文分开核对](../../journeys/j02.md#J02-05)
 
 <a id="m-M07-03" class="stable-anchor"></a>
 <a id="analyzeinventoryfile一次读取的解析状态" class="stable-anchor"></a>
@@ -1108,9 +1110,9 @@ R06是这套分类中已经确认的例外：提取器的callSitesComplete=false
 | 状态与副作用 | 真实读取一次UTF-8文本用于hash与语法；无DB写入 |
 | 能力边界 | maxFileSizeBytes在readFile之后检查，限制图分析而非读取字节硬上限；超限适用于所有入库存文件；预算内文档/config才inventoryOnly；unsupported语言为非阻塞提示；R06仍漏判callSitesComplete=false |
 
-关联：[新鲜度检查与增量恢复](README.md#graph-sg-refresh) · [库存到事务性代际发布](README.md#graph-sg-build) · [本轮与沿用解析缺口怎样影响新代状态](README.md#graph-sg-partial-conservation) · [sgf-parsing-gap · inventory文件超maxFileSizeBytes；或有解析器源码超maxParseBytes、语法/声明投影失败](README.md#f-sgf-parsing-gap) · [sgf-r06-call-completeness · flow对象存在且无unavailableReason，但callSitesComplete=false（既有R06）](README.md#f-sgf-r06-call-completeness)
+关联：[启动时是否需要重建](README.md#graph-sg-refresh) · [新的一代如何产生](README.md#graph-sg-build) · [未改文件的分析缺口仍然存在](README.md#graph-sg-partial-conservation) · [sgf-parsing-gap · inventory文件超maxFileSizeBytes；或有解析器源码超maxParseBytes、语法/声明投影失败](README.md#f-sgf-parsing-gap) · [sgf-r06-call-completeness · flow对象存在且无unavailableReason，但callSitesComplete=false（既有R06）](README.md#f-sgf-r06-call-completeness)
 
-返回业务旅程：[从源码读取到关系证据与认证工件 · 关系路径：显式 ensureIndex 并事务发布代际](../../journeys/j02.md#J02-04)
+返回业务旅程：[怎样查到一行代码的来历？ · 关系路径：显式 ensureIndex 并事务发布代际](../../journeys/j02.md#J02-04)
 
 <a id="m-M07-04" class="stable-anchor"></a>
 <a id="linkfile按声明证据连接关系" class="stable-anchor"></a>
@@ -1127,9 +1129,9 @@ R06是这套分类中已经确认的例外：提取器的callSitesComplete=false
 | 状态与副作用 | 通过上下文读取本代目标与配置；返回边供Indexer保存 |
 | 能力边界 | JS模块说明符路径证明最完整；惯例边trusted；未解决调用不入库，仅保留计数 |
 
-关联：[新鲜度检查与增量恢复](README.md#graph-sg-refresh) · [库存到事务性代际发布](README.md#graph-sg-build) · [本轮与沿用解析缺口怎样影响新代状态](README.md#graph-sg-partial-conservation)
+关联：[启动时是否需要重建](README.md#graph-sg-refresh) · [新的一代如何产生](README.md#graph-sg-build) · [未改文件的分析缺口仍然存在](README.md#graph-sg-partial-conservation)
 
-返回业务旅程：[从源码读取到关系证据与认证工件 · 关系路径：显式 ensureIndex 并事务发布代际](../../journeys/j02.md#J02-04)
+返回业务旅程：[怎样查到一行代码的来历？ · 关系路径：显式 ensureIndex 并事务发布代际](../../journeys/j02.md#J02-04)
 
 <a id="m-M07-05" class="stable-anchor"></a>
 <a id="lifecycle宿主显式追赶的编排" class="stable-anchor"></a>
@@ -1146,9 +1148,9 @@ R06是这套分类中已经确认的例外：提取器的callSitesComplete=false
 | 状态与副作用 | 只有选中build时写代际；不实现文件监听器 |
 | 能力边界 | 结果action依据实际snapshot.mode，不按调用名虚报incremental |
 
-关联：[新鲜度检查与增量恢复](README.md#graph-sg-refresh) · [库存到事务性代际发布](README.md#graph-sg-build) · [本轮与沿用解析缺口怎样影响新代状态](README.md#graph-sg-partial-conservation) · 包入口 [@alembic/core](../../data/public-api.json)
+关联：[启动时是否需要重建](README.md#graph-sg-refresh) · [新的一代如何产生](README.md#graph-sg-build) · [未改文件的分析缺口仍然存在](README.md#graph-sg-partial-conservation) · 包入口 [@alembic/core](../../data/public-api.json)
 
-返回业务旅程：[从源码读取到关系证据与认证工件 · 关系路径：显式 ensureIndex 并事务发布代际](../../journeys/j02.md#J02-04)
+返回业务旅程：[怎样查到一行代码的来历？ · 关系路径：显式 ensureIndex 并事务发布代际](../../journeys/j02.md#J02-04)
 
 <a id="m-M07-06" class="stable-anchor"></a>
 <a id="repository整代同成同败" class="stable-anchor"></a>
@@ -1165,9 +1167,9 @@ R06是这套分类中已经确认的例外：提取器的callSitesComplete=false
 | 状态与副作用 | 同步SQLite事务内删除旧行/写新行；错误回滚并记录 |
 | 能力边界 | 事务回调不能await；回滚不修复上游提取缺口 |
 
-关联：[新鲜度检查与增量恢复](README.md#graph-sg-refresh) · [库存到事务性代际发布](README.md#graph-sg-build) · [本轮与沿用解析缺口怎样影响新代状态](README.md#graph-sg-partial-conservation) · 包入口 [@alembic/core/repositories](../../data/public-api.json)
+关联：[启动时是否需要重建](README.md#graph-sg-refresh) · [新的一代如何产生](README.md#graph-sg-build) · [未改文件的分析缺口仍然存在](README.md#graph-sg-partial-conservation) · 包入口 [@alembic/core/repositories](../../data/public-api.json)
 
-返回业务旅程：[从源码读取到关系证据与认证工件 · 关系路径：显式 ensureIndex 并事务发布代际](../../journeys/j02.md#J02-04)
+返回业务旅程：[怎样查到一行代码的来历？ · 关系路径：显式 ensureIndex 并事务发布代际](../../journeys/j02.md#J02-04)
 
 <a id="m-M07-07" class="stable-anchor"></a>
 <a id="queryservice排名关系与正文证据" class="stable-anchor"></a>
@@ -1184,9 +1186,9 @@ R06是这套分类中已经确认的例外：提取器的callSitesComplete=false
 | 状态与副作用 | 查询读取live正文并核对realpath和hash；不改持久代际 |
 | 能力边界 | partial可带经独立hash验证的正文；stale/unavailable不能；无确定test边时validationPlan unknown |
 
-关联：[当前正文必须与引用hash一致](README.md#graph-sg-evidence) · [sgf-stale-live-text · 查询读到内容hash不匹配、丢失、symlink出界或不可读](README.md#f-sgf-stale-live-text)
+关联：[从引用回到当前正文](README.md#graph-sg-evidence) · [sgf-stale-live-text · 查询读到内容hash不匹配、丢失、symlink出界或不可读](README.md#f-sgf-stale-live-text)
 
-返回业务旅程：[从源码读取到关系证据与认证工件 · 关系查询：旧图身份与当前正文分开核对](../../journeys/j02.md#J02-05)
+返回业务旅程：[怎样查到一行代码的来历？ · 关系查询：旧图身份与当前正文分开核对](../../journeys/j02.md#J02-05)
 
 <a id="m-M07-08" class="stable-anchor"></a>
 <a id="projectrelations协议factory与显式写读分界" class="stable-anchor"></a>
@@ -1203,9 +1205,9 @@ R06是这套分类中已经确认的例外：提取器的callSitesComplete=false
 | 状态与副作用 | ensureIndex按根合并/缓存成功追赶；query仅读；evidence可无索引读当前文件 |
 | 能力边界 | maxAgeMs复用是调用方允许旧代；evidence hash当前与indexed状态分别判定 |
 
-关联：[请求规范化、派发与结果封装](../06-project-context/README.md#graph-pc-request) · [当前正文必须与引用hash一致](README.md#graph-sg-evidence) · [接受的 scope 到认证工件](../08-certified-project-facts/README.md#graph-certified-capture-freeze) · [新鲜度检查与增量恢复](README.md#graph-sg-refresh) · [库存到事务性代际发布](README.md#graph-sg-build) · [本轮与沿用解析缺口怎样影响新代状态](README.md#graph-sg-partial-conservation) · [sgf-no-generation · 非evidence关系查询未找到项目代际](README.md#f-sgf-no-generation) · 包入口 [@alembic/core/project-context](../../data/public-api.json)
+关联：[请求怎样变成带出处的结果](../06-project-context/README.md#graph-pc-request) · [从引用回到当前正文](README.md#graph-sg-evidence) · [什么时候能冻结输入](../08-certified-project-facts/README.md#graph-certified-capture-freeze) · [启动时是否需要重建](README.md#graph-sg-refresh) · [新的一代如何产生](README.md#graph-sg-build) · [未改文件的分析缺口仍然存在](README.md#graph-sg-partial-conservation) · [sgf-no-generation · 非evidence关系查询未找到项目代际](README.md#f-sgf-no-generation) · 包入口 [@alembic/core/project-context](../../data/public-api.json)
 
-返回业务旅程：[从源码读取到关系证据与认证工件 · 按读取目标选择路径和身份](../../journeys/j02.md#J02-01) · [从源码读取到关系证据与认证工件 · 关系路径：显式 ensureIndex 并事务发布代际](../../journeys/j02.md#J02-04) · [从源码读取到关系证据与认证工件 · 关系查询：旧图身份与当前正文分开核对](../../journeys/j02.md#J02-05)
+返回业务旅程：[怎样查到一行代码的来历？ · 按读取目标选择路径和身份](../../journeys/j02.md#J02-01) · [怎样查到一行代码的来历？ · 关系路径：显式 ensureIndex 并事务发布代际](../../journeys/j02.md#J02-04) · [怎样查到一行代码的来历？ · 关系查询：旧图身份与当前正文分开核对](../../journeys/j02.md#J02-05)
 
 
 ## 生成的图与逐边依据
@@ -1214,25 +1216,25 @@ R06是这套分类中已经确认的例外：提取器的callSitesComplete=false
 
 <a id="graph-sg-build"></a>
 
-### 库存到事务性代际发布
+### 新的一代如何产生
 
-图 ID：`sg-build` · F1 · 展示自有事实生产和持久化；可选外部补边有独立来源与降级状态。
+图 ID：`sg-build` · F1 · 先清点文件、解析符号，再连接跨文件关系。发布前检查是否已取消，最后把同一代的结果一起写入。
 
 ```mermaid
 flowchart TD
-accTitle: 库存到事务性代际发布
-accDescr: 展示自有事实生产和持久化；可选外部补边有独立来源与降级状态。
-n0["SourceGraphIndexer"]
-n1["文件库存与hash"]
-n2["单文件语法事实"]
-n3["跨文件链接"]
-n4["代际事务写入"]
-n5["文件符号边读回"]
-n0 e0@-->|"规范输入后枚举库存"| n1
-n1 e1@-->|"有界并发单文件分析"| n2
-n2 e2@-->|"链接声明、导入与调用"| n3
-n3 e3@-->|"取消检查后发布整代"| n4
-n4 e4@-->|"按代际读取结果"| n5
+accTitle: 新的一代如何产生
+accDescr: 先清点文件、解析符号，再连接跨文件关系。发布前检查是否已取消，最后把同一代的结果一起写入。
+n0["构建索引"]
+n1["文件清单与摘要"]
+n2["单文件事实"]
+n3["跨文件关系"]
+n4["保存整代结果"]
+n5["读回文件与关系"]
+n0 e0@-->|"清点源码"| n1
+n1 e1@-->|"分批解析"| n2
+n2 e2@-->|"解析引用目标"| n3
+n3 e3@-->|"确认未取消"| n4
+n4 e4@-->|"按代际读取"| n5
 classDef entry fill:#e1f1ed,stroke:#44796b,color:#173d33
 classDef host fill:#eef0f8,stroke:#7a85a3,color:#303c5c
 classDef store fill:#e5eff7,stroke:#7596b2,color:#243e54
@@ -1241,22 +1243,22 @@ classDef error fill:#fff0d9,stroke:#b68a3a,color:#634d29
 
 | 边 ID | 关系 | 源码定位 | 断言关系 | case / 缺口 | 相关旅程步骤 |
 | --- | --- | --- | --- | --- | --- |
-| <a id="e-sg-build--sg-b1"></a>sg-b1 | 规范输入后枚举库存 | `src/service/source-graph/SourceGraphIndexer.ts#SourceGraphIndexer` | indirect | builds a full source graph generation with file inventory, symbols, imports, and fresh status |  |
-| <a id="e-sg-build--sg-b2"></a>sg-b2 | 有界并发单文件分析 | `src/service/source-graph/SourceGraphIndexer.ts#SourceGraphIndexer` | indirect | builds a full source graph generation with file inventory, symbols, imports, and fresh status | [J02 · 关系路径：显式 ensureIndex 并事务发布代际](../../journeys/j02.md#J02-04) |
-| <a id="e-sg-build--sg-b3"></a>sg-b3 | 链接声明、导入与调用 | `src/service/source-graph/SourceGraphIndexer.ts#SourceGraphIndexer` | indirect | builds a full source graph generation with file inventory, symbols, imports, and fresh status | [J02 · 关系路径：显式 ensureIndex 并事务发布代际](../../journeys/j02.md#J02-04) |
-| <a id="e-sg-build--sg-b4"></a>sg-b4 | 取消检查后发布整代 | `src/service/source-graph/SourceGraphIndexer.ts#SourceGraphIndexer` | indirect | does not publish a generation when the build is cancelled before publication | [J02 · 关系路径：显式 ensureIndex 并事务发布代际](../../journeys/j02.md#J02-04) |
-| <a id="e-sg-build--sg-b5"></a>sg-b5 | 按代际读取结果 | `src/service/source-graph/SourceGraphIndexer.ts#SourceGraphIndexer` | indirect | builds a full source graph generation with file inventory, symbols, imports, and fresh status |  |
+| <a id="e-sg-build--sg-b1"></a>sg-b1 | 清点源码 | `src/service/source-graph/SourceGraphIndexer.ts#SourceGraphIndexer` | indirect | builds a full source graph generation with file inventory, symbols, imports, and fresh status |  |
+| <a id="e-sg-build--sg-b2"></a>sg-b2 | 分批解析 | `src/service/source-graph/SourceGraphIndexer.ts#SourceGraphIndexer` | indirect | builds a full source graph generation with file inventory, symbols, imports, and fresh status | [J02 · 关系路径：显式 ensureIndex 并事务发布代际](../../journeys/j02.md#J02-04) |
+| <a id="e-sg-build--sg-b3"></a>sg-b3 | 解析引用目标 | `src/service/source-graph/SourceGraphIndexer.ts#SourceGraphIndexer` | indirect | builds a full source graph generation with file inventory, symbols, imports, and fresh status | [J02 · 关系路径：显式 ensureIndex 并事务发布代际](../../journeys/j02.md#J02-04) |
+| <a id="e-sg-build--sg-b4"></a>sg-b4 | 确认未取消 | `src/service/source-graph/SourceGraphIndexer.ts#SourceGraphIndexer` | indirect | does not publish a generation when the build is cancelled before publication | [J02 · 关系路径：显式 ensureIndex 并事务发布代际](../../journeys/j02.md#J02-04) |
+| <a id="e-sg-build--sg-b5"></a>sg-b5 | 按代际读取 | `src/service/source-graph/SourceGraphIndexer.ts#SourceGraphIndexer` | indirect | builds a full source graph generation with file inventory, symbols, imports, and fresh status |  |
 
 <a id="graph-sg-refresh"></a>
 
-### 新鲜度检查与增量恢复
+### 启动时是否需要重建
 
-图 ID：`sg-refresh` · R0 · 追索引是显式操作；没有代际或身份变化必须全量，依赖变化需要重连未改文件。
+图 ID：`sg-refresh` · R0 · 没有旧图时全量构建。有变化时请求增量更新，索引身份不兼容则重新全量构建。没有变化时直接沿用旧图。
 
 ```mermaid
 flowchart TD
-accTitle: 新鲜度检查与增量恢复
-accDescr: 追索引是显式操作；没有代际或身份变化必须全量，依赖变化需要重连未改文件。
+accTitle: 启动时是否需要重建
+accDescr: 没有旧图时全量构建。有变化时请求增量更新，索引身份不兼容则重新全量构建。没有变化时直接沿用旧图。
 n0["ensureIndex 显式追赶"]
 n1["检查当前代际"]
 n2["全量重建"]
@@ -1283,14 +1285,14 @@ classDef error fill:#fff0d9,stroke:#b68a3a,color:#634d29
 
 <a id="graph-sg-evidence"></a>
 
-### 当前正文必须与引用hash一致
+### 从引用回到当前正文
 
-图 ID：`sg-evidence` · V0 · 关系查询读最新代际；evidence另读当前文件，旧ref不附新正文。
+图 ID：`sg-evidence` · V0 · 查询旧图不会自动重建。只有请求正文、内容摘要相同且范围有效时，返回值才会附带代码片段。
 
 ```mermaid
 flowchart TD
-accTitle: 当前正文必须与引用hash一致
-accDescr: 关系查询读最新代际；evidence另读当前文件，旧ref不附新正文。
+accTitle: 从引用回到当前正文
+accDescr: 查询旧图不会自动重建。只有请求正文、内容摘要相同且范围有效时，返回值才会附带代码片段。
 n0["query 关系请求"]
 n1["读取最新snapshot"]
 n2["安全读取当前文件"]
@@ -1316,14 +1318,14 @@ class n0 host
 
 <a id="graph-sg-partial-conservation"></a>
 
-### 本轮与沿用解析缺口怎样影响新代状态
+### 未改文件的分析缺口仍然存在
 
-图 ID：`sg-partial-conservation` · S0 · 区分阻塞partial/failed与unsupported提示；沿用缺口仍进入policy，不允许增量洗白。
+图 ID：`sg-partial-conservation` · S0 · 本轮跳过的文件和从上一代沿用的文件都要保留完整性信息。只看本轮有没有报错会漏掉过去没有解决的问题。
 
 ```mermaid
 flowchart TD
-accTitle: 本轮与沿用解析缺口怎样影响新代状态
-accDescr: 区分阻塞partial/failed与unsupported提示；沿用缺口仍进入policy，不允许增量洗白。
+accTitle: 未改文件的分析缺口仍然存在
+accDescr: 本轮跳过的文件和从上一代沿用的文件都要保留完整性信息。只看本轮有没有报错会漏掉过去没有解决的问题。
 n0["analyzeInventoryFile"]
 n1["超解析预算：partial"]
 n2["unsupported：skipped提示"]
@@ -1459,9 +1461,9 @@ class n8 store
 parseStatus: 'partial',
 ```
 
-关联：[analyzeInventoryFile：一次读取的解析状态](README.md#m-M07-03) · [新鲜度检查与增量恢复](README.md#graph-sg-refresh) · [库存到事务性代际发布](README.md#graph-sg-build) · [本轮与沿用解析缺口怎样影响新代状态](README.md#graph-sg-partial-conservation) · [当前正文必须与引用hash一致](README.md#graph-sg-evidence)
+关联：[analyzeInventoryFile：一次读取的解析状态](README.md#m-M07-03) · [启动时是否需要重建](README.md#graph-sg-refresh) · [新的一代如何产生](README.md#graph-sg-build) · [未改文件的分析缺口仍然存在](README.md#graph-sg-partial-conservation) · [从引用回到当前正文](README.md#graph-sg-evidence)
 
-返回业务旅程：[从源码读取到关系证据与认证工件 · 关系路径：显式 ensureIndex 并事务发布代际](../../journeys/j02.md#J02-04) · [从源码读取到关系证据与认证工件 · 关系查询：旧图身份与当前正文分开核对](../../journeys/j02.md#J02-05)
+返回业务旅程：[怎样查到一行代码的来历？ · 关系路径：显式 ensureIndex 并事务发布代际](../../journeys/j02.md#J02-04) · [怎样查到一行代码的来历？ · 关系查询：旧图身份与当前正文分开核对](../../journeys/j02.md#J02-05)
 
 断言关系：**indirect**。`test/SourceGraphIndexer.test.ts` · `retains unchanged parsing gaps and diagnostics until those files are reparsed or deleted`
 
@@ -1504,9 +1506,9 @@ throwIfSourceReadAborted(input.options);
     const snapshot = await this.repository.replaceGeneration({
 ```
 
-关联：[SourceGraphIndexer：完整与增量代际owner](README.md#m-M07-01) · [新鲜度检查与增量恢复](README.md#graph-sg-refresh) · [库存到事务性代际发布](README.md#graph-sg-build) · [本轮与沿用解析缺口怎样影响新代状态](README.md#graph-sg-partial-conservation)
+关联：[SourceGraphIndexer：完整与增量代际owner](README.md#m-M07-01) · [启动时是否需要重建](README.md#graph-sg-refresh) · [新的一代如何产生](README.md#graph-sg-build) · [未改文件的分析缺口仍然存在](README.md#graph-sg-partial-conservation)
 
-返回业务旅程：[从源码读取到关系证据与认证工件 · 关系路径：显式 ensureIndex 并事务发布代际](../../journeys/j02.md#J02-04)
+返回业务旅程：[怎样查到一行代码的来历？ · 关系路径：显式 ensureIndex 并事务发布代际](../../journeys/j02.md#J02-04)
 
 断言关系：**direct**。`test/SourceGraphIndexer.test.ts` · `does not publish a generation when the build is cancelled before publication`
 
@@ -1533,9 +1535,9 @@ expect(await repository.getSnapshot('cancelled')).toBeNull()
 const reparsedFiles = relinkCandidates
 ```
 
-关联：[SourceGraphIndexer：完整与增量代际owner](README.md#m-M07-01) · [新鲜度检查与增量恢复](README.md#graph-sg-refresh) · [库存到事务性代际发布](README.md#graph-sg-build) · [本轮与沿用解析缺口怎样影响新代状态](README.md#graph-sg-partial-conservation)
+关联：[SourceGraphIndexer：完整与增量代际owner](README.md#m-M07-01) · [启动时是否需要重建](README.md#graph-sg-refresh) · [新的一代如何产生](README.md#graph-sg-build) · [未改文件的分析缺口仍然存在](README.md#graph-sg-partial-conservation)
 
-返回业务旅程：[从源码读取到关系证据与认证工件 · 关系路径：显式 ensureIndex 并事务发布代际](../../journeys/j02.md#J02-04)
+返回业务旅程：[怎样查到一行代码的来历？ · 关系路径：显式 ensureIndex 并事务发布代际](../../journeys/j02.md#J02-04)
 
 断言关系：**direct**。`test/SourceGraphIndexer.test.ts` · `keeps unchanged importers linked when their target changes, disappears, and returns`
 
@@ -1562,9 +1564,9 @@ expect(restored.edges).toEqual(expectedEdges('imports-restored'))
 unavailableIndex('uninitialized', 'No source index exists for this project.'),
 ```
 
-关联：[ProjectRelations：协议factory与显式写读分界](README.md#m-M07-08) · [请求规范化、派发与结果封装](../06-project-context/README.md#graph-pc-request) · [当前正文必须与引用hash一致](README.md#graph-sg-evidence) · [接受的 scope 到认证工件](../08-certified-project-facts/README.md#graph-certified-capture-freeze) · 包入口 [@alembic/core/project-context](../../data/public-api.json)
+关联：[ProjectRelations：协议factory与显式写读分界](README.md#m-M07-08) · [请求怎样变成带出处的结果](../06-project-context/README.md#graph-pc-request) · [从引用回到当前正文](README.md#graph-sg-evidence) · [什么时候能冻结输入](../08-certified-project-facts/README.md#graph-certified-capture-freeze) · 包入口 [@alembic/core/project-context](../../data/public-api.json)
 
-返回业务旅程：[从源码读取到关系证据与认证工件 · 按读取目标选择路径和身份](../../journeys/j02.md#J02-01) · [从源码读取到关系证据与认证工件 · 关系查询：旧图身份与当前正文分开核对](../../journeys/j02.md#J02-05)
+返回业务旅程：[怎样查到一行代码的来历？ · 按读取目标选择路径和身份](../../journeys/j02.md#J02-01) · [怎样查到一行代码的来历？ · 关系查询：旧图身份与当前正文分开核对](../../journeys/j02.md#J02-05)
 
 断言关系：**indirect**。`test/ProjectRelations.test.ts` · `reports a missing index, an unknown target and an ambiguous name as explicit errors`
 
@@ -1606,9 +1608,9 @@ expect(unavailable.index).toMatchObject({ available: false, nextAction: 'build_s
 text: undefined,
 ```
 
-关联：[QueryService：排名、关系与正文证据](README.md#m-M07-07) · [当前正文必须与引用hash一致](README.md#graph-sg-evidence)
+关联：[QueryService：排名、关系与正文证据](README.md#m-M07-07) · [从引用回到当前正文](README.md#graph-sg-evidence)
 
-返回业务旅程：[从源码读取到关系证据与认证工件 · 关系查询：旧图身份与当前正文分开核对](../../journeys/j02.md#J02-05)
+返回业务旅程：[怎样查到一行代码的来历？ · 关系查询：旧图身份与当前正文分开核对](../../journeys/j02.md#J02-05)
 
 断言关系：**indirect**。`test/SourceGraphQueryService.test.ts` · `gates source text when freshness is not fresh`
 
@@ -1635,9 +1637,9 @@ expect(result.sourceSections[0]?.text).toBeUndefined()
 return { edges: [], metadata: { ...base, status: 'unavailable', reason } };
 ```
 
-关联：[SourceGraphIndexer：完整与增量代际owner](README.md#m-M07-01) · [新鲜度检查与增量恢复](README.md#graph-sg-refresh) · [库存到事务性代际发布](README.md#graph-sg-build) · [本轮与沿用解析缺口怎样影响新代状态](README.md#graph-sg-partial-conservation)
+关联：[SourceGraphIndexer：完整与增量代际owner](README.md#m-M07-01) · [启动时是否需要重建](README.md#graph-sg-refresh) · [新的一代如何产生](README.md#graph-sg-build) · [未改文件的分析缺口仍然存在](README.md#graph-sg-partial-conservation)
 
-返回业务旅程：[从源码读取到关系证据与认证工件 · 关系路径：显式 ensureIndex 并事务发布代际](../../journeys/j02.md#J02-04)
+返回业务旅程：[怎样查到一行代码的来历？ · 关系路径：显式 ensureIndex 并事务发布代际](../../journeys/j02.md#J02-04)
 
 断言关系：**direct**。`test/SourceGraphExternalEdges.test.ts` · `publishes the generation with own edges only when the engine is unavailable`
 
@@ -1664,9 +1666,9 @@ expect(result.status.ready).toBe(true)
 if (!flow || flow.unavailableReason) {
 ```
 
-关联：[analyzeInventoryFile：一次读取的解析状态](README.md#m-M07-03) · [新鲜度检查与增量恢复](README.md#graph-sg-refresh) · [库存到事务性代际发布](README.md#graph-sg-build) · [本轮与沿用解析缺口怎样影响新代状态](README.md#graph-sg-partial-conservation)
+关联：[analyzeInventoryFile：一次读取的解析状态](README.md#m-M07-03) · [启动时是否需要重建](README.md#graph-sg-refresh) · [新的一代如何产生](README.md#graph-sg-build) · [未改文件的分析缺口仍然存在](README.md#graph-sg-partial-conservation)
 
-返回业务旅程：[从源码读取到关系证据与认证工件 · 关系路径：显式 ensureIndex 并事务发布代际](../../journeys/j02.md#J02-04)
+返回业务旅程：[怎样查到一行代码的来历？ · 关系路径：显式 ensureIndex 并事务发布代际](../../journeys/j02.md#J02-04)
 
 断言关系：**none**。R06来自前轮独立源码probe；仓库现有选读测试没有将callSitesComplete=false注入并断言partial，不虚挂正例。
 

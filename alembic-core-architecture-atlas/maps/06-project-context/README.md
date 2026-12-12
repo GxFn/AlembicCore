@@ -1,6 +1,6 @@
 ---
 topicId: "06"
-title: 项目上下文：从范围导航到冻结读取
+title: 实时项目查询
 question: 两次查询读到的是同一版代码吗？
 compare:
   - id: case-06-1
@@ -117,32 +117,32 @@ risks:
 diagrams:
   - id: pc-request
     format: sequence
-    title: 请求规范化、派发与结果封装
+    title: "请求怎样变成带出处的结果"
     viewType: F1
-    description: 只展示接口链路；具体扫描由handler拥有。执行期取消在派发前后检查。
+    description: "服务按请求种类选择处理方法，再把事实、错误和来源引用一起返回。先看错误和范围，再解释返回的内容。"
     nodes:
       - id: pc-api
-        label: 公共 ProjectContext
+        label: "查询入口"
         role: boundary
         path: src/service/project-context/ProjectContextService.ts
         symbol: ProjectContext
       - id: pc-service
-        label: ProjectContextService
+        label: "上下文服务"
         role: service
         path: src/service/project-context/ProjectContextService.ts
         symbol: ProjectContextService
       - id: pc-canonical
-        label: 请求规范化
+        label: "请求检查"
         role: service
         path: src/service/project-context/interface/request.ts
         symbol: canonicalizeProjectContextRequest
       - id: pc-dispatch
-        label: handler 派发
+        label: "执行查询"
         role: service
         path: src/service/project-context/interface/dispatch.ts
         symbol: dispatchProjectContextRequest
       - id: pc-envelope
-        label: 事实与 refs envelope
+        label: "调用方"
         role: projection
         path: src/service/project-context/interface/response.ts
         symbol: createProjectContextEnvelope
@@ -150,7 +150,7 @@ diagrams:
       - id: pc-r1
         from: pc-api
         to: pc-service
-        label: 绑定内置九类 handler
+        label: "装配处理方法"
         kind: binding
         source:
           path: src/service/project-context/ProjectContextService.ts
@@ -165,7 +165,7 @@ diagrams:
       - id: pc-r2
         from: pc-service
         to: pc-canonical
-        label: 规范请求与范围
+        label: "确认范围"
         kind: call
         source:
           path: src/service/project-context/interface/projectContext.ts
@@ -183,7 +183,7 @@ diagrams:
       - id: pc-r3
         from: pc-canonical
         to: pc-dispatch
-        label: 按 kind 调用 handler
+        label: "按类型选择"
         kind: call
         source:
           path: src/service/project-context/interface/projectContext.ts
@@ -201,7 +201,7 @@ diagrams:
       - id: pc-r4
         from: pc-dispatch
         to: pc-envelope
-        label: 封装 data、errors、refs
+        label: "返回数据、错误和引用"
         kind: data
         source:
           path: src/service/project-context/interface/projectContext.ts
@@ -217,10 +217,9 @@ diagrams:
           scenarioKind: success
           reason: 经测试中的 createProjectContext 入口/fixture 间接经过该内部边；断言支撑所列行为，不声称单独调用此内部owner。
   - id: pc-session
-    title: session正常返回、失败与finally排空释放
+    title: "同一批查询如何结束"
     viewType: S0
-    description: 顺序是finally先closed并await tail，再仅在!failed时检查owner取消/输入闭包，最后内层finally
-      dispose。failed=true跳过闭包检查，保留原错误。
+    description: "回调退出后停止接收请求，先完成已经接收的操作，再释放资源。出现异常时保留原始错误，顺利结束时还会检查输入是否完整。"
     nodes:
       - id: pcs-collect
         label: collect 回调持有session入口
@@ -398,8 +397,8 @@ diagrams:
           relation: none
           reason: 本边依据源码内层finally；已审用例断言排空/原错误与closed入口，未直接spy analysis.dispose，不能借此声称释放行为已独立断言。
   - id: pc-handler-facts
-    title: file-flow怎样复用安全读取与同版本语法事实
-    description: 补充具体handler调用链；关联模块链接与公开关系归一分开。普通部分结果仍受service闭包总门约束。
+    title: "符号和调用如何对应"
+    description: "同一份文件事实可以给出声明和调用位置。需要跨文件目标时，在调用信息的副本上继续解析导入，保留原始读取结果。"
     viewType: F1
     nodes:
       - id: pch-handler
@@ -859,7 +858,9 @@ failureModes:
     apiRefs: []
 ---
 
-查看一个文件的符号后，往往还要追踪它的调用。独立查询会重新读取源码。同一批查询可共享已经读过的内容，减少文件在中途修改造成的矛盾。完整冻结与重放另见专题 08。
+先查一个文件的符号，再追踪它的调用。如果有人在中途保存了文件，两次独立查询可能看到不同版本。同一批查询可以复用已经读过的内容。
+
+找目录结构时从仓库和模块入手。要定位一处实现，再缩小到文件、符号或代码范围。需要以后重新验证整批输入时，转到认证项目事实。
 
 ## 入口与责任
 
@@ -930,9 +931,9 @@ failureModes:
 | 状态与副作用 | 通过reader读文件；无产品写入；只有includeText=true输出正文 |
 | 能力边界 | 范围在已读取lineCount内校验；ref选择器不自动证明旧hash仍有效 |
 
-关联：[file-flow怎样复用安全读取与同版本语法事实](README.md#graph-pc-handler-facts)
+关联：[符号和调用如何对应](README.md#graph-pc-handler-facts)
 
-返回业务旅程：[从源码读取到关系证据与认证工件 · live 路径：安全读取与同版本语法事实](../../journeys/j02.md#J02-02)
+返回业务旅程：[怎样查到一行代码的来历？ · live 路径：安全读取与同版本语法事实](../../journeys/j02.md#J02-02)
 
 <a id="m-M06-02" class="stable-anchor"></a>
 <a id="文件访问先校验路径再缓存" class="stable-anchor"></a>
@@ -949,9 +950,9 @@ failureModes:
 | 状态与副作用 | realpath/stat/readFile；可调用读取观察回调 |
 | 能力边界 | 父级traversal必须在缓存前拒绝；realpath不得越根；非regular file不读；取消继续抛错 |
 
-关联：[file-flow怎样复用安全读取与同版本语法事实](README.md#graph-pc-handler-facts) · [当前正文必须与引用hash一致](../07-source-graph/README.md#graph-sg-evidence) · [pcf-path-escape · filePath含..、越出项目根，或realpath链接到根外](README.md#f-pcf-path-escape) · [pcf-read-error · 文件缺失、非regular file或reader读取失败](README.md#f-pcf-read-error)
+关联：[符号和调用如何对应](README.md#graph-pc-handler-facts) · [从引用回到当前正文](../07-source-graph/README.md#graph-sg-evidence) · [pcf-path-escape · filePath含..、越出项目根，或realpath链接到根外](README.md#f-pcf-path-escape) · [pcf-read-error · 文件缺失、非regular file或reader读取失败](README.md#f-pcf-read-error)
 
-返回业务旅程：[从源码读取到关系证据与认证工件 · live 路径：安全读取与同版本语法事实](../../journeys/j02.md#J02-02) · [从源码读取到关系证据与认证工件 · 关系查询：旧图身份与当前正文分开核对](../../journeys/j02.md#J02-05)
+返回业务旅程：[怎样查到一行代码的来历？ · live 路径：安全读取与同版本语法事实](../../journeys/j02.md#J02-02) · [怎样查到一行代码的来历？ · 关系查询：旧图身份与当前正文分开核对](../../journeys/j02.md#J02-05)
 
 <a id="m-M06-03" class="stable-anchor"></a>
 <a id="file-symbols紧凑声明投影" class="stable-anchor"></a>
@@ -968,9 +969,9 @@ failureModes:
 | 状态与副作用 | 复用已读facts；不保存数据库 |
 | 能力边界 | 无法提取时保留明确warning；公开refs不暴露内部声明匹配范围 |
 
-关联：[file-flow怎样复用安全读取与同版本语法事实](README.md#graph-pc-handler-facts)
+关联：[符号和调用如何对应](README.md#graph-pc-handler-facts)
 
-返回业务旅程：[从源码读取到关系证据与认证工件 · live 路径：安全读取与同版本语法事实](../../journeys/j02.md#J02-02)
+返回业务旅程：[怎样查到一行代码的来历？ · live 路径：安全读取与同版本语法事实](../../journeys/j02.md#J02-02)
 
 <a id="m-M06-04" class="stable-anchor"></a>
 <a id="file-flow导入导出与调用关系" class="stable-anchor"></a>
@@ -987,9 +988,9 @@ failureModes:
 | 状态与副作用 | 同一事实版本生产符号和调用；可读关联模块配置/目标 |
 | 能力边界 | 未解决的关系保持unresolved；普通live模式允许有诊断的部分事实，不等同严格认证 |
 
-关联：[file-flow怎样复用安全读取与同版本语法事实](README.md#graph-pc-handler-facts)
+关联：[符号和调用如何对应](README.md#graph-pc-handler-facts)
 
-返回业务旅程：[从源码读取到关系证据与认证工件 · live 路径：安全读取与同版本语法事实](../../journeys/j02.md#J02-02)
+返回业务旅程：[怎样查到一行代码的来历？ · live 路径：安全读取与同版本语法事实](../../journeys/j02.md#J02-02)
 
 <a id="m-M06-05" class="stable-anchor"></a>
 <a id="fileanalysissession输入视图与解析生命周期" class="stable-anchor"></a>
@@ -1006,9 +1007,9 @@ failureModes:
 | 状态与副作用 | 内存Promise/WeakMap缓存；dispose清空；拒绝的Promise驱逐对应缓存，结构化读取失败仍可缓存 |
 | 能力边界 | record/replay reader分开；sourceFolder是导航投影不是新字节；缓存不跨session；仅成功返回事实不能绕过输入锁存；Promise拒绝才驱逐；结构化读取失败保留到会话结束，修复后需新session/reader。 |
 
-关联：[file-flow怎样复用安全读取与同版本语法事实](README.md#graph-pc-handler-facts) · [session正常返回、失败与finally排空释放](README.md#graph-pc-session) · [严格reader装配与旧实例取消排空](../05-discovery-and-intelligence/README.md#graph-discoverer-session-reader-and-cancel) · [pcf-combined-backend-no-flow · 请求flow但组合后端只返回symbols](README.md#f-pcf-combined-backend-no-flow)
+关联：[符号和调用如何对应](README.md#graph-pc-handler-facts) · [同一批查询如何结束](README.md#graph-pc-session) · [为什么取消后还需要等待](../05-discovery-and-intelligence/README.md#graph-discoverer-session-reader-and-cancel) · [pcf-combined-backend-no-flow · 请求flow但组合后端只返回symbols](README.md#f-pcf-combined-backend-no-flow)
 
-返回业务旅程：[从源码读取到关系证据与认证工件 · live 路径：安全读取与同版本语法事实](../../journeys/j02.md#J02-02) · [从源码读取到关系证据与认证工件 · live session：链接事实后检查闭包并释放](../../journeys/j02.md#J02-03)
+返回业务旅程：[怎样查到一行代码的来历？ · live 路径：安全读取与同版本语法事实](../../journeys/j02.md#J02-02) · [怎样查到一行代码的来历？ · live session：链接事实后检查闭包并释放](../../journeys/j02.md#J02-03)
 
 <a id="m-M06-06" class="stable-anchor"></a>
 <a id="anchor-range围绕证据锚点局部下钻" class="stable-anchor"></a>
@@ -1059,9 +1060,9 @@ failureModes:
 | 状态与副作用 | 普通execute创建并释放analysis；共享session由外层finally管理 |
 | 能力边界 | 任意注入executor不会自动获得sourceReader能力标记；不能把leaf catch后的部分返回当完整输入 |
 
-关联：[请求规范化、派发与结果封装](README.md#graph-pc-request) · [当前正文必须与引用hash一致](../07-source-graph/README.md#graph-sg-evidence) · [接受的 scope 到认证工件](../08-certified-project-facts/README.md#graph-certified-capture-freeze) · [file-flow怎样复用安全读取与同版本语法事实](README.md#graph-pc-handler-facts) · [session正常返回、失败与finally排空释放](README.md#graph-pc-session) · [严格reader装配与旧实例取消排空](../05-discovery-and-intelligence/README.md#graph-discoverer-session-reader-and-cancel) · [pcf-owner-cancel-drain · collect已返回但owner在已接受execute排空期间abort](README.md#f-pcf-owner-cancel-drain) · [pcf-input-closure · record/replay reader发现未捕获的目录/配置/源码观察；leaf可能把读错误捕获](README.md#f-pcf-input-closure)
+关联：[请求怎样变成带出处的结果](README.md#graph-pc-request) · [从引用回到当前正文](../07-source-graph/README.md#graph-sg-evidence) · [什么时候能冻结输入](../08-certified-project-facts/README.md#graph-certified-capture-freeze) · [符号和调用如何对应](README.md#graph-pc-handler-facts) · [同一批查询如何结束](README.md#graph-pc-session) · [为什么取消后还需要等待](../05-discovery-and-intelligence/README.md#graph-discoverer-session-reader-and-cancel) · [pcf-owner-cancel-drain · collect已返回但owner在已接受execute排空期间abort](README.md#f-pcf-owner-cancel-drain) · [pcf-input-closure · record/replay reader发现未捕获的目录/配置/源码观察；leaf可能把读错误捕获](README.md#f-pcf-input-closure)
 
-返回业务旅程：[从源码读取到关系证据与认证工件 · 按读取目标选择路径和身份](../../journeys/j02.md#J02-01) · [从源码读取到关系证据与认证工件 · live session：链接事实后检查闭包并释放](../../journeys/j02.md#J02-03)
+返回业务旅程：[怎样查到一行代码的来历？ · 按读取目标选择路径和身份](../../journeys/j02.md#J02-01) · [怎样查到一行代码的来历？ · live session：链接事实后检查闭包并释放](../../journeys/j02.md#J02-03)
 
 
 ## 生成的图与逐边依据
@@ -1070,42 +1071,42 @@ failureModes:
 
 <a id="graph-pc-request"></a>
 
-### 请求规范化、派发与结果封装
+### 请求怎样变成带出处的结果
 
-图 ID：`pc-request` · F1 · 只展示接口链路；具体扫描由handler拥有。执行期取消在派发前后检查。
+图 ID：`pc-request` · F1 · 服务按请求种类选择处理方法，再把事实、错误和来源引用一起返回。先看错误和范围，再解释返回的内容。
 
 ```mermaid
 sequenceDiagram
-accTitle: 请求规范化、派发与结果封装
-accDescr: 只展示接口链路；具体扫描由handler拥有。执行期取消在派发前后检查。
-participant n0 as 公共 ProjectContext
-participant n1 as ProjectContextService
-participant n2 as 请求规范化
-participant n3 as handler 派发
-participant n4 as 事实与 refs envelope
-n0->>n1 : 绑定内置九类 handler
-n1->>n2 : 规范请求与范围
-n2->>n3 : 按 kind 调用 handler
-n3->>n4 : 封装 data、errors、refs
+accTitle: 请求怎样变成带出处的结果
+accDescr: 服务按请求种类选择处理方法，再把事实、错误和来源引用一起返回。先看错误和范围，再解释返回的内容。
+participant n0 as 查询入口
+participant n1 as 上下文服务
+participant n2 as 请求检查
+participant n3 as 执行查询
+participant n4 as 调用方
+n0->>n1 : 装配处理方法
+n1->>n2 : 确认范围
+n2->>n3 : 按类型选择
+n3->>n4 : 返回数据、错误和引用
 ```
 
 | 边 ID | 关系 | 源码定位 | 断言关系 | case / 缺口 | 相关旅程步骤 |
 | --- | --- | --- | --- | --- | --- |
-| <a id="e-pc-request--pc-r1"></a>pc-r1 | 绑定内置九类 handler | `src/service/project-context/ProjectContextService.ts#ProjectContext` | none | 该边为静态门面装配，既有测试仅通过公共入口间接使用，未单独断言九项绑定集合。 |  |
-| <a id="e-pc-request--pc-r2"></a>pc-r2 | 规范请求与范围 | `src/service/project-context/interface/projectContext.ts#createProjectContext` | indirect | canonicalizes payload keys and preserves deterministic envelope equality | [J02 · 按读取目标选择路径和身份](../../journeys/j02.md#J02-01) |
-| <a id="e-pc-request--pc-r3"></a>pc-r3 | 按 kind 调用 handler | `src/service/project-context/interface/projectContext.ts#createProjectContext` | indirect | canonicalizes payload keys and preserves deterministic envelope equality | [J02 · 按读取目标选择路径和身份](../../journeys/j02.md#J02-01) |
-| <a id="e-pc-request--pc-r4"></a>pc-r4 | 封装 data、errors、refs | `src/service/project-context/interface/projectContext.ts#createProjectContext` | indirect | canonicalizes payload keys and preserves deterministic envelope equality |  |
+| <a id="e-pc-request--pc-r1"></a>pc-r1 | 装配处理方法 | `src/service/project-context/ProjectContextService.ts#ProjectContext` | none | 该边为静态门面装配，既有测试仅通过公共入口间接使用，未单独断言九项绑定集合。 |  |
+| <a id="e-pc-request--pc-r2"></a>pc-r2 | 确认范围 | `src/service/project-context/interface/projectContext.ts#createProjectContext` | indirect | canonicalizes payload keys and preserves deterministic envelope equality | [J02 · 按读取目标选择路径和身份](../../journeys/j02.md#J02-01) |
+| <a id="e-pc-request--pc-r3"></a>pc-r3 | 按类型选择 | `src/service/project-context/interface/projectContext.ts#createProjectContext` | indirect | canonicalizes payload keys and preserves deterministic envelope equality | [J02 · 按读取目标选择路径和身份](../../journeys/j02.md#J02-01) |
+| <a id="e-pc-request--pc-r4"></a>pc-r4 | 返回数据、错误和引用 | `src/service/project-context/interface/projectContext.ts#createProjectContext` | indirect | canonicalizes payload keys and preserves deterministic envelope equality |  |
 
 <a id="graph-pc-session"></a>
 
-### session正常返回、失败与finally排空释放
+### 同一批查询如何结束
 
-图 ID：`pc-session` · S0 · 顺序是finally先closed并await tail，再仅在!failed时检查owner取消/输入闭包，最后内层finally dispose。failed=true跳过闭包检查，保留原错误。
+图 ID：`pc-session` · S0 · 回调退出后停止接收请求，先完成已经接收的操作，再释放资源。出现异常时保留原始错误，顺利结束时还会检查输入是否完整。
 
 ```mermaid
 flowchart TD
-accTitle: session正常返回、失败与finally排空释放
-accDescr: 顺序是finally先closed并await tail，再仅在!failed时检查owner取消/输入闭包，最后内层finally dispose。failed=true跳过闭包检查，保留原错误。
+accTitle: 同一批查询如何结束
+accDescr: 回调退出后停止接收请求，先完成已经接收的操作，再释放资源。出现异常时保留原始错误，顺利结束时还会检查输入是否完整。
 n0["collect 回调持有session入口"]
 n1["已接受execute按tail串行"]
 n2["catch：failed=true并重抛"]
@@ -1141,14 +1142,14 @@ class n2 error
 
 <a id="graph-pc-handler-facts"></a>
 
-### file-flow怎样复用安全读取与同版本语法事实
+### 符号和调用如何对应
 
-图 ID：`pc-handler-facts` · F1 · 补充具体handler调用链；关联模块链接与公开关系归一分开。普通部分结果仍受service闭包总门约束。
+图 ID：`pc-handler-facts` · F1 · 同一份文件事实可以给出声明和调用位置。需要跨文件目标时，在调用信息的副本上继续解析导入，保留原始读取结果。
 
 ```mermaid
 flowchart TD
-accTitle: file-flow怎样复用安全读取与同版本语法事实
-accDescr: 补充具体handler调用链；关联模块链接与公开关系归一分开。普通部分结果仍受service闭包总门约束。
+accTitle: 符号和调用如何对应
+accDescr: 同一份文件事实可以给出声明和调用位置。需要跨文件目标时，在调用信息的副本上继续解析导入，保留原始读取结果。
 n0["fileFlow handler"]
 n1["loadSourceSliceFile"]
 n2["FileAnalysisSession"]
@@ -1262,9 +1263,9 @@ class n9 store
 if (hasParentTraversal(requestedPath)) {
 ```
 
-关联：[文件访问：先校验路径再缓存](README.md#m-M06-02) · [请求规范化、派发与结果封装](README.md#graph-pc-request) · [当前正文必须与引用hash一致](../07-source-graph/README.md#graph-sg-evidence) · [接受的 scope 到认证工件](../08-certified-project-facts/README.md#graph-certified-capture-freeze) · [file-flow怎样复用安全读取与同版本语法事实](README.md#graph-pc-handler-facts)
+关联：[文件访问：先校验路径再缓存](README.md#m-M06-02) · [请求怎样变成带出处的结果](README.md#graph-pc-request) · [从引用回到当前正文](../07-source-graph/README.md#graph-sg-evidence) · [什么时候能冻结输入](../08-certified-project-facts/README.md#graph-certified-capture-freeze) · [符号和调用如何对应](README.md#graph-pc-handler-facts)
 
-返回业务旅程：[从源码读取到关系证据与认证工件 · 按读取目标选择路径和身份](../../journeys/j02.md#J02-01) · [从源码读取到关系证据与认证工件 · live 路径：安全读取与同版本语法事实](../../journeys/j02.md#J02-02)
+返回业务旅程：[怎样查到一行代码的来历？ · 按读取目标选择路径和身份](../../journeys/j02.md#J02-01) · [怎样查到一行代码的来历？ · live 路径：安全读取与同版本语法事实](../../journeys/j02.md#J02-02)
 
 断言关系：**indirect**。`test/ProjectContextSourceSlice.test.ts` · `returns ordinary query errors for invalid ranges, missing files, and traversal`
 
@@ -1291,9 +1292,9 @@ expect(traversal.errors?.[0]?.code).toBe('outside-scope')
 code: 'query-unavailable',
 ```
 
-关联：[文件访问：先校验路径再缓存](README.md#m-M06-02) · [file-flow怎样复用安全读取与同版本语法事实](README.md#graph-pc-handler-facts)
+关联：[文件访问：先校验路径再缓存](README.md#m-M06-02) · [符号和调用如何对应](README.md#graph-pc-handler-facts)
 
-返回业务旅程：[从源码读取到关系证据与认证工件 · live 路径：安全读取与同版本语法事实](../../journeys/j02.md#J02-02)
+返回业务旅程：[怎样查到一行代码的来历？ · live 路径：安全读取与同版本语法事实](../../journeys/j02.md#J02-02)
 
 断言关系：**indirect**。`test/ProjectContextSourceSlice.test.ts` · `returns ordinary query errors for invalid ranges, missing files, and traversal`
 
@@ -1320,9 +1321,9 @@ expect(missingFile.errors?.[0]?.code).toBe('not-found')
 flow: { ...legacy.flow, callSites: [], unavailableReason: reason },
 ```
 
-关联：[FileAnalysisSession：输入视图与解析生命周期](README.md#m-M06-05) · [file-flow怎样复用安全读取与同版本语法事实](README.md#graph-pc-handler-facts)
+关联：[FileAnalysisSession：输入视图与解析生命周期](README.md#m-M06-05) · [符号和调用如何对应](README.md#graph-pc-handler-facts)
 
-返回业务旅程：[从源码读取到关系证据与认证工件 · live 路径：安全读取与同版本语法事实](../../journeys/j02.md#J02-02)
+返回业务旅程：[怎样查到一行代码的来历？ · live 路径：安全读取与同版本语法事实](../../journeys/j02.md#J02-02)
 
 断言关系：**indirect**。`test/ProjectContextEndToEnd.test.ts` · `reports missing combined-backend flow without losing verified imports or crashing the handler`
 
@@ -1350,9 +1351,9 @@ throwIfProjectContextAborted(options);
         analysis.assertInputsComplete();
 ```
 
-关联：[ProjectContextService：闭包总门](README.md#m-M06-08) · [file-flow怎样复用安全读取与同版本语法事实](README.md#graph-pc-handler-facts) · [session正常返回、失败与finally排空释放](README.md#graph-pc-session) · [严格reader装配与旧实例取消排空](../05-discovery-and-intelligence/README.md#graph-discoverer-session-reader-and-cancel) · 包入口 [@alembic/core/project-context](../../data/public-api.json)
+关联：[ProjectContextService：闭包总门](README.md#m-M06-08) · [符号和调用如何对应](README.md#graph-pc-handler-facts) · [同一批查询如何结束](README.md#graph-pc-session) · [为什么取消后还需要等待](../05-discovery-and-intelligence/README.md#graph-discoverer-session-reader-and-cancel) · 包入口 [@alembic/core/project-context](../../data/public-api.json)
 
-返回业务旅程：[从源码读取到关系证据与认证工件 · live session：链接事实后检查闭包并释放](../../journeys/j02.md#J02-03)
+返回业务旅程：[怎样查到一行代码的来历？ · live session：链接事实后检查闭包并释放](../../journeys/j02.md#J02-03)
 
 断言关系：**direct**。`test/ProjectContextEndToEnd.test.ts` · `does not publish a callback value when its owner aborts while accepted work drains`
 
@@ -1379,9 +1380,9 @@ expect(batch).rejects.toMatchObject({ name: 'AbortError' })
 sourceReader.assertComplete();
 ```
 
-关联：[ProjectContextService：闭包总门](README.md#m-M06-08) · [请求规范化、派发与结果封装](README.md#graph-pc-request) · [当前正文必须与引用hash一致](../07-source-graph/README.md#graph-sg-evidence) · [接受的 scope 到认证工件](../08-certified-project-facts/README.md#graph-certified-capture-freeze) · [file-flow怎样复用安全读取与同版本语法事实](README.md#graph-pc-handler-facts) · [session正常返回、失败与finally排空释放](README.md#graph-pc-session) · [严格reader装配与旧实例取消排空](../05-discovery-and-intelligence/README.md#graph-discoverer-session-reader-and-cancel)
+关联：[ProjectContextService：闭包总门](README.md#m-M06-08) · [请求怎样变成带出处的结果](README.md#graph-pc-request) · [从引用回到当前正文](../07-source-graph/README.md#graph-sg-evidence) · [什么时候能冻结输入](../08-certified-project-facts/README.md#graph-certified-capture-freeze) · [符号和调用如何对应](README.md#graph-pc-handler-facts) · [同一批查询如何结束](README.md#graph-pc-session) · [为什么取消后还需要等待](../05-discovery-and-intelligence/README.md#graph-discoverer-session-reader-and-cancel)
 
-返回业务旅程：[从源码读取到关系证据与认证工件 · 按读取目标选择路径和身份](../../journeys/j02.md#J02-01) · [从源码读取到关系证据与认证工件 · live session：链接事实后检查闭包并释放](../../journeys/j02.md#J02-03) · [从源码读取到关系证据与认证工件 · 认证路径：scope、矩阵与输入围栏共同冻结](../../journeys/j02.md#J02-06)
+返回业务旅程：[怎样查到一行代码的来历？ · 按读取目标选择路径和身份](../../journeys/j02.md#J02-01) · [怎样查到一行代码的来历？ · live session：链接事实后检查闭包并释放](../../journeys/j02.md#J02-03) · [怎样查到一行代码的来历？ · 认证路径：scope、矩阵与输入围栏共同冻结](../../journeys/j02.md#J02-06)
 
 断言关系：**indirect**。`test/ProjectContextFoundation.test.ts` · `replays every certified request from serialized inputs after removing the source tree`
 

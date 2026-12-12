@@ -137,6 +137,10 @@ export function buildBrowserAssets(input) {
     cases: (input.documents.find((d) => d.topicId === t.id)?.compare ?? []).map(
       ({ id, title }) => ({ id, title }),
     ),
+    graphCount:
+      (input.documents.find((d) => d.topicId === t.id)?.diagrams?.length ?? 0) +
+      (input.documents.find((d) => d.topicId === t.id)?.dependencySelection?.length ? 1 : 0),
+    moduleCount: input.documents.find((d) => d.topicId === t.id)?.moduleDetails?.length ?? 0,
     ownedFileCount: t.ownedFileCount,
     path: t.path ?? null,
     reviewDepth: input.documents.find((d) => d.topicId === t.id)?.reviewDepth ?? '未复核',

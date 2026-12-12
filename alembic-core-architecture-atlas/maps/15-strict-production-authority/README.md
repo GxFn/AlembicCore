@@ -1,7 +1,7 @@
 ---
 topicId: "15"
-title: 严格生产：事实分母、评审授权与发布恢复
-question: 提交后连接中断，再试一次会多出一条吗？
+title: 严格评审与发布
+question: 通过评审后，为什么还不能对外发布？
 compare:
   - id: case-15-1
     title: 在授权通过后，检查目标看到了什么？
@@ -90,37 +90,37 @@ risks:
   - 私有revision失败可保留已创建leaf，重试不能随意删除证据；route恢复要求精确字节。
 diagrams:
   - id: strict-facts
-    title: 完整冻结分母到事实执行回执
+    title: "计划里的问题都回答了吗？"
     viewType: F1
-    description: 每个义务检查完整subject；文件失败保留账目但不放行局部harvest。
+    description: "每项任务要能追到实际处理的源码和对应结果。只看最终发现了多少条知识，会漏掉没有完成的分析。"
     nodes:
       - id: stf-schedule
-        label: executeStrictFactScheduleV1
+        label: "执行事实计划"
         role: boundary
         path: src/service/production/StrictFactExecution.ts
         symbol: executeStrictFactScheduleV1
       - id: stf-obligation
-        label: 逐义务完整subject
+        label: "一项分析任务"
         role: service
         path: src/service/production/StrictFactExecution.ts
         symbol: executeStrictFactObligation
       - id: stf-harvest
-        label: 按harvest复用执行
+        label: "完整文件集合"
         role: service
         path: src/service/production/StrictFactExecution.ts
         symbol: executeStrictDirectFactHarvest
       - id: stf-file
-        label: 冻结字节与witness
+        label: "冻结的文件内容"
         role: input
         path: src/service/production/StrictFactExecution.ts
         symbol: executeStrictFactFile
       - id: stf-backend
-        label: 已注册backend与deadline
+        label: "实际执行查询"
         role: service
         path: src/service/production/StrictFactExecution.ts
         symbol: executeBackendWithDeadline
       - id: stf-result
-        label: 事实与分母账目
+        label: "事实与执行凭据"
         role: projection
         path: src/service/production/StrictFactExecution.ts
         symbol: createStrictFactScheduleResult
@@ -128,7 +128,7 @@ diagrams:
       - id: st-f1
         from: stf-schedule
         to: stf-obligation
-        label: 排序后执行每个义务
+        label: "按次序执行"
         kind: call
         source:
           path: src/service/production/StrictFactExecution.ts
@@ -146,7 +146,7 @@ diagrams:
       - id: st-f2
         from: stf-obligation
         to: stf-harvest
-        label: 选择完整subject文件执行
+        label: "选取任务覆盖的文件"
         kind: call
         source:
           path: src/service/production/StrictFactExecution.ts
@@ -164,7 +164,7 @@ diagrams:
       - id: st-f3
         from: stf-harvest
         to: stf-file
-        label: 逐文件读取冻结事实
+        label: "逐一读取"
         kind: call
         source:
           path: src/service/production/StrictFactExecution.ts
@@ -182,7 +182,7 @@ diagrams:
       - id: st-f4
         from: stf-file
         to: stf-backend
-        label: 校验witness后真实执行
+        label: "核对证据来源"
         kind: call
         source:
           path: src/service/production/StrictFactExecution.ts
@@ -200,7 +200,7 @@ diagrams:
       - id: st-f5
         from: stf-schedule
         to: stf-result
-        label: 汇总事实与每义务receipt
+        label: "汇总每项执行结果"
         kind: data
         source:
           path: src/service/production/StrictFactExecution.ts
@@ -216,9 +216,9 @@ diagrams:
           scenarioKind: failure
           reason: 经测试中的 executeStrictFactScheduleV1 入口/fixture 间接经过该内部边；断言支撑所列行为，不声称单独调用此内部owner。
   - id: strict-authority
-    title: 统一authority的证据重验顺序
+    title: "谁作出判断，谁负责核对？"
     viewType: V0
-    description: 已实现公共合同；未发现直接外层消费者，不能代表所有外层发布必经。R01仍是当前缺口。
+    description: "宿主负责独立语义评审。Core 核对证据与当前任务的对应关系，并检查每条观察最终被如何处理。"
     nodes:
       - id: sta-entry
         label: 统一authority输入
@@ -383,9 +383,9 @@ diagrams:
           assertionExcerpt: ).toThrow('STRICT_PRODUCTION_TERMINAL_EVIDENCE_MISMATCH');
           scenarioKind: positive-and-negative
   - id: strict-recovery
-    title: 私有revision与公共route的独立恢复边界
+    title: "中断后先分清要恢复什么"
     viewType: R0
-    description: 两组互不代替的保证：旧revision只重开且WAL完整后签hash；route按精确字节分类，由宿主执行切换。
+    description: "重开私有数据库、确认文件摘要和恢复公开入口各有自己的条件。已有内容与准备的字节冲突时，不能直接覆盖。"
     nodes:
       - id: str-sealed
         label: sealed init receipt
@@ -533,9 +533,9 @@ diagrams:
           assertionExcerpt: expect(classifyPublicKnowledgeRouteRecoveryV1(null, prepared)).toBe('write-prepared-route');
           scenarioKind: recovery
   - id: strict-admission-persistence
-    title: 完整准入、独立G2与真实prepared写入口
+    title: "两轮评审之间为什么还要查重？"
     viewType: F1
-    description: 箭头分别表示调用与输入绑定。prepareRecipePersistenceV1只派生ID/预期hash，并不调用G2；G2及prepared在Gateway校验处汇合。receipt由外层消费读回字段后另行构造。
+    description: "第一轮评审确认候选，再与完整的已接受语料比较。第二轮结论要绑定同一候选和准入结果，写入前还要复核这条关系。"
     nodes:
       - id: stp-g1
         label: Gateway.admitCandidate的G1门
@@ -744,9 +744,9 @@ diagrams:
           assertionExcerpt: ).toThrow('STRICT_PERSISTENCE_PREPARED_ID_MISMATCH');
           scenarioKind: positive-and-negative
   - id: strict-final-serving
-    title: 持久绑定、候选覆盖与最终serving绑定
+    title: "怎样判断可以交付的集合完整？"
     viewType: V0
-    description: 这些是已实现Core构造器的输入输出关系，由Main编排，不是Core内部自动调用链。hash字段绑定不替代真实存储、G4或向量验证。
+    description: "先核对实际写入和来源引用，再核对每个候选的处置与最终可用集合。准备好清单后还要单独切换公开入口。"
     nodes:
       - id: stc-persistence
         label: StrictPersistenceReceipt
@@ -878,8 +878,8 @@ diagrams:
           reason: 该Core函数仅消费manifest hash并准备canonical bytes；真实manifest到route接线由Main consumer确认，byte-exact
             recovery测试不证明完整finalization运行。
   - id: strict-durable-review
-    title: 实际取证、独立host执行与跨进程durable消费
-    description: 生成与消费是显式分开的Core合同。attestation输入边是序列化数据绑定，不代表Core自动调用Main；重复拒绝发生在host invoke之后。
+    title: "换一个进程怎样复核评审？"
+    description: "消费方按预先批准的验证策略检查签名与原请求。能验证身份不代表机器已经证明判断内容正确。"
     viewType: F1
     nodes:
       - id: sdr-gateway
@@ -1057,8 +1057,8 @@ diagrams:
           scenarioKind: recovery
           reason: 此测试由ALEMBIC_DURABLE_ATTESTATION_FIXTURE控制skip；本轮只引用case代码，不宣称默认测试执行了fresh-process分支。
   - id: strict-population-cluster-formation
-    title: 执行分母如何变为 population 与机制簇
-    description: population→cluster 是调用者传参的数据关系；Core 不在两者间执行 Analyst，也不会把 unknown 自动修成 complete。
+    title: "只有成功样本够吗？"
+    description: "整理观察时要解释每条记录的去向。遗漏、截断或错误会影响完整性，不能只汇总支持结论的样本。"
     viewType: V0
     nodes:
       - id: poc-input
@@ -1228,8 +1228,8 @@ diagrams:
           assertionExcerpt: ).toThrow('CLUSTER_MEMBER_EVIDENCE_INCOMPLETE');
           scenarioKind: positive-and-negative
   - id: strict-induction-falsification-formation
-    title: 归纳与反证回执：先保留分母，再作有界判定
-    description: 归纳和反证是两个显式构造入口；箭头中的 data 表示调用者提交假设或独立评审材料，不是 Core 自动分析/调用模型。
+    title: "没有找到反例，还是没有查完？"
+    description: "先检查必须执行的查询是否齐全。缺少材料时结论保持未知，只有收齐证据才能判断假设是否经受住反证。"
     viewType: V0
     nodes:
       - id: ifc-cluster
@@ -1490,45 +1490,45 @@ diagrams:
           scenarioKind: positive-and-negative
           reason: 该case覆盖完整无反例的survived；refuted分支此处仅有源码依据，未声称同case已覆盖。
   - id: strict-prepared-replay
-    title: Prepared重放：先重验授权，再精确inspect
+    title: "重复提交会不会多写一条？"
     viewType: R0
-    description: authorize/inspect/create均为注入端口；Core不写journal consumed、不重算端口hash，也不自动重试。V08明确使用内存合同。
+    description: "先验证授权再检查固定身份。完全匹配就复用，确认缺失才创建，内容冲突则停止。新建后还要读回。"
     nodes:
       - id: p1
-        label: 同item / prepared / context
+        label: 同一次提交
         role: operation
       - id: p2
-        label: 同步payload与authority重验
+        label: 核对内容和权限
         role: operation
       - id: p3
-        label: await authorize端口
+        label: 请求授权
         role: operation
       - id: p4
-        label: await inspect端口
+        label: 检查目标记录
         role: operation
       - id: p5
-        label: 精确existing / recovered
+        label: 复用已有记录
         role: operation
       - id: p6
-        label: missing / await create
+        label: 按原编号创建
         role: operation
       - id: p7
-        label: ID核对 / await再inspect
+        label: 再次读取
         role: operation
       - id: p8
-        label: 精确匹配 / created
+        label: 确认创建
         role: operation
       - id: pe
-        label: 拒绝或端口异常
+        label: 中止本次操作
         role: operation
       - id: pr
-        label: 调用方保留身份并排故
+        label: 核对实际结果
         role: boundary
     edges:
       - id: pr-1
         from: p1
         to: p2
-        label: 任何写前同步核对
+        label: 写入前
         kind: call
         source:
           path: src/service/knowledge/RecipeProductionGateway.ts
@@ -1545,7 +1545,7 @@ diagrams:
       - id: pr-2
         from: p2
         to: p3
-        label: 重验后await授权
+        label: 内容与身份一致
         kind: call
         source:
           path: src/service/knowledge/RecipeProductionGateway.ts
@@ -1562,7 +1562,7 @@ diagrams:
       - id: pr-3
         from: p3
         to: p4
-        label: 授权允许才inspect
+        label: 授权通过
         kind: call
         source:
           path: src/service/knowledge/RecipeProductionGateway.ts
@@ -1579,7 +1579,7 @@ diagrams:
       - id: pr-4
         from: p4
         to: p5
-        label: existing须10字段匹配
+        label: 已有记录完全吻合
         kind: state
         source:
           path: src/service/knowledge/RecipeProductionGateway.ts
@@ -1596,7 +1596,7 @@ diagrams:
       - id: pr-5
         from: p4
         to: p6
-        label: missing才create固定ID
+        label: 确认不存在
         kind: call
         source:
           path: src/service/knowledge/RecipeProductionGateway.ts
@@ -1613,7 +1613,7 @@ diagrams:
       - id: pr-6
         from: p6
         to: p7
-        label: create返回后再次读回
+        label: 创建返回
         kind: call
         source:
           path: src/service/knowledge/RecipeProductionGateway.ts
@@ -1630,7 +1630,7 @@ diagrams:
       - id: pr-7
         from: p7
         to: p8
-        label: 精确inspection才能created
+        label: 读回一致
         kind: state
         source:
           path: src/service/knowledge/RecipeProductionGateway.ts
@@ -1647,7 +1647,7 @@ diagrams:
       - id: pr-8
         from: p2
         to: pe
-        label: payload/authority错配写前拒绝
+        label: 内容或权限不符
         kind: state
         source:
           path: src/service/knowledge/RecipeProductionGateway.ts
@@ -1664,7 +1664,7 @@ diagrams:
       - id: pr-9
         from: p3
         to: pe
-        label: 授权拒绝
+        label: 拒绝授权
         kind: state
         source:
           path: src/service/knowledge/RecipeProductionGateway.ts
@@ -1681,7 +1681,7 @@ diagrams:
       - id: pr-10
         from: p4
         to: pe
-        label: 读回冲突不覆盖
+        label: 记录冲突
         kind: state
         source:
           path: src/service/knowledge/RecipeProductionGateway.ts
@@ -1698,7 +1698,7 @@ diagrams:
       - id: pr-11
         from: p6
         to: pe
-        label: 端口已产生效果后可抛错
+        label: 写入后仍可能报错
         kind: state
         source:
           path: src/service/knowledge/RecipeProductionGateway.ts
@@ -1715,7 +1715,7 @@ diagrams:
       - id: pr-12
         from: pe
         to: pr
-        label: 调用方按原身份检查
+        label: 保留原身份
         kind: boundary
         source:
           path: src/service/knowledge/RecipeProductionGateway.ts
@@ -1732,7 +1732,7 @@ diagrams:
       - id: pr-13
         from: pr
         to: p1
-        label: 显式同身份重调
+        label: 显式重试
         kind: recovery
         source:
           path: src/service/knowledge/RecipeProductionGateway.ts
@@ -1747,9 +1747,9 @@ diagrams:
           assertionExcerpt: expect(create).toHaveBeenCalledTimes(1);
           scenarioKind: recovered
   - id: strict-wal-checkpoint
-    title: WAL checkpoint：已提交不等于主文件可签
+    title: "数据库已提交，为何仍不能签发摘要？"
     viewType: R0
-    description: reader释放与重试由调用方执行；FULL可部分推进。receipt validator是独立身份校验，不重读磁盘。
+    description: "写入可能还在预写日志里。只有完成检查点并核实主文件，摘要才对应要交付的数据库字节。"
     nodes:
       - id: w1
         label: 同handle / runtime / context
@@ -3056,7 +3056,9 @@ failureModes:
       stop: reader仍阻挡、context错配、integrity/FK失败或hash无法对照时停止；不得删除-wal/-shm、换DB文件或造receipt。
 ---
 
-严格生产先核对事实、独立评审和准入凭据。重试时要带回同一份已准备的身份和内容。拿到授权后先检查目标，再决定能否创建。最后还需单独完成覆盖核验和对外发布。
+一次评审只能说明特定证据上的判断已经作出。要让团队读取新的知识，仍需确认分析范围没有遗漏、实际保存的内容与批准的一致，并显式切换公开入口。
+
+这条路线用于需要可复核证据的生产流程。普通提交不必逐一走完这些步骤。读图时先区分事实、判断、写入和公开四件事。
 
 ## 分母、执行与独立评审
 
@@ -3166,9 +3168,9 @@ WAL checkpoint由调用者在同context中显式请求。V09用真实双连接�
 | 状态与副作用 | 读冻结字节，执行已注册真实backend；内存登记authority，不调用模型 |
 | 能力边界 | 缺backend/witness不以空成功替代；部分失败保留账目但整harvest不放行局部facts |
 
-关联：[完整冻结分母到事实执行回执](README.md#graph-strict-facts) · 包入口 [@alembic/core/host-agent-workflows](../../data/public-api.json)、[@alembic/core/production](../../data/public-api.json)
+关联：[计划里的问题都回答了吗？](README.md#graph-strict-facts) · 包入口 [@alembic/core/host-agent-workflows](../../data/public-api.json)、[@alembic/core/production](../../data/public-api.json)
 
-返回业务旅程：[从认证规划输入到事实、机制与归纳反证回执 · 显式装配冻结subject、witness和backend](../../journeys/j03.md#J03-S03) · [从认证规划输入到事实、机制与归纳反证回执 · 逐义务执行完整冻结文件分母](../../journeys/j03.md#J03-S04)
+返回业务旅程：[怎样确认分析没有漏掉关键代码？ · 显式装配冻结subject、witness和backend](../../journeys/j03.md#J03-S03) · [怎样确认分析没有漏掉关键代码？ · 逐义务执行完整冻结文件分母](../../journeys/j03.md#J03-S04)
 
 <a id="m-M15-02" class="stable-anchor"></a>
 <a id="v4-review-request绑定完整证据与固定prompt" class="stable-anchor"></a>
@@ -3185,9 +3187,9 @@ WAL checkpoint由调用者在同context中显式请求。V09用真实双连接�
 | 状态与副作用 | 纯构造验证；不调用模型或存储 |
 | 能力边界 | 同一物理证据跨scale/harvest必须完整集合，重排/遗漏不能重新hash自证 |
 
-关联：[实际取证、独立host执行与跨进程durable消费](README.md#graph-strict-durable-review)
+关联：[换一个进程怎样复核评审？](README.md#graph-strict-durable-review)
 
-返回业务旅程：[从独立评审到准入、prepared写入与公开Serving合同 · 读取真实证据并执行独立语义评审](../../journeys/j04.md#J04-S01)
+返回业务旅程：[评审通过后，还要做什么才能发布？ · 读取真实证据并执行独立语义评审](../../journeys/j04.md#J04-S01)
 
 <a id="m-M15-03" class="stable-anchor"></a>
 <a id="v4-host-execution真实adapter调用与独立性" class="stable-anchor"></a>
@@ -3204,9 +3206,9 @@ WAL checkpoint由调用者在同context中显式请求。V09用真实双连接�
 | 状态与副作用 | WeakMap存储adapter与已接受execution/invocation/output集合；invoke可有真实宿主效果 |
 | 能力边界 | 必须success/无tools/JSON精确匹配；reviewer独立于Producer；重复检测在invoke之后，不保证模型只调用一次 |
 
-关联：[实际取证、独立host执行与跨进程durable消费](README.md#graph-strict-durable-review) · [stf-host-output-independence · host非success、包含tool调用、输出非合法精确decision JSON，或reviewer与Producer的run/invocation/output身份重合](README.md#f-stf-host-output-independence) · [stf-host-execution-reused · 同一gateway返回已经接受过的execution hash、evaluatorRun/invocation坐标或output hash](README.md#f-stf-host-execution-reused)
+关联：[换一个进程怎样复核评审？](README.md#graph-strict-durable-review) · [stf-host-output-independence · host非success、包含tool调用、输出非合法精确decision JSON，或reviewer与Producer的run/invocation/output身份重合](README.md#f-stf-host-output-independence) · [stf-host-execution-reused · 同一gateway返回已经接受过的execution hash、evaluatorRun/invocation坐标或output hash](README.md#f-stf-host-execution-reused)
 
-返回业务旅程：[从独立评审到准入、prepared写入与公开Serving合同 · 读取真实证据并执行独立语义评审](../../journeys/j04.md#J04-S01)
+返回业务旅程：[评审通过后，还要做什么才能发布？ · 读取真实证据并执行独立语义评审](../../journeys/j04.md#J04-S01)
 
 <a id="m-M15-04" class="stable-anchor"></a>
 <a id="v5-durable-gateway实际取证与签名" class="stable-anchor"></a>
@@ -3223,9 +3225,9 @@ WAL checkpoint由调用者在同context中显式请求。V09用真实双连接�
 | 状态与副作用 | 调用证据store与host；本函数本身不持久保存receipt文件 |
 | 能力边界 | loadOperationId只在单次execute内唯一；每次load要与证据ID/session/role/harvest集合相符；失败无有效attestation |
 
-关联：[实际取证、独立host执行与跨进程durable消费](README.md#graph-strict-durable-review) · [stf-evidence-load · evidenceStore loadOperationId为空/同次重复，或证据ID/session/semanticRole/harvest集合与请求不一致](README.md#f-stf-evidence-load) · 包入口 [@alembic/core/host-agent-workflows](../../data/public-api.json)
+关联：[换一个进程怎样复核评审？](README.md#graph-strict-durable-review) · [stf-evidence-load · evidenceStore loadOperationId为空/同次重复，或证据ID/session/semanticRole/harvest集合与请求不一致](README.md#f-stf-evidence-load) · 包入口 [@alembic/core/host-agent-workflows](../../data/public-api.json)
 
-返回业务旅程：[从独立评审到准入、prepared写入与公开Serving合同 · 读取真实证据并执行独立语义评审](../../journeys/j04.md#J04-S01)
+返回业务旅程：[评审通过后，还要做什么才能发布？ · 读取真实证据并执行独立语义评审](../../journeys/j04.md#J04-S01)
 
 <a id="m-M15-05" class="stable-anchor"></a>
 <a id="v5-durable-verifier新进程可复验" class="stable-anchor"></a>
@@ -3242,9 +3244,9 @@ WAL checkpoint由调用者在同context中显式请求。V09用真实双连接�
 | 状态与副作用 | 纯验证，无数据库消耗记录 |
 | 能力边界 | 不依赖producer WeakMap；签名验证不构成跨进程一次消费账本；不得从attestation自带字段自选信任根 |
 
-关联：[实际取证、独立host执行与跨进程durable消费](README.md#graph-strict-durable-review) · [stf-durable-tamper · serialized attestation的group、root、request、load receipt、hash或signature被改；或expected trust policy不符](README.md#f-stf-durable-tamper) · 包入口 [@alembic/core/production](../../data/public-api.json)
+关联：[换一个进程怎样复核评审？](README.md#graph-strict-durable-review) · [stf-durable-tamper · serialized attestation的group、root、request、load receipt、hash或signature被改；或expected trust policy不符](README.md#f-stf-durable-tamper) · 包入口 [@alembic/core/production](../../data/public-api.json)
 
-返回业务旅程：[从独立评审到准入、prepared写入与公开Serving合同 · 消费端验证同一预期请求并形成处置review](../../journeys/j04.md#J04-S02)
+返回业务旅程：[评审通过后，还要做什么才能发布？ · 消费端验证同一预期请求并形成处置review](../../journeys/j04.md#J04-S02)
 
 <a id="m-M15-06" class="stable-anchor"></a>
 <a id="main消费合同绑定当前预期请求" class="stable-anchor"></a>
@@ -3261,9 +3263,9 @@ WAL checkpoint由调用者在同context中显式请求。V09用真实双连接�
 | 状态与副作用 | 纯构造review；不写入producer/consumer日志 |
 | 能力边界 | requestHash和完整canonical request都须等于预期；不能把别次有效签名移用到当前处置 |
 
-关联：[实际取证、独立host执行与跨进程durable消费](README.md#graph-strict-durable-review) · [stf-current-request-mismatch · 签名本身有效，但消费端expectedSemanticRequest与attestation内请求不完全相同](README.md#f-stf-current-request-mismatch) · 包入口 [@alembic/core/production](../../data/public-api.json)
+关联：[换一个进程怎样复核评审？](README.md#graph-strict-durable-review) · [stf-current-request-mismatch · 签名本身有效，但消费端expectedSemanticRequest与attestation内请求不完全相同](README.md#f-stf-current-request-mismatch) · 包入口 [@alembic/core/production](../../data/public-api.json)
 
-返回业务旅程：[从独立评审到准入、prepared写入与公开Serving合同 · 消费端验证同一预期请求并形成处置review](../../journeys/j04.md#J04-S02)
+返回业务旅程：[评审通过后，还要做什么才能发布？ · 消费端验证同一预期请求并形成处置review](../../journeys/j04.md#J04-S02)
 
 <a id="m-M15-07" class="stable-anchor"></a>
 <a id="private-revision耐久命名空间与checkpoint" class="stable-anchor"></a>
@@ -3314,9 +3316,9 @@ WAL checkpoint由调用者在同context中显式请求。V09用真实双连接�
 | 状态与副作用 | 纯内存规范化与冻结。不会扫描源码、补跑缺失义务或删除失败观察；unknown 返回保留输入中的可解释分母。 |
 | 能力边界 | 只有哈希字符串而没有实际执行 receipt，不能签出 complete；每个 disposition 的去向需与 expected IDs 一致。canonicalizer 只核验本合同，完整 fact value 真实性仍受 R01 已知缺口约束。 |
 
-关联：[执行分母如何变为 population 与机制簇](README.md#graph-strict-population-cluster-formation) · [stf-population-unknown · 声明 complete 但实际执行不足、含 error/omitted，或仍有 truncation/continuation](README.md#f-stf-population-unknown) · 包入口 [@alembic/core/host-agent-workflows](../../data/public-api.json)、[@alembic/core/production](../../data/public-api.json)
+关联：[只有成功样本够吗？](README.md#graph-strict-population-cluster-formation) · [stf-population-unknown · 声明 complete 但实际执行不足、含 error/omitted，或仍有 truncation/continuation](README.md#f-stf-population-unknown) · 包入口 [@alembic/core/host-agent-workflows](../../data/public-api.json)、[@alembic/core/production](../../data/public-api.json)
 
-返回业务旅程：[从认证规划输入到事实、机制与归纳反证回执 · 把观察与所有处置归入population](../../journeys/j03.md#J03-S05)
+返回业务旅程：[怎样确认分析没有漏掉关键代码？ · 把观察与所有处置归入population](../../journeys/j03.md#J03-S05)
 
 <a id="m-M15-10" class="stable-anchor"></a>
 
@@ -3333,9 +3335,9 @@ WAL checkpoint由调用者在同context中显式请求。V09用真实双连接�
 | 状态与副作用 | 不自动推断或生成语义机制，不调用模型，不改变 population。一个 observation 可属于多个簇，但不能同时被声明 non-clustered。 |
 | 能力边界 | 同名 mechanismKey 不是合并授权：机制内容与所有成员 fact 也进入身份。unknown population 可以被规范化，不因此变成可终结的生产授权；终态须由后续 authority/fixpoint 再验。 |
 
-关联：[执行分母如何变为 population 与机制簇](README.md#graph-strict-population-cluster-formation) · [stf-cluster-member-evidence · 机制簇声明的成员 facts 与 mechanismEvidenceFactIds 不相等](README.md#f-stf-cluster-member-evidence) · 包入口 [@alembic/core/host-agent-workflows](../../data/public-api.json)、[@alembic/core/production](../../data/public-api.json)
+关联：[只有成功样本够吗？](README.md#graph-strict-population-cluster-formation) · [stf-cluster-member-evidence · 机制簇声明的成员 facts 与 mechanismEvidenceFactIds 不相等](README.md#f-stf-cluster-member-evidence) · 包入口 [@alembic/core/host-agent-workflows](../../data/public-api.json)、[@alembic/core/production](../../data/public-api.json)
 
-返回业务旅程：[从认证规划输入到事实、机制与归纳反证回执 · 提交机制分簇并保存每条观察的去向](../../journeys/j03.md#J03-S06)
+返回业务旅程：[怎样确认分析没有漏掉关键代码？ · 提交机制分簇并保存每条观察的去向](../../journeys/j03.md#J03-S06)
 
 <a id="m-M15-11" class="stable-anchor"></a>
 
@@ -3352,9 +3354,9 @@ WAL checkpoint由调用者在同context中显式请求。V09用真实双连接�
 | 状态与副作用 | 无生成式推理或 I/O；函数只构造/拒绝调用者提供的结果。不会把单例扩写成重复规律，也不会自动申请独立 review。 |
 | 能力边界 | recurring 至少2条不同观察，bounded-singleton 恰好1条。空 hypotheses 需要匹配 population、cluster、observations、mode、reason 和当前 fixpoint 的 pass review；单个 receiptId 字符串不足。事实集合与簇内容的全链重验仍在统一 authority。 |
 
-关联：[归纳与反证回执：先保留分母，再作有界判定](README.md#graph-strict-induction-falsification-formation) · [stf-induction-mode · recurring 只有一条观察，或 bounded-singleton 不是恰一条](README.md#f-stf-induction-mode) · [stf-induction-zero-unreviewed · 空 hypotheses 没有精确绑定当前 population/cluster/observations/fixpoint 的独立 pass review](README.md#f-stf-induction-zero-unreviewed) · 包入口 [@alembic/core/host-agent-workflows](../../data/public-api.json)、[@alembic/core/production](../../data/public-api.json)
+关联：[没有找到反例，还是没有查完？](README.md#graph-strict-induction-falsification-formation) · [stf-induction-mode · recurring 只有一条观察，或 bounded-singleton 不是恰一条](README.md#f-stf-induction-mode) · [stf-induction-zero-unreviewed · 空 hypotheses 没有精确绑定当前 population/cluster/observations/fixpoint 的独立 pass review](README.md#f-stf-induction-zero-unreviewed) · 包入口 [@alembic/core/host-agent-workflows](../../data/public-api.json)、[@alembic/core/production](../../data/public-api.json)
 
-返回业务旅程：[从认证规划输入到事实、机制与归纳反证回执 · 按真实证据形成归纳回执](../../journeys/j03.md#J03-S07)
+返回业务旅程：[怎样确认分析没有漏掉关键代码？ · 按真实证据形成归纳回执](../../journeys/j03.md#J03-S07)
 
 <a id="m-M15-12" class="stable-anchor"></a>
 
@@ -3371,9 +3373,9 @@ WAL checkpoint由调用者在同context中显式请求。V09用真实双连接�
 | 状态与副作用 | 不会运行 counterquery、寻找反例或重试；只核验已提供的执行和独立评审材料。 |
 | 能力边界 | required 至少登记一项；漏执行、failed/unknown、零 expectedFileCount、未完全 inspected、truncated/continuation 均使 verdict unknown。survived 只对已登记且完整执行的范围成立；not-required 需要 review 证明且登记/执行都为空。 |
 
-关联：[归纳与反证回执：先保留分母，再作有界判定](README.md#graph-strict-induction-falsification-formation) · [stf-falsification-unknown · 已登记 counterquery 未全部执行，或执行 failed/unknown/零分母/未完全检查/截断](README.md#f-stf-falsification-unknown) · [stf-falsification-receipt-tamper · counterquery execution 的 outputHash 等内容与 receipt 身份不一致](README.md#f-stf-falsification-receipt-tamper) · 包入口 [@alembic/core/host-agent-workflows](../../data/public-api.json)、[@alembic/core/production](../../data/public-api.json)
+关联：[没有找到反例，还是没有查完？](README.md#graph-strict-induction-falsification-formation) · [stf-falsification-unknown · 已登记 counterquery 未全部执行，或执行 failed/unknown/零分母/未完全检查/截断](README.md#f-stf-falsification-unknown) · [stf-falsification-receipt-tamper · counterquery execution 的 outputHash 等内容与 receipt 身份不一致](README.md#f-stf-falsification-receipt-tamper) · 包入口 [@alembic/core/host-agent-workflows](../../data/public-api.json)、[@alembic/core/production](../../data/public-api.json)
 
-返回业务旅程：[从认证规划输入到事实、机制与归纳反证回执 · 执行材料齐备后才判定反证结果](../../journeys/j03.md#J03-S08)
+返回业务旅程：[怎样确认分析没有漏掉关键代码？ · 执行材料齐备后才判定反证结果](../../journeys/j03.md#J03-S08)
 
 <a id="m-M15-13" class="stable-anchor"></a>
 
@@ -3390,9 +3392,9 @@ WAL checkpoint由调用者在同context中显式请求。V09用真实双连接�
 | 状态与副作用 | 读取完整 accepted corpus；此准入方法不调用 KnowledgeService.create/update 或 proposal 写路径。G1 receipt 自身是轴结果的纯构造。 |
 | 能力边界 | 缺 inspector/advisor、G1 mismatch 或 corpus incomplete/truncated 必须停止；不得用局部搜索结果冒充完整 accepted corpus。准入与后续 G2/持久化是独立调用。 |
 
-关联：[完整准入、独立G2与真实prepared写入口](README.md#graph-strict-admission-persistence) · [stf-admission-corpus-incomplete · accepted corpus inspection 不完整、truncated 或有 continuation](README.md#f-stf-admission-corpus-incomplete) · 包入口 [@alembic/core](../../data/public-api.json)、[@alembic/core/knowledge](../../data/public-api.json)
+关联：[两轮评审之间为什么还要查重？](README.md#graph-strict-admission-persistence) · [stf-admission-corpus-incomplete · accepted corpus inspection 不完整、truncated 或有 continuation](README.md#f-stf-admission-corpus-incomplete) · 包入口 [@alembic/core](../../data/public-api.json)、[@alembic/core/knowledge](../../data/public-api.json)
 
-返回业务旅程：[从独立评审到准入、prepared写入与公开Serving合同 · 候选通过G1后对完整accepted corpus做准入](../../journeys/j04.md#J04-S03)
+返回业务旅程：[评审通过后，还要做什么才能发布？ · 候选通过G1后对完整accepted corpus做准入](../../journeys/j04.md#J04-S03)
 
 <a id="m-M15-14" class="stable-anchor"></a>
 
@@ -3409,9 +3411,9 @@ WAL checkpoint由调用者在同context中显式请求。V09用真实双连接�
 | 状态与副作用 | 纯构造，不调用评审模型、Admission 或 prepared writer；也不因构造成功而自动创建 recipe。 |
 | 能力边界 | producer/reviewer 同身份拒绝；admission 的合并/重复结果不能改写成 admit；只有 revise 可带 permittedRepairFields。此卡不把 V5 知识处置评审自动等同于候选 G2。 |
 
-关联：[完整准入、独立G2与真实prepared写入口](README.md#graph-strict-admission-persistence) · 包入口 [@alembic/core/knowledge](../../data/public-api.json)、[@alembic/core/production](../../data/public-api.json)
+关联：[两轮评审之间为什么还要查重？](README.md#graph-strict-admission-persistence) · 包入口 [@alembic/core/knowledge](../../data/public-api.json)、[@alembic/core/production](../../data/public-api.json)
 
-返回业务旅程：[从独立评审到准入、prepared写入与公开Serving合同 · 独立G2与同一fingerprint链绑定](../../journeys/j04.md#J04-S04)
+返回业务旅程：[评审通过后，还要做什么才能发布？ · 独立G2与同一fingerprint链绑定](../../journeys/j04.md#J04-S04)
 
 <a id="m-M15-15" class="stable-anchor"></a>
 
@@ -3428,9 +3430,9 @@ WAL checkpoint由调用者在同context中显式请求。V09用真实双连接�
 | 状态与副作用 | Core只执行注入的授权/inspection/knowledgeService.create协议。create已产生效果后抛错会直接传播，无内部回滚、自动重试或journal consumed写入。 |
 | 能力边界 | preparedRecipeId仅绑定规定的5项身份，preparedHash另外绑定cell/parents/expected hashes/journal step；ID一致不足。inspection只比较端口返回的10字段，不负责重新计算文件/DB hash。V08是内存/注入端口合同；返回recovered不证明refs、coverage、Serving或外层journal完成。 |
 
-关联：[完整准入、独立G2与真实prepared写入口](README.md#graph-strict-admission-persistence) · [持久绑定、候选覆盖与最终serving绑定](README.md#graph-strict-final-serving) · [Prepared重放：先重验授权，再精确inspect](README.md#graph-strict-prepared-replay) · [stf-prepared-authority-mismatch · G1 → Admission → G2 链或 reviewed fingerprint 与 prepared 不匹配](README.md#f-stf-prepared-authority-mismatch) · [stf-prepared-after-write · 真实写入端口已保存行后抛错，Gateway尚未完成读回/消费结果](README.md#f-stf-prepared-after-write) · [stf-prepared-authorization · authorizePreparedRecipe对当前journal token/prepared返回false](README.md#f-stf-prepared-authorization) · [stf-prepared-inspection-conflict · existing/读回inspection与prepared/context任一身份字段不符](README.md#f-stf-prepared-inspection-conflict) · [stf-prepared-item-mismatch · G1评审后的item字段或隐藏fallback payload改变](README.md#f-stf-prepared-item-mismatch) · 包入口 [@alembic/core](../../data/public-api.json)、[@alembic/core/knowledge](../../data/public-api.json)
+关联：[两轮评审之间为什么还要查重？](README.md#graph-strict-admission-persistence) · [怎样判断可以交付的集合完整？](README.md#graph-strict-final-serving) · [重复提交会不会多写一条？](README.md#graph-strict-prepared-replay) · [stf-prepared-authority-mismatch · G1 → Admission → G2 链或 reviewed fingerprint 与 prepared 不匹配](README.md#f-stf-prepared-authority-mismatch) · [stf-prepared-after-write · 真实写入端口已保存行后抛错，Gateway尚未完成读回/消费结果](README.md#f-stf-prepared-after-write) · [stf-prepared-authorization · authorizePreparedRecipe对当前journal token/prepared返回false](README.md#f-stf-prepared-authorization) · [stf-prepared-inspection-conflict · existing/读回inspection与prepared/context任一身份字段不符](README.md#f-stf-prepared-inspection-conflict) · [stf-prepared-item-mismatch · G1评审后的item字段或隐藏fallback payload改变](README.md#f-stf-prepared-item-mismatch) · 包入口 [@alembic/core](../../data/public-api.json)、[@alembic/core/knowledge](../../data/public-api.json)
 
-返回业务旅程：[从独立评审到准入、prepared写入与公开Serving合同 · 准备确定身份并写入或精确恢复](../../journeys/j04.md#J04-S05) · [从独立评审到准入、prepared写入与公开Serving合同 · 把真实读回结果绑定持久化与引用](../../journeys/j04.md#J04-S06)
+返回业务旅程：[评审通过后，还要做什么才能发布？ · 准备确定身份并写入或精确恢复](../../journeys/j04.md#J04-S05) · [评审通过后，还要做什么才能发布？ · 把真实读回结果绑定持久化与引用](../../journeys/j04.md#J04-S06)
 
 逐case运行依据（快照）：
 
@@ -3457,9 +3459,9 @@ WAL checkpoint由调用者在同context中显式请求。V09用真实双连接�
 | 状态与副作用 | 这些构造器不查询磁盘、不执行 G4/向量检索、不 rename 公共路由。实际检查、收集各 hash 和原子切换由外层显式调用方负责。 |
 | 能力边界 | content-ready candidate 与 final ready 不同；hash 绑定不证明被引用材料确实执行。公开 route 时间变化即使 semanticHash 相同也可能 byte conflict；不得把语义相等当作可覆盖授权。 |
 
-关联：[持久绑定、候选覆盖与最终serving绑定](README.md#graph-strict-final-serving) · [私有revision与公共route的独立恢复边界](README.md#graph-strict-recovery) · [stf-coverage-nonterminal · candidate coverage 中存在 failed/unknown cell](README.md#f-stf-coverage-nonterminal) · [stf-route-byte-conflict · 当前公开 route 字节与 prepared canonicalBytes 不同，即使语义hash相同](README.md#f-stf-route-byte-conflict) · 包入口 [@alembic/core/knowledge](../../data/public-api.json)、[@alembic/core/production](../../data/public-api.json)
+关联：[怎样判断可以交付的集合完整？](README.md#graph-strict-final-serving) · [中断后先分清要恢复什么](README.md#graph-strict-recovery) · [stf-coverage-nonterminal · candidate coverage 中存在 failed/unknown cell](README.md#f-stf-coverage-nonterminal) · [stf-route-byte-conflict · 当前公开 route 字节与 prepared canonicalBytes 不同，即使语义hash相同](README.md#f-stf-route-byte-conflict) · 包入口 [@alembic/core/knowledge](../../data/public-api.json)、[@alembic/core/production](../../data/public-api.json)
 
-返回业务旅程：[从独立评审到准入、prepared写入与公开Serving合同 · 完整候选覆盖与最终ready集合分别闭合](../../journeys/j04.md#J04-S07) · [从独立评审到准入、prepared写入与公开Serving合同 · 形成Serving快照合同，公开route仍显式切换](../../journeys/j04.md#J04-S08)
+返回业务旅程：[评审通过后，还要做什么才能发布？ · 完整候选覆盖与最终ready集合分别闭合](../../journeys/j04.md#J04-S07) · [评审通过后，还要做什么才能发布？ · 形成Serving快照合同，公开route仍显式切换](../../journeys/j04.md#J04-S08)
 
 <a id="m-M15-17" class="stable-anchor"></a>
 
@@ -3476,9 +3478,9 @@ WAL checkpoint由调用者在同context中显式请求。V09用真实双连接�
 | 状态与副作用 | FULL可推进主文件；失败也可能部分checkpoint。错误不回滚writer已提交数据，不释放别人的reader，也不自动重试。 |
 | 能力边界 | 主文件hash只代表该次读取；没有额外writer的隔离样本不等于全系统封存。validator核对身份/回执自洽，不重新读当前磁盘。fixture busy_timeout=1ms不是生产默认值。 |
 
-关联：[WAL checkpoint：已提交不等于主文件可签](README.md#graph-strict-wal-checkpoint) · [stf-wal-not-sealed · 旧读事务使FULL WAL checkpoint busy或log页未全部checkpointed](README.md#f-stf-wal-not-sealed) · [stf-checkpoint-context · handle/runtime或expected run/revision/fixpoint/config/runtime不匹配](README.md#f-stf-checkpoint-context) · 包入口 [@alembic/core/workspace](../../data/public-api.json)
+关联：[数据库已提交，为何仍不能签发摘要？](README.md#graph-strict-wal-checkpoint) · [stf-wal-not-sealed · 旧读事务使FULL WAL checkpoint busy或log页未全部checkpointed](README.md#f-stf-wal-not-sealed) · [stf-checkpoint-context · handle/runtime或expected run/revision/fixpoint/config/runtime不匹配](README.md#f-stf-checkpoint-context) · 包入口 [@alembic/core/workspace](../../data/public-api.json)
 
-返回业务旅程：[从独立评审到准入、prepared写入与公开Serving合同 · 形成Serving快照合同，公开route仍显式切换](../../journeys/j04.md#J04-S08)
+返回业务旅程：[评审通过后，还要做什么才能发布？ · 形成Serving快照合同，公开route仍显式切换](../../journeys/j04.md#J04-S08)
 
 逐case运行依据（快照）：
 
@@ -3493,25 +3495,25 @@ WAL checkpoint由调用者在同context中显式请求。V09用真实双连接�
 
 <a id="graph-strict-facts"></a>
 
-### 完整冻结分母到事实执行回执
+### 计划里的问题都回答了吗？
 
-图 ID：`strict-facts` · F1 · 每个义务检查完整subject；文件失败保留账目但不放行局部harvest。
+图 ID：`strict-facts` · F1 · 每项任务要能追到实际处理的源码和对应结果。只看最终发现了多少条知识，会漏掉没有完成的分析。
 
 ```mermaid
 flowchart TD
-accTitle: 完整冻结分母到事实执行回执
-accDescr: 每个义务检查完整subject；文件失败保留账目但不放行局部harvest。
-n0["executeStrictFactScheduleV1"]
-n1["逐义务完整subject"]
-n2["按harvest复用执行"]
-n3["冻结字节与witness"]
-n4["已注册backend与deadline"]
-n5["事实与分母账目"]
-n0 e0@-->|"排序后执行每个义务"| n1
-n1 e1@-->|"选择完整subject文件执行"| n2
-n2 e2@-->|"逐文件读取冻结事实"| n3
-n3 e3@-->|"校验witness后真实执行"| n4
-n0 e4@-->|"汇总事实与每义务receipt"| n5
+accTitle: 计划里的问题都回答了吗？
+accDescr: 每项任务要能追到实际处理的源码和对应结果。只看最终发现了多少条知识，会漏掉没有完成的分析。
+n0["执行事实计划"]
+n1["一项分析任务"]
+n2["完整文件集合"]
+n3["冻结的文件内容"]
+n4["实际执行查询"]
+n5["事实与执行凭据"]
+n0 e0@-->|"按次序执行"| n1
+n1 e1@-->|"选取任务覆盖的文件"| n2
+n2 e2@-->|"逐一读取"| n3
+n3 e3@-->|"核对证据来源"| n4
+n0 e4@-->|"汇总每项执行结果"| n5
 classDef entry fill:#e1f1ed,stroke:#44796b,color:#173d33
 classDef host fill:#eef0f8,stroke:#7a85a3,color:#303c5c
 classDef store fill:#e5eff7,stroke:#7596b2,color:#243e54
@@ -3521,22 +3523,22 @@ class n0 host
 
 | 边 ID | 关系 | 源码定位 | 断言关系 | case / 缺口 | 相关旅程步骤 |
 | --- | --- | --- | --- | --- | --- |
-| <a id="e-strict-facts--st-f1"></a>st-f1 | 排序后执行每个义务 | `src/service/production/StrictFactExecution.ts#executeStrictFactScheduleV1` | indirect | executes a real AST backend over every frozen subject file and binds direct witnesses | [J03 · 逐义务执行完整冻结文件分母](../../journeys/j03.md#J03-S04) |
-| <a id="e-strict-facts--st-f2"></a>st-f2 | 选择完整subject文件执行 | `src/service/production/StrictFactExecution.ts#executeStrictFactObligation` | indirect | executes a real AST backend over every frozen subject file and binds direct witnesses | [J03 · 逐义务执行完整冻结文件分母](../../journeys/j03.md#J03-S04) |
-| <a id="e-strict-facts--st-f3"></a>st-f3 | 逐文件读取冻结事实 | `src/service/production/StrictFactExecution.ts#executeStrictDirectFactHarvest` | indirect | executes a real AST backend over every frozen subject file and binds direct witnesses | [J03 · 逐义务执行完整冻结文件分母](../../journeys/j03.md#J03-S04) |
-| <a id="e-strict-facts--st-f4"></a>st-f4 | 校验witness后真实执行 | `src/service/production/StrictFactExecution.ts#executeStrictFactFile` | indirect | executes a real AST backend over every frozen subject file and binds direct witnesses | [J03 · 逐义务执行完整冻结文件分母](../../journeys/j03.md#J03-S04) |
-| <a id="e-strict-facts--st-f5"></a>st-f5 | 汇总事实与每义务receipt | `src/service/production/StrictFactExecution.ts#executeStrictFactScheduleV1` | indirect | inspects the complete denominator and discards partial facts after a backend failure | [J03 · 逐义务执行完整冻结文件分母](../../journeys/j03.md#J03-S04) |
+| <a id="e-strict-facts--st-f1"></a>st-f1 | 按次序执行 | `src/service/production/StrictFactExecution.ts#executeStrictFactScheduleV1` | indirect | executes a real AST backend over every frozen subject file and binds direct witnesses | [J03 · 逐义务执行完整冻结文件分母](../../journeys/j03.md#J03-S04) |
+| <a id="e-strict-facts--st-f2"></a>st-f2 | 选取任务覆盖的文件 | `src/service/production/StrictFactExecution.ts#executeStrictFactObligation` | indirect | executes a real AST backend over every frozen subject file and binds direct witnesses | [J03 · 逐义务执行完整冻结文件分母](../../journeys/j03.md#J03-S04) |
+| <a id="e-strict-facts--st-f3"></a>st-f3 | 逐一读取 | `src/service/production/StrictFactExecution.ts#executeStrictDirectFactHarvest` | indirect | executes a real AST backend over every frozen subject file and binds direct witnesses | [J03 · 逐义务执行完整冻结文件分母](../../journeys/j03.md#J03-S04) |
+| <a id="e-strict-facts--st-f4"></a>st-f4 | 核对证据来源 | `src/service/production/StrictFactExecution.ts#executeStrictFactFile` | indirect | executes a real AST backend over every frozen subject file and binds direct witnesses | [J03 · 逐义务执行完整冻结文件分母](../../journeys/j03.md#J03-S04) |
+| <a id="e-strict-facts--st-f5"></a>st-f5 | 汇总每项执行结果 | `src/service/production/StrictFactExecution.ts#executeStrictFactScheduleV1` | indirect | inspects the complete denominator and discards partial facts after a backend failure | [J03 · 逐义务执行完整冻结文件分母](../../journeys/j03.md#J03-S04) |
 
 <a id="graph-strict-authority"></a>
 
-### 统一authority的证据重验顺序
+### 谁作出判断，谁负责核对？
 
-图 ID：`strict-authority` · V0 · 已实现公共合同；未发现直接外层消费者，不能代表所有外层发布必经。R01仍是当前缺口。
+图 ID：`strict-authority` · V0 · 宿主负责独立语义评审。Core 核对证据与当前任务的对应关系，并检查每条观察最终被如何处理。
 
 ```mermaid
 flowchart TD
-accTitle: 统一authority的证据重验顺序
-accDescr: 已实现公共合同；未发现直接外层消费者，不能代表所有外层发布必经。R01仍是当前缺口。
+accTitle: 谁作出判断，谁负责核对？
+accDescr: 宿主负责独立语义评审。Core 核对证据与当前任务的对应关系，并检查每条观察最终被如何处理。
 n0["统一authority输入"]
 n1["schedule与fact重验"]
 n2["population分母"]
@@ -3570,14 +3572,14 @@ class n0 host
 
 <a id="graph-strict-recovery"></a>
 
-### 私有revision与公共route的独立恢复边界
+### 中断后先分清要恢复什么
 
-图 ID：`strict-recovery` · R0 · 两组互不代替的保证：旧revision只重开且WAL完整后签hash；route按精确字节分类，由宿主执行切换。
+图 ID：`strict-recovery` · R0 · 重开私有数据库、确认文件摘要和恢复公开入口各有自己的条件。已有内容与准备的字节冲突时，不能直接覆盖。
 
 ```mermaid
 flowchart TD
-accTitle: 私有revision与公共route的独立恢复边界
-accDescr: 两组互不代替的保证：旧revision只重开且WAL完整后签hash；route按精确字节分类，由宿主执行切换。
+accTitle: 中断后先分清要恢复什么
+accDescr: 重开私有数据库、确认文件摘要和恢复公开入口各有自己的条件。已有内容与准备的字节冲突时，不能直接覆盖。
 n0["sealed init receipt"]
 n1["校验既有revision后打开DB"]
 n2["完整WAL后的DB hash"]
@@ -3611,14 +3613,14 @@ class n7 error
 
 <a id="graph-strict-admission-persistence"></a>
 
-### 完整准入、独立G2与真实prepared写入口
+### 两轮评审之间为什么还要查重？
 
-图 ID：`strict-admission-persistence` · F1 · 箭头分别表示调用与输入绑定。prepareRecipePersistenceV1只派生ID/预期hash，并不调用G2；G2及prepared在Gateway校验处汇合。receipt由外层消费读回字段后另行构造。
+图 ID：`strict-admission-persistence` · F1 · 第一轮评审确认候选，再与完整的已接受语料比较。第二轮结论要绑定同一候选和准入结果，写入前还要复核这条关系。
 
 ```mermaid
 flowchart TD
-accTitle: 完整准入、独立G2与真实prepared写入口
-accDescr: 箭头分别表示调用与输入绑定。prepareRecipePersistenceV1只派生ID/预期hash，并不调用G2；G2及prepared在Gateway校验处汇合。receipt由外层消费读回字段后另行构造。
+accTitle: 两轮评审之间为什么还要查重？
+accDescr: 第一轮评审确认候选，再与完整的已接受语料比较。第二轮结论要绑定同一候选和准入结果，写入前还要复核这条关系。
 n0["Gateway.admitCandidate的G1门"]
 n1["完整准入执行器"]
 n2["完整accepted corpus检查"]
@@ -3658,14 +3660,14 @@ classDef error fill:#fff0d9,stroke:#b68a3a,color:#634d29
 
 <a id="graph-strict-final-serving"></a>
 
-### 持久绑定、候选覆盖与最终serving绑定
+### 怎样判断可以交付的集合完整？
 
-图 ID：`strict-final-serving` · V0 · 这些是已实现Core构造器的输入输出关系，由Main编排，不是Core内部自动调用链。hash字段绑定不替代真实存储、G4或向量验证。
+图 ID：`strict-final-serving` · V0 · 先核对实际写入和来源引用，再核对每个候选的处置与最终可用集合。准备好清单后还要单独切换公开入口。
 
 ```mermaid
 flowchart TD
-accTitle: 持久绑定、候选覆盖与最终serving绑定
-accDescr: 这些是已实现Core构造器的输入输出关系，由Main编排，不是Core内部自动调用链。hash字段绑定不替代真实存储、G4或向量验证。
+accTitle: 怎样判断可以交付的集合完整？
+accDescr: 先核对实际写入和来源引用，再核对每个候选的处置与最终可用集合。准备好清单后还要单独切换公开入口。
 n0["StrictPersistenceReceipt"]
 n1["非空且一致的三组ref"]
 n2["run/plan/cell production binding"]
@@ -3696,14 +3698,14 @@ classDef error fill:#fff0d9,stroke:#b68a3a,color:#634d29
 
 <a id="graph-strict-durable-review"></a>
 
-### 实际取证、独立host执行与跨进程durable消费
+### 换一个进程怎样复核评审？
 
-图 ID：`strict-durable-review` · F1 · 生成与消费是显式分开的Core合同。attestation输入边是序列化数据绑定，不代表Core自动调用Main；重复拒绝发生在host invoke之后。
+图 ID：`strict-durable-review` · F1 · 消费方按预先批准的验证策略检查签名与原请求。能验证身份不代表机器已经证明判断内容正确。
 
 ```mermaid
 flowchart TD
-accTitle: 实际取证、独立host执行与跨进程durable消费
-accDescr: 生成与消费是显式分开的Core合同。attestation输入边是序列化数据绑定，不代表Core自动调用Main；重复拒绝发生在host invoke之后。
+accTitle: 换一个进程怎样复核评审？
+accDescr: 消费方按预先批准的验证策略检查签名与原请求。能验证身份不代表机器已经证明判断内容正确。
 n0["V5 durable gateway"]
 n1["注入evidenceStore.load"]
 n2["V4完整证据request/prompt"]
@@ -3739,14 +3741,14 @@ class n5 host
 
 <a id="graph-strict-population-cluster-formation"></a>
 
-### 执行分母如何变为 population 与机制簇
+### 只有成功样本够吗？
 
-图 ID：`strict-population-cluster-formation` · V0 · population→cluster 是调用者传参的数据关系；Core 不在两者间执行 Analyst，也不会把 unknown 自动修成 complete。
+图 ID：`strict-population-cluster-formation` · V0 · 整理观察时要解释每条记录的去向。遗漏、截断或错误会影响完整性，不能只汇总支持结论的样本。
 
 ```mermaid
 flowchart TD
-accTitle: 执行分母如何变为 population 与机制簇
-accDescr: population→cluster 是调用者传参的数据关系；Core 不在两者间执行 Analyst，也不会把 unknown 自动修成 complete。
+accTitle: 只有成功样本够吗？
+accDescr: 整理观察时要解释每条记录的去向。遗漏、截断或错误会影响完整性，不能只汇总支持结论的样本。
 n0["观察与真实 execution receipts"]
 n1["IDs和处置守恒"]
 n2["receipt完整性与fact集合"]
@@ -3781,14 +3783,14 @@ class n4 host
 
 <a id="graph-strict-induction-falsification-formation"></a>
 
-### 归纳与反证回执：先保留分母，再作有界判定
+### 没有找到反例，还是没有查完？
 
-图 ID：`strict-induction-falsification-formation` · V0 · 归纳和反证是两个显式构造入口；箭头中的 data 表示调用者提交假设或独立评审材料，不是 Core 自动分析/调用模型。
+图 ID：`strict-induction-falsification-formation` · V0 · 先检查必须执行的查询是否齐全。缺少材料时结论保持未知，只有收齐证据才能判断假设是否经受住反证。
 
 ```mermaid
 flowchart TD
-accTitle: 归纳与反证回执：先保留分母，再作有界判定
-accDescr: 归纳和反证是两个显式构造入口；箭头中的 data 表示调用者提交假设或独立评审材料，不是 Core 自动分析/调用模型。
+accTitle: 没有找到反例，还是没有查完？
+accDescr: 先检查必须执行的查询是否齐全。缺少材料时结论保持未知，只有收齐证据才能判断假设是否经受住反证。
 n0["population/cluster 身份与观察"]
 n1["recurring≥2 / singleton=1"]
 n2["独立、精确提案review"]
@@ -3831,37 +3833,37 @@ class n2 host
 
 <a id="graph-strict-prepared-replay"></a>
 
-### Prepared重放：先重验授权，再精确inspect
+### 重复提交会不会多写一条？
 
-图 ID：`strict-prepared-replay` · R0 · authorize/inspect/create均为注入端口；Core不写journal consumed、不重算端口hash，也不自动重试。V08明确使用内存合同。
+图 ID：`strict-prepared-replay` · R0 · 先验证授权再检查固定身份。完全匹配就复用，确认缺失才创建，内容冲突则停止。新建后还要读回。
 
 ```mermaid
 flowchart TD
-accTitle: Prepared重放：先重验授权，再精确inspect
-accDescr: authorize/inspect/create均为注入端口；Core不写journal consumed、不重算端口hash，也不自动重试。V08明确使用内存合同。
-n0["同item / prepared / context"]
-n1["同步payload与authority重验"]
-n2["await authorize端口"]
-n3["await inspect端口"]
-n4["精确existing / recovered"]
-n5["missing / await create"]
-n6["ID核对 / await再inspect"]
-n7["精确匹配 / created"]
-n8["拒绝或端口异常"]
-n9["调用方保留身份并排故"]
-n0 e0@-->|"任何写前同步核对"| n1
-n1 e1@-->|"重验后await授权"| n2
-n2 e2@-->|"授权允许才inspect"| n3
-n3 e3@-->|"existing须10字段匹配"| n4
-n3 e4@-->|"missing才create固定ID"| n5
-n5 e5@-->|"create返回后再次读回"| n6
-n6 e6@-->|"精确inspection才能created"| n7
-n1 e7@-->|"payload/authority错配写前拒绝"| n8
-n2 e8@-->|"授权拒绝"| n8
-n3 e9@-->|"读回冲突不覆盖"| n8
-n5 e10@-->|"端口已产生效果后可抛错"| n8
-n8 e11@-->|"调用方按原身份检查"| n9
-n9 e12@-->|"显式同身份重调"| n0
+accTitle: 重复提交会不会多写一条？
+accDescr: 先验证授权再检查固定身份。完全匹配就复用，确认缺失才创建，内容冲突则停止。新建后还要读回。
+n0["同一次提交"]
+n1["核对内容和权限"]
+n2["请求授权"]
+n3["检查目标记录"]
+n4["复用已有记录"]
+n5["按原编号创建"]
+n6["再次读取"]
+n7["确认创建"]
+n8["中止本次操作"]
+n9["核对实际结果"]
+n0 e0@-->|"写入前"| n1
+n1 e1@-->|"内容与身份一致"| n2
+n2 e2@-->|"授权通过"| n3
+n3 e3@-->|"已有记录完全吻合"| n4
+n3 e4@-->|"确认不存在"| n5
+n5 e5@-->|"创建返回"| n6
+n6 e6@-->|"读回一致"| n7
+n1 e7@-->|"内容或权限不符"| n8
+n2 e8@-->|"拒绝授权"| n8
+n3 e9@-->|"记录冲突"| n8
+n5 e10@-->|"写入后仍可能报错"| n8
+n8 e11@-->|"保留原身份"| n9
+n9 e12@-->|"显式重试"| n0
 classDef entry fill:#e1f1ed,stroke:#44796b,color:#173d33
 classDef host fill:#eef0f8,stroke:#7a85a3,color:#303c5c
 classDef store fill:#e5eff7,stroke:#7596b2,color:#243e54
@@ -3871,30 +3873,30 @@ class n9 host
 
 | 边 ID | 关系 | 源码定位 | 断言关系 | case / 缺口 | 相关旅程步骤 |
 | --- | --- | --- | --- | --- | --- |
-| <a id="e-strict-prepared-replay--pr-1"></a>pr-1 | 任何写前同步核对 | `src/service/knowledge/RecipeProductionGateway.ts#RecipeProductionGateway` | direct | rejects a mismatched G1 → Admission → G2 chain before recovery inspection or write | [J04 · 准备确定身份并写入或精确恢复](../../journeys/j04.md#J04-S05) |
-| <a id="e-strict-prepared-replay--pr-2"></a>pr-2 | 重验后await授权 | `src/service/knowledge/RecipeProductionGateway.ts#RecipeProductionGateway` | direct | authorizes the internal prepared ID, reads it back, and reports zero UUID allocation | [J04 · 准备确定身份并写入或精确恢复](../../journeys/j04.md#J04-S05) |
-| <a id="e-strict-prepared-replay--pr-3"></a>pr-3 | 授权允许才inspect | `src/service/knowledge/RecipeProductionGateway.ts#RecipeProductionGateway` | direct | recovers an exact persist-before-consumed row without creating a duplicate | [J04 · 准备确定身份并写入或精确恢复](../../journeys/j04.md#J04-S05) |
-| <a id="e-strict-prepared-replay--pr-4"></a>pr-4 | existing须10字段匹配 | `src/service/knowledge/RecipeProductionGateway.ts#RecipeProductionGateway` | direct | recovers an exact persist-before-consumed row without creating a duplicate | [J04 · 准备确定身份并写入或精确恢复](../../journeys/j04.md#J04-S05) |
-| <a id="e-strict-prepared-replay--pr-5"></a>pr-5 | missing才create固定ID | `src/service/knowledge/RecipeProductionGateway.ts#RecipeProductionGateway` | direct | authorizes the internal prepared ID, reads it back, and reports zero UUID allocation | [J04 · 准备确定身份并写入或精确恢复](../../journeys/j04.md#J04-S05) |
-| <a id="e-strict-prepared-replay--pr-6"></a>pr-6 | create返回后再次读回 | `src/service/knowledge/RecipeProductionGateway.ts#RecipeProductionGateway` | direct | authorizes the internal prepared ID, reads it back, and reports zero UUID allocation | [J04 · 准备确定身份并写入或精确恢复](../../journeys/j04.md#J04-S05) |
-| <a id="e-strict-prepared-replay--pr-7"></a>pr-7 | 精确inspection才能created | `src/service/knowledge/RecipeProductionGateway.ts#RecipeProductionGateway` | direct | authorizes the internal prepared ID, reads it back, and reports zero UUID allocation | [J04 · 准备确定身份并写入或精确恢复](../../journeys/j04.md#J04-S05) |
-| <a id="e-strict-prepared-replay--pr-8"></a>pr-8 | payload/authority错配写前拒绝 | `src/service/knowledge/RecipeProductionGateway.ts#RecipeProductionGateway` | direct | rejects an item changed after G1 review before journal authorization or write | [J04 · 准备确定身份并写入或精确恢复](../../journeys/j04.md#J04-S05) |
-| <a id="e-strict-prepared-replay--pr-9"></a>pr-9 | 授权拒绝 | `src/service/knowledge/RecipeProductionGateway.ts#RecipeProductionGateway` | direct | fails closed for unauthorized or mismatched revision readback | [J04 · 准备确定身份并写入或精确恢复](../../journeys/j04.md#J04-S05) |
-| <a id="e-strict-prepared-replay--pr-10"></a>pr-10 | 读回冲突不覆盖 | `src/service/knowledge/RecipeProductionGateway.ts#assertPreparedRecipeInspection` | indirect | fails closed for unauthorized or mismatched revision readback | [J04 · 准备确定身份并写入或精确恢复](../../journeys/j04.md#J04-S05) |
-| <a id="e-strict-prepared-replay--pr-11"></a>pr-11 | 端口已产生效果后可抛错 | `src/service/knowledge/RecipeProductionGateway.ts#RecipeProductionGateway` | direct | replays a persist-before-journal-consumed crash without a second Recipe | [J04 · 准备确定身份并写入或精确恢复](../../journeys/j04.md#J04-S05) |
-| <a id="e-strict-prepared-replay--pr-12"></a>pr-12 | 调用方按原身份检查 | `src/service/knowledge/RecipeProductionGateway.ts#RecipeProductionGateway` | direct | replays a persist-before-journal-consumed crash without a second Recipe | [J04 · 准备确定身份并写入或精确恢复](../../journeys/j04.md#J04-S05) |
-| <a id="e-strict-prepared-replay--pr-13"></a>pr-13 | 显式同身份重调 | `src/service/knowledge/RecipeProductionGateway.ts#RecipeProductionGateway` | direct | replays a persist-before-journal-consumed crash without a second Recipe | [J04 · 准备确定身份并写入或精确恢复](../../journeys/j04.md#J04-S05) |
+| <a id="e-strict-prepared-replay--pr-1"></a>pr-1 | 写入前 | `src/service/knowledge/RecipeProductionGateway.ts#RecipeProductionGateway` | direct | rejects a mismatched G1 → Admission → G2 chain before recovery inspection or write | [J04 · 准备确定身份并写入或精确恢复](../../journeys/j04.md#J04-S05) |
+| <a id="e-strict-prepared-replay--pr-2"></a>pr-2 | 内容与身份一致 | `src/service/knowledge/RecipeProductionGateway.ts#RecipeProductionGateway` | direct | authorizes the internal prepared ID, reads it back, and reports zero UUID allocation | [J04 · 准备确定身份并写入或精确恢复](../../journeys/j04.md#J04-S05) |
+| <a id="e-strict-prepared-replay--pr-3"></a>pr-3 | 授权通过 | `src/service/knowledge/RecipeProductionGateway.ts#RecipeProductionGateway` | direct | recovers an exact persist-before-consumed row without creating a duplicate | [J04 · 准备确定身份并写入或精确恢复](../../journeys/j04.md#J04-S05) |
+| <a id="e-strict-prepared-replay--pr-4"></a>pr-4 | 已有记录完全吻合 | `src/service/knowledge/RecipeProductionGateway.ts#RecipeProductionGateway` | direct | recovers an exact persist-before-consumed row without creating a duplicate | [J04 · 准备确定身份并写入或精确恢复](../../journeys/j04.md#J04-S05) |
+| <a id="e-strict-prepared-replay--pr-5"></a>pr-5 | 确认不存在 | `src/service/knowledge/RecipeProductionGateway.ts#RecipeProductionGateway` | direct | authorizes the internal prepared ID, reads it back, and reports zero UUID allocation | [J04 · 准备确定身份并写入或精确恢复](../../journeys/j04.md#J04-S05) |
+| <a id="e-strict-prepared-replay--pr-6"></a>pr-6 | 创建返回 | `src/service/knowledge/RecipeProductionGateway.ts#RecipeProductionGateway` | direct | authorizes the internal prepared ID, reads it back, and reports zero UUID allocation | [J04 · 准备确定身份并写入或精确恢复](../../journeys/j04.md#J04-S05) |
+| <a id="e-strict-prepared-replay--pr-7"></a>pr-7 | 读回一致 | `src/service/knowledge/RecipeProductionGateway.ts#RecipeProductionGateway` | direct | authorizes the internal prepared ID, reads it back, and reports zero UUID allocation | [J04 · 准备确定身份并写入或精确恢复](../../journeys/j04.md#J04-S05) |
+| <a id="e-strict-prepared-replay--pr-8"></a>pr-8 | 内容或权限不符 | `src/service/knowledge/RecipeProductionGateway.ts#RecipeProductionGateway` | direct | rejects an item changed after G1 review before journal authorization or write | [J04 · 准备确定身份并写入或精确恢复](../../journeys/j04.md#J04-S05) |
+| <a id="e-strict-prepared-replay--pr-9"></a>pr-9 | 拒绝授权 | `src/service/knowledge/RecipeProductionGateway.ts#RecipeProductionGateway` | direct | fails closed for unauthorized or mismatched revision readback | [J04 · 准备确定身份并写入或精确恢复](../../journeys/j04.md#J04-S05) |
+| <a id="e-strict-prepared-replay--pr-10"></a>pr-10 | 记录冲突 | `src/service/knowledge/RecipeProductionGateway.ts#assertPreparedRecipeInspection` | indirect | fails closed for unauthorized or mismatched revision readback | [J04 · 准备确定身份并写入或精确恢复](../../journeys/j04.md#J04-S05) |
+| <a id="e-strict-prepared-replay--pr-11"></a>pr-11 | 写入后仍可能报错 | `src/service/knowledge/RecipeProductionGateway.ts#RecipeProductionGateway` | direct | replays a persist-before-journal-consumed crash without a second Recipe | [J04 · 准备确定身份并写入或精确恢复](../../journeys/j04.md#J04-S05) |
+| <a id="e-strict-prepared-replay--pr-12"></a>pr-12 | 保留原身份 | `src/service/knowledge/RecipeProductionGateway.ts#RecipeProductionGateway` | direct | replays a persist-before-journal-consumed crash without a second Recipe | [J04 · 准备确定身份并写入或精确恢复](../../journeys/j04.md#J04-S05) |
+| <a id="e-strict-prepared-replay--pr-13"></a>pr-13 | 显式重试 | `src/service/knowledge/RecipeProductionGateway.ts#RecipeProductionGateway` | direct | replays a persist-before-journal-consumed crash without a second Recipe | [J04 · 准备确定身份并写入或精确恢复](../../journeys/j04.md#J04-S05) |
 
 <a id="graph-strict-wal-checkpoint"></a>
 
-### WAL checkpoint：已提交不等于主文件可签
+### 数据库已提交，为何仍不能签发摘要？
 
-图 ID：`strict-wal-checkpoint` · R0 · reader释放与重试由调用方执行；FULL可部分推进。receipt validator是独立身份校验，不重读磁盘。
+图 ID：`strict-wal-checkpoint` · R0 · 写入可能还在预写日志里。只有完成检查点并核实主文件，摘要才对应要交付的数据库字节。
 
 ```mermaid
 flowchart TD
-accTitle: WAL checkpoint：已提交不等于主文件可签
-accDescr: reader释放与重试由调用方执行；FULL可部分推进。receipt validator是独立身份校验，不重读磁盘。
+accTitle: 数据库已提交，为何仍不能签发摘要？
+accDescr: 写入可能还在预写日志里。只有完成检查点并核实主文件，摘要才对应要交付的数据库字节。
 n0["同handle / runtime / context"]
 n1["同步FULL checkpoint"]
 n2["busy或页未完整追赶"]
@@ -4025,9 +4027,9 @@ class n8 store
 fail('SEMANTIC_DISPOSITION_REVIEW_EVIDENCE_LOAD_MISMATCH');
 ```
 
-关联：[V5 durable gateway：实际取证与签名](README.md#m-M15-04) · [实际取证、独立host执行与跨进程durable消费](README.md#graph-strict-durable-review) · 包入口 [@alembic/core/host-agent-workflows](../../data/public-api.json)
+关联：[V5 durable gateway：实际取证与签名](README.md#m-M15-04) · [换一个进程怎样复核评审？](README.md#graph-strict-durable-review) · 包入口 [@alembic/core/host-agent-workflows](../../data/public-api.json)
 
-返回业务旅程：[从独立评审到准入、prepared写入与公开Serving合同 · 读取真实证据并执行独立语义评审](../../journeys/j04.md#J04-S01)
+返回业务旅程：[评审通过后，还要做什么才能发布？ · 读取真实证据并执行独立语义评审](../../journeys/j04.md#J04-S01)
 
 断言关系：**none**。已有tamper case重验已生成receipt；本轮未找到直接注入load ID/session错位并断言gateway失败的case，不把验签测试冒作读取producer测试。
 
@@ -4048,9 +4050,9 @@ fail('SEMANTIC_DISPOSITION_REVIEW_EVIDENCE_LOAD_MISMATCH');
 fail('KNOWLEDGE_DISPOSITION_REVIEW_NOT_INDEPENDENT');
 ```
 
-关联：[V4 host execution：真实adapter调用与独立性](README.md#m-M15-03) · [实际取证、独立host执行与跨进程durable消费](README.md#graph-strict-durable-review)
+关联：[V4 host execution：真实adapter调用与独立性](README.md#m-M15-03) · [换一个进程怎样复核评审？](README.md#graph-strict-durable-review)
 
-返回业务旅程：[从独立评审到准入、prepared写入与公开Serving合同 · 读取真实证据并执行独立语义评审](../../journeys/j04.md#J04-S01)
+返回业务旅程：[评审通过后，还要做什么才能发布？ · 读取真实证据并执行独立语义评审](../../journeys/j04.md#J04-S01)
 
 断言关系：**none**。本轮逐行核对V4真实host结果门；原primitive自审测试不等于V4 adapter的全部错误分支。
 
@@ -4071,9 +4073,9 @@ fail('KNOWLEDGE_DISPOSITION_REVIEW_NOT_INDEPENDENT');
 fail('SEMANTIC_DISPOSITION_REVIEW_HOST_EXECUTION_REUSED');
 ```
 
-关联：[V4 host execution：真实adapter调用与独立性](README.md#m-M15-03) · [实际取证、独立host执行与跨进程durable消费](README.md#graph-strict-durable-review)
+关联：[V4 host execution：真实adapter调用与独立性](README.md#m-M15-03) · [换一个进程怎样复核评审？](README.md#graph-strict-durable-review)
 
-返回业务旅程：[从独立评审到准入、prepared写入与公开Serving合同 · 读取真实证据并执行独立语义评审](../../journeys/j04.md#J04-S01)
+返回业务旅程：[评审通过后，还要做什么才能发布？ · 读取真实证据并执行独立语义评审](../../journeys/j04.md#J04-S01)
 
 断言关系：**indirect**。`test/SharedHarvestSemanticEvidenceAuthority.test.ts` · `binds one physical evidence root across the complete canonical harvest-group set`
 
@@ -4102,9 +4104,9 @@ expect(gateway.execute(semanticRequest)).rejects.toThrow(
 !verifyAttestationSignatureV3(
 ```
 
-关联：[V5 durable verifier：新进程可复验](README.md#m-M15-05) · [实际取证、独立host执行与跨进程durable消费](README.md#graph-strict-durable-review) · 包入口 [@alembic/core/production](../../data/public-api.json)
+关联：[V5 durable verifier：新进程可复验](README.md#m-M15-05) · [换一个进程怎样复核评审？](README.md#graph-strict-durable-review) · 包入口 [@alembic/core/production](../../data/public-api.json)
 
-返回业务旅程：[从独立评审到准入、prepared写入与公开Serving合同 · 消费端验证同一预期请求并形成处置review](../../journeys/j04.md#J04-S02)
+返回业务旅程：[评审通过后，还要做什么才能发布？ · 消费端验证同一预期请求并形成处置review](../../journeys/j04.md#J04-S02)
 
 断言关系：**direct**。`test/SharedHarvestSemanticEvidenceAuthority.test.ts` · `fails closed on cross-harvest group, root, request, load, and attestation tampering`
 
@@ -4136,9 +4138,9 @@ expect(() =>
 fail('SEMANTIC_DISPOSITION_REVIEW_MAIN_CONSUMER_MISMATCH');
 ```
 
-关联：[Main消费合同：绑定当前预期请求](README.md#m-M15-06) · [实际取证、独立host执行与跨进程durable消费](README.md#graph-strict-durable-review) · 包入口 [@alembic/core/production](../../data/public-api.json)
+关联：[Main消费合同：绑定当前预期请求](README.md#m-M15-06) · [换一个进程怎样复核评审？](README.md#graph-strict-durable-review) · 包入口 [@alembic/core/production](../../data/public-api.json)
 
-返回业务旅程：[从独立评审到准入、prepared写入与公开Serving合同 · 消费端验证同一预期请求并形成处置review](../../journeys/j04.md#J04-S02)
+返回业务旅程：[评审通过后，还要做什么才能发布？ · 消费端验证同一预期请求并形成处置review](../../journeys/j04.md#J04-S02)
 
 断言关系：**none**。已审fresh-process case只覆盖正确绑定；没有本轮核对的错expected request负例。
 
@@ -4175,9 +4177,9 @@ fail('SEMANTIC_DISPOSITION_REVIEW_MAIN_CONSUMER_MISMATCH');
 if (!checkpoint || checkpoint.busy !== 0 || checkpoint.log !== checkpoint.checkpointed) {
 ```
 
-关联：[private revision：耐久命名空间与checkpoint](README.md#m-M15-07) · [Private revision checkpoint：读事务、主文件与回执边界](README.md#m-M15-17) · [持久绑定、候选覆盖与最终serving绑定](README.md#graph-strict-final-serving) · [私有revision与公共route的独立恢复边界](README.md#graph-strict-recovery) · [WAL checkpoint：已提交不等于主文件可签](README.md#graph-strict-wal-checkpoint) · 包入口 [@alembic/core/production](../../data/public-api.json)、[@alembic/core/workspace](../../data/public-api.json)
+关联：[private revision：耐久命名空间与checkpoint](README.md#m-M15-07) · [Private revision checkpoint：读事务、主文件与回执边界](README.md#m-M15-17) · [怎样判断可以交付的集合完整？](README.md#graph-strict-final-serving) · [中断后先分清要恢复什么](README.md#graph-strict-recovery) · [数据库已提交，为何仍不能签发摘要？](README.md#graph-strict-wal-checkpoint) · 包入口 [@alembic/core/production](../../data/public-api.json)、[@alembic/core/workspace](../../data/public-api.json)
 
-返回业务旅程：[从独立评审到准入、prepared写入与公开Serving合同 · 形成Serving快照合同，公开route仍显式切换](../../journeys/j04.md#J04-S08)
+返回业务旅程：[评审通过后，还要做什么才能发布？ · 形成Serving快照合同，公开route仍显式切换](../../journeys/j04.md#J04-S08)
 
 逐case运行依据（快照）：
 
@@ -4209,9 +4211,9 @@ expect(receipt.databaseHash).toBe(hashBytes(fs.readFileSync(handle.resolver.data
 const byFactId = new Map<string, FactRecordV1>();
 ```
 
-关联：[统一authority：证据集合守恒重验](README.md#m-M15-08) · [完整冻结分母到事实执行回执](README.md#graph-strict-facts) · [归纳与反证回执：先保留分母，再作有界判定](README.md#graph-strict-induction-falsification-formation) · 包入口 [@alembic/core/host-agent-workflows](../../data/public-api.json)、[@alembic/core/production](../../data/public-api.json)
+关联：[统一authority：证据集合守恒重验](README.md#m-M15-08) · [计划里的问题都回答了吗？](README.md#graph-strict-facts) · [没有找到反例，还是没有查完？](README.md#graph-strict-induction-falsification-formation) · 包入口 [@alembic/core/host-agent-workflows](../../data/public-api.json)、[@alembic/core/production](../../data/public-api.json)
 
-返回业务旅程：[从认证规划输入到事实、机制与归纳反证回执 · 显式装配冻结subject、witness和backend](../../journeys/j03.md#J03-S03) · [从认证规划输入到事实、机制与归纳反证回执 · 逐义务执行完整冻结文件分母](../../journeys/j03.md#J03-S04) · [从认证规划输入到事实、机制与归纳反证回执 · 执行材料齐备后才判定反证结果](../../journeys/j03.md#J03-S08)
+返回业务旅程：[怎样确认分析没有漏掉关键代码？ · 显式装配冻结subject、witness和backend](../../journeys/j03.md#J03-S03) · [怎样确认分析没有漏掉关键代码？ · 逐义务执行完整冻结文件分母](../../journeys/j03.md#J03-S04) · [怎样确认分析没有漏掉关键代码？ · 执行材料齐备后才判定反证结果](../../journeys/j03.md#J03-S08)
 
 断言关系：**none**。前轮独立probe确认R01；本轮未运行新probe，不用正常authority fixture宣称已覆盖/已修复。
 
@@ -4233,9 +4235,9 @@ const byFactId = new Map<string, FactRecordV1>();
       : ('unknown' as const);
 ```
 
-关联：[ObservationPopulation：每条观察与执行分母守恒](README.md#m-M15-09) · [执行分母如何变为 population 与机制簇](README.md#graph-strict-population-cluster-formation) · 包入口 [@alembic/core/host-agent-workflows](../../data/public-api.json)、[@alembic/core/production](../../data/public-api.json)
+关联：[ObservationPopulation：每条观察与执行分母守恒](README.md#m-M15-09) · [只有成功样本够吗？](README.md#graph-strict-population-cluster-formation) · 包入口 [@alembic/core/host-agent-workflows](../../data/public-api.json)、[@alembic/core/production](../../data/public-api.json)
 
-返回业务旅程：[从认证规划输入到事实、机制与归纳反证回执 · 把观察与所有处置归入population](../../journeys/j03.md#J03-S05)
+返回业务旅程：[怎样确认分析没有漏掉关键代码？ · 把观察与所有处置归入population](../../journeys/j03.md#J03-S05)
 
 断言关系：**direct**。`test/StrictSemanticEvidenceAuthority.test.ts` · `fails caller-declared completion closed and conserves every disposition with execution lineage`
 
@@ -4263,9 +4265,9 @@ expect(canonicalizeObservationPopulationV1(input)).toMatchObject({
 fail('CLUSTER_MEMBER_EVIDENCE_INCOMPLETE');
 ```
 
-关联：[KnowledgeClusterSet：成员证据与逐观察处置](README.md#m-M15-10) · [执行分母如何变为 population 与机制簇](README.md#graph-strict-population-cluster-formation)
+关联：[KnowledgeClusterSet：成员证据与逐观察处置](README.md#m-M15-10) · [只有成功样本够吗？](README.md#graph-strict-population-cluster-formation)
 
-返回业务旅程：[从认证规划输入到事实、机制与归纳反证回执 · 提交机制分簇并保存每条观察的去向](../../journeys/j03.md#J03-S06)
+返回业务旅程：[怎样确认分析没有漏掉关键代码？ · 提交机制分簇并保存每条观察的去向](../../journeys/j03.md#J03-S06)
 
 断言关系：**indirect**。`test/StrictAnalysisProductionContracts.test.ts` · `canonicalizes one-to-many cluster membership while giving every observation one disposition`
 
@@ -4292,9 +4294,9 @@ fail('CLUSTER_MEMBER_EVIDENCE_INCOMPLETE');
 fail('INDUCTION_RECURRING_DENOMINATOR_INSUFFICIENT');
 ```
 
-关联：[InductionReceipt：重复模式、有界单例与零假设复核](README.md#m-M15-11) · [归纳与反证回执：先保留分母，再作有界判定](README.md#graph-strict-induction-falsification-formation)
+关联：[InductionReceipt：重复模式、有界单例与零假设复核](README.md#m-M15-11) · [没有找到反例，还是没有查完？](README.md#graph-strict-induction-falsification-formation)
 
-返回业务旅程：[从认证规划输入到事实、机制与归纳反证回执 · 按真实证据形成归纳回执](../../journeys/j03.md#J03-S07)
+返回业务旅程：[怎样确认分析没有漏掉关键代码？ · 按真实证据形成归纳回执](../../journeys/j03.md#J03-S07)
 
 断言关系：**indirect**。`test/StrictAnalysisProductionContracts.test.ts` · `supports singleton and recurring induction while rejecting string-certified zero`
 
@@ -4331,9 +4333,9 @@ expect(() =>
 fail('INDUCTION_ZERO_REASON_REQUIRED');
 ```
 
-关联：[InductionReceipt：重复模式、有界单例与零假设复核](README.md#m-M15-11) · [归纳与反证回执：先保留分母，再作有界判定](README.md#graph-strict-induction-falsification-formation)
+关联：[InductionReceipt：重复模式、有界单例与零假设复核](README.md#m-M15-11) · [没有找到反例，还是没有查完？](README.md#graph-strict-induction-falsification-formation)
 
-返回业务旅程：[从认证规划输入到事实、机制与归纳反证回执 · 按真实证据形成归纳回执](../../journeys/j03.md#J03-S07)
+返回业务旅程：[怎样确认分析没有漏掉关键代码？ · 按真实证据形成归纳回执](../../journeys/j03.md#J03-S07)
 
 断言关系：**indirect**。`test/StrictAnalysisProductionContracts.test.ts` · `supports singleton and recurring induction while rejecting string-certified zero`
 
@@ -4374,9 +4376,9 @@ if (incomplete) {
   }
 ```
 
-关联：[FalsificationReceipt：已登记反证、真实执行与三种判定](README.md#m-M15-12) · [归纳与反证回执：先保留分母，再作有界判定](README.md#graph-strict-induction-falsification-formation)
+关联：[FalsificationReceipt：已登记反证、真实执行与三种判定](README.md#m-M15-12) · [没有找到反例，还是没有查完？](README.md#graph-strict-induction-falsification-formation)
 
-返回业务旅程：[从认证规划输入到事实、机制与归纳反证回执 · 执行材料齐备后才判定反证结果](../../journeys/j03.md#J03-S08)
+返回业务旅程：[怎样确认分析没有漏掉关键代码？ · 执行材料齐备后才判定反证结果](../../journeys/j03.md#J03-S08)
 
 断言关系：**indirect**。`test/StrictSemanticEvidenceAuthority.test.ts` · `never lets an enrolled but empty counterquery execution survive falsification`
 
@@ -4403,9 +4405,9 @@ expect(emptyExecution.verdict).toBe('unknown');
 assertFactQueryExecutionReceiptV1(execution.executionReceipt);
 ```
 
-关联：[FalsificationReceipt：已登记反证、真实执行与三种判定](README.md#m-M15-12) · [归纳与反证回执：先保留分母，再作有界判定](README.md#graph-strict-induction-falsification-formation)
+关联：[FalsificationReceipt：已登记反证、真实执行与三种判定](README.md#m-M15-12) · [没有找到反例，还是没有查完？](README.md#graph-strict-induction-falsification-formation)
 
-返回业务旅程：[从认证规划输入到事实、机制与归纳反证回执 · 执行材料齐备后才判定反证结果](../../journeys/j03.md#J03-S08)
+返回业务旅程：[怎样确认分析没有漏掉关键代码？ · 执行材料齐备后才判定反证结果](../../journeys/j03.md#J03-S08)
 
 断言关系：**indirect**。`test/StrictSemanticEvidenceAuthority.test.ts` · `never lets an enrolled but empty counterquery execution survive falsification`
 
@@ -4452,9 +4454,9 @@ expect(() =>
 const corpusInspection = await loadStrictAcceptedCorpus(
 ```
 
-关联：[G1 与全库 Admission：先验投影，准入不写入](README.md#m-M15-13) · [完整准入、独立G2与真实prepared写入口](README.md#graph-strict-admission-persistence)
+关联：[G1 与全库 Admission：先验投影，准入不写入](README.md#m-M15-13) · [两轮评审之间为什么还要查重？](README.md#graph-strict-admission-persistence)
 
-返回业务旅程：[从独立评审到准入、prepared写入与公开Serving合同 · 候选通过G1后对完整accepted corpus做准入](../../journeys/j04.md#J04-S03)
+返回业务旅程：[评审通过后，还要做什么才能发布？ · 候选通过G1后对完整accepted corpus做准入](../../journeys/j04.md#J04-S03)
 
 断言关系：**indirect**。`test/StrictPreparedRecipeGateway.test.ts` · `rejects an incomplete or truncated accepted-corpus inspection`
 
@@ -4498,9 +4500,9 @@ assertStrictPersistenceAuthorityV1({
       prepared,
 ```
 
-关联：[Prepared 持久化：确定 ID、journal 授权与精确读回](README.md#m-M15-15) · [完整准入、独立G2与真实prepared写入口](README.md#graph-strict-admission-persistence) · [持久绑定、候选覆盖与最终serving绑定](README.md#graph-strict-final-serving) · [Prepared重放：先重验授权，再精确inspect](README.md#graph-strict-prepared-replay) · 包入口 [@alembic/core](../../data/public-api.json)、[@alembic/core/knowledge](../../data/public-api.json)
+关联：[Prepared 持久化：确定 ID、journal 授权与精确读回](README.md#m-M15-15) · [两轮评审之间为什么还要查重？](README.md#graph-strict-admission-persistence) · [怎样判断可以交付的集合完整？](README.md#graph-strict-final-serving) · [重复提交会不会多写一条？](README.md#graph-strict-prepared-replay) · 包入口 [@alembic/core](../../data/public-api.json)、[@alembic/core/knowledge](../../data/public-api.json)
 
-返回业务旅程：[从独立评审到准入、prepared写入与公开Serving合同 · 独立G2与同一fingerprint链绑定](../../journeys/j04.md#J04-S04) · [从独立评审到准入、prepared写入与公开Serving合同 · 准备确定身份并写入或精确恢复](../../journeys/j04.md#J04-S05) · [从独立评审到准入、prepared写入与公开Serving合同 · 把真实读回结果绑定持久化与引用](../../journeys/j04.md#J04-S06)
+返回业务旅程：[评审通过后，还要做什么才能发布？ · 独立G2与同一fingerprint链绑定](../../journeys/j04.md#J04-S04) · [评审通过后，还要做什么才能发布？ · 准备确定身份并写入或精确恢复](../../journeys/j04.md#J04-S05) · [评审通过后，还要做什么才能发布？ · 把真实读回结果绑定持久化与引用](../../journeys/j04.md#J04-S06)
 
 逐case运行依据（快照）：
 
@@ -4531,9 +4533,9 @@ expect(authorizePreparedRecipe).not.toHaveBeenCalled();
 throw new Error('CANDIDATE_COVERAGE_NONTERMINAL');
 ```
 
-关联：[Coverage 到 Serving：逐段绑定，公开切换由调用者完成](README.md#m-M15-16) · [持久绑定、候选覆盖与最终serving绑定](README.md#graph-strict-final-serving)
+关联：[Coverage 到 Serving：逐段绑定，公开切换由调用者完成](README.md#m-M15-16) · [怎样判断可以交付的集合完整？](README.md#graph-strict-final-serving)
 
-返回业务旅程：[从独立评审到准入、prepared写入与公开Serving合同 · 完整候选覆盖与最终ready集合分别闭合](../../journeys/j04.md#J04-S07)
+返回业务旅程：[评审通过后，还要做什么才能发布？ · 完整候选覆盖与最终ready集合分别闭合](../../journeys/j04.md#J04-S07)
 
 断言关系：**indirect**。`test/ProductionPersistenceContracts.test.ts` · `separates candidate coverage from final serving binding and rejects unknown cells`
 
@@ -4560,9 +4562,9 @@ throw new Error('CANDIDATE_COVERAGE_NONTERMINAL');
 return 'conflict';
 ```
 
-关联：[Coverage 到 Serving：逐段绑定，公开切换由调用者完成](README.md#m-M15-16) · [持久绑定、候选覆盖与最终serving绑定](README.md#graph-strict-final-serving) · [私有revision与公共route的独立恢复边界](README.md#graph-strict-recovery) · 包入口 [@alembic/core/knowledge](../../data/public-api.json)、[@alembic/core/production](../../data/public-api.json)
+关联：[Coverage 到 Serving：逐段绑定，公开切换由调用者完成](README.md#m-M15-16) · [怎样判断可以交付的集合完整？](README.md#graph-strict-final-serving) · [中断后先分清要恢复什么](README.md#graph-strict-recovery) · 包入口 [@alembic/core/knowledge](../../data/public-api.json)、[@alembic/core/production](../../data/public-api.json)
 
-返回业务旅程：[从独立评审到准入、prepared写入与公开Serving合同 · 形成Serving快照合同，公开route仍显式切换](../../journeys/j04.md#J04-S08)
+返回业务旅程：[评审通过后，还要做什么才能发布？ · 形成Serving快照合同，公开route仍显式切换](../../journeys/j04.md#J04-S08)
 
 断言关系：**direct**。`test/ProductionPersistenceContracts.test.ts` · `uses byte-exact public-route crash recovery; semantic equality is not enough`
 
@@ -4605,9 +4607,9 @@ return 'conflict';
 const existing = await this.#inspectPreparedRecipe(prepared);
 ```
 
-关联：[Prepared 持久化：确定 ID、journal 授权与精确读回](README.md#m-M15-15) · [完整准入、独立G2与真实prepared写入口](README.md#graph-strict-admission-persistence) · [Prepared重放：先重验授权，再精确inspect](README.md#graph-strict-prepared-replay) · 包入口 [@alembic/core](../../data/public-api.json)、[@alembic/core/knowledge](../../data/public-api.json)
+关联：[Prepared 持久化：确定 ID、journal 授权与精确读回](README.md#m-M15-15) · [两轮评审之间为什么还要查重？](README.md#graph-strict-admission-persistence) · [重复提交会不会多写一条？](README.md#graph-strict-prepared-replay) · 包入口 [@alembic/core](../../data/public-api.json)、[@alembic/core/knowledge](../../data/public-api.json)
 
-返回业务旅程：[从独立评审到准入、prepared写入与公开Serving合同 · 准备确定身份并写入或精确恢复](../../journeys/j04.md#J04-S05)
+返回业务旅程：[评审通过后，还要做什么才能发布？ · 准备确定身份并写入或精确恢复](../../journeys/j04.md#J04-S05)
 
 逐case运行依据（快照）：
 
@@ -4655,9 +4657,9 @@ expect(create).toHaveBeenCalledTimes(1);
 throw new Error('STRICT_PREPARED_PERSISTENCE_UNAUTHORIZED');
 ```
 
-关联：[Prepared 持久化：确定 ID、journal 授权与精确读回](README.md#m-M15-15) · [Prepared重放：先重验授权，再精确inspect](README.md#graph-strict-prepared-replay) · 包入口 [@alembic/core/knowledge](../../data/public-api.json)
+关联：[Prepared 持久化：确定 ID、journal 授权与精确读回](README.md#m-M15-15) · [重复提交会不会多写一条？](README.md#graph-strict-prepared-replay) · 包入口 [@alembic/core/knowledge](../../data/public-api.json)
 
-返回业务旅程：[从独立评审到准入、prepared写入与公开Serving合同 · 准备确定身份并写入或精确恢复](../../journeys/j04.md#J04-S05)
+返回业务旅程：[评审通过后，还要做什么才能发布？ · 准备确定身份并写入或精确恢复](../../journeys/j04.md#J04-S05)
 
 逐case运行依据（快照）：
 
@@ -4704,9 +4706,9 @@ throw new Error('STRICT_PREPARED_PERSISTENCE_UNAUTHORIZED');
 throw new Error('STRICT_PREPARED_PERSISTENCE_DIVERGENCE');
 ```
 
-关联：[Prepared 持久化：确定 ID、journal 授权与精确读回](README.md#m-M15-15) · [Prepared重放：先重验授权，再精确inspect](README.md#graph-strict-prepared-replay) · 包入口 [@alembic/core/knowledge](../../data/public-api.json)
+关联：[Prepared 持久化：确定 ID、journal 授权与精确读回](README.md#m-M15-15) · [重复提交会不会多写一条？](README.md#graph-strict-prepared-replay) · 包入口 [@alembic/core/knowledge](../../data/public-api.json)
 
-返回业务旅程：[从独立评审到准入、prepared写入与公开Serving合同 · 准备确定身份并写入或精确恢复](../../journeys/j04.md#J04-S05)
+返回业务旅程：[评审通过后，还要做什么才能发布？ · 准备确定身份并写入或精确恢复](../../journeys/j04.md#J04-S05)
 
 逐case运行依据（快照）：
 
@@ -4753,9 +4755,9 @@ throw new Error('STRICT_PREPARED_PERSISTENCE_DIVERGENCE');
 const strictPayload = assertPreparedRecipeAuthoringProjection(
 ```
 
-关联：[Prepared 持久化：确定 ID、journal 授权与精确读回](README.md#m-M15-15) · [Prepared重放：先重验授权，再精确inspect](README.md#graph-strict-prepared-replay) · 包入口 [@alembic/core/knowledge](../../data/public-api.json)
+关联：[Prepared 持久化：确定 ID、journal 授权与精确读回](README.md#m-M15-15) · [重复提交会不会多写一条？](README.md#graph-strict-prepared-replay) · 包入口 [@alembic/core/knowledge](../../data/public-api.json)
 
-返回业务旅程：[从独立评审到准入、prepared写入与公开Serving合同 · 准备确定身份并写入或精确恢复](../../journeys/j04.md#J04-S05)
+返回业务旅程：[评审通过后，还要做什么才能发布？ · 准备确定身份并写入或精确恢复](../../journeys/j04.md#J04-S05)
 
 逐case运行依据（快照）：
 
@@ -4802,9 +4804,9 @@ expect(inspectPreparedRecipe).not.toHaveBeenCalled();
 handle.assertRuntime(runtime);
 ```
 
-关联：[Private revision checkpoint：读事务、主文件与回执边界](README.md#m-M15-17) · [WAL checkpoint：已提交不等于主文件可签](README.md#graph-strict-wal-checkpoint) · 包入口 [@alembic/core/workspace](../../data/public-api.json)
+关联：[Private revision checkpoint：读事务、主文件与回执边界](README.md#m-M15-17) · [数据库已提交，为何仍不能签发摘要？](README.md#graph-strict-wal-checkpoint) · 包入口 [@alembic/core/workspace](../../data/public-api.json)
 
-返回业务旅程：[从独立评审到准入、prepared写入与公开Serving合同 · 形成Serving快照合同，公开route仍显式切换](../../journeys/j04.md#J04-S08)
+返回业务旅程：[评审通过后，还要做什么才能发布？ · 形成Serving快照合同，公开route仍显式切换](../../journeys/j04.md#J04-S08)
 
 逐case运行依据（快照）：
 

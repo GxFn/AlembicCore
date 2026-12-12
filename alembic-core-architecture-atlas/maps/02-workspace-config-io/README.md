@@ -1,7 +1,7 @@
 ---
 topicId: "02"
-title: 工作区、配置与 IO
-question: 代码和知识要写到同一个目录吗？
+title: 工作区与文件写入
+question: 代码在哪里读，数据在哪里写？
 compare:
   - id: case-02-1
     title: 同一份数据如何确定落盘位置？
@@ -72,39 +72,39 @@ risks:
   - WriteZone.rename 的 EXDEV 路径是复制后删除，不是跨文件系统原子事务。
 diagrams:
   - id: workspace-write-coordinate
-    title: 从工作区坐标到一次受限写入
+    title: "先定位，再检查写入范围"
     viewType: V0
-    description: 坐标解析与写入检查分离；图只展示 Data 路径，Project/Global 为各自分支。
+    description: "同一个相对路径在两个根目录下可能指向完全不同的文件。写入前，路径守卫会检查目标是否仍在允许的范围内。"
     nodes:
       - id: scope
-        label: 恢复 ProjectScope
+        label: "恢复项目范围"
         role: service
         path: src/shared/WorkspaceResolver.ts
         symbol: WorkspaceResolver
       - id: coordinates
-        label: projectRoot / dataRoot
+        label: "确认源码和数据位置"
         role: state
       - id: zone
-        label: 生成 Data ZonedPath
+        label: "生成数据路径"
         role: service
         path: src/infrastructure/io/WriteZone.ts
         symbol: WriteZone
       - id: guard
-        label: 词法路径检查
+        label: "检查写入范围"
         role: policy
         path: src/shared/PathGuard.ts
         symbol: PathGuard
       - id: disk
-        label: 文件系统写入
+        label: "写入文件"
         role: storage
       - id: rejected
-        label: 抛错，写入不继续
+        label: "拒绝写入"
         role: state
     edges:
       - id: scope-coordinates
         from: scope
         to: coordinates
-        label: 恢复 scope 后创建 resolver
+        label: "确定所在项目"
         kind: call
         source:
           path: src/shared/WorkspaceResolver.ts
@@ -123,7 +123,7 @@ diagrams:
       - id: coordinates-zone
         from: coordinates
         to: zone
-        label: Data 路径以 dataRoot 解析
+        label: "相对数据根解析"
         kind: data
         source:
           path: src/infrastructure/io/WriteZone.ts
@@ -135,7 +135,7 @@ diagrams:
       - id: zone-guard
         from: zone
         to: guard
-        label: 写操作先检查作用域
+        label: "先检查路径"
         kind: call
         source:
           path: src/infrastructure/io/WriteZone.ts
@@ -145,9 +145,9 @@ diagrams:
           relation: none
           reason: PathGuard 有独立路径断言，但没有据此宣称 WriteZone 集成或 symlink 目标已覆盖。
       - id: zone-disk
-        from: zone
+        from: "guard"
         to: disk
-        label: 检查成功后写文件
+        label: "检查通过"
         kind: call
         source:
           path: src/infrastructure/io/WriteZone.ts
@@ -159,7 +159,7 @@ diagrams:
       - id: guard-rejected
         from: guard
         to: rejected
-        label: 非法项目路径抛错
+        label: "超出允许范围"
         kind: state
         source:
           path: src/shared/PathGuard.ts
@@ -172,8 +172,8 @@ diagrams:
           relation: none
           reason: PathGuard 多项路径拒绝用例存在；本边只声明异常路径，不将其升级为真实文件系统目标安全保证。
   - id: writezone-cross-device-move
-    title: 跨设备移动：自动复制与无法证明的回滚
-    description: 两端先过guard；只有EXDEV自动转复制+删除。此链没有跨资源原子性或自动恢复旧目标。
+    title: "跨磁盘移动为何要分两步"
+    description: "只有系统明确报告跨设备移动时才改用复制。复制成功才会删除源文件。如果最后一步失败，需要核对两边实际留下的文件。"
     viewType: R0
     nodes:
       - id: guard
@@ -514,7 +514,9 @@ failureModes:
     apiRefs: []
 ---
 
-分析要能找到仓库里的源码，写知识还需要一个允许保存数据的位置。普通工作区两个根可以重合，Ghost 模式可把数据放到外部目录。判断写入位置时，先分清操作的是项目文件还是运行数据。
+假设团队只想分析仓库，不想在源码目录留下知识文件。可以把源码位置和数据位置分开。切换到外置存储后，分析仍然读取原来的代码。
+
+项目根目录指向要分析的代码，数据根目录决定知识和索引放在哪里。多目录项目先选中当前文件所属的成员，遇到嵌套目录时按最长匹配前缀确定归属。
 
 ## 实现与调用边界
 
@@ -684,25 +686,25 @@ WriteZone.rename把EXDEV转换为复制后删除，这确实是自动动作，�
 
 <a id="graph-workspace-write-coordinate"></a>
 
-### 从工作区坐标到一次受限写入
+### 先定位，再检查写入范围
 
-图 ID：`workspace-write-coordinate` · V0 · 坐标解析与写入检查分离；图只展示 Data 路径，Project/Global 为各自分支。
+图 ID：`workspace-write-coordinate` · V0 · 同一个相对路径在两个根目录下可能指向完全不同的文件。写入前，路径守卫会检查目标是否仍在允许的范围内。
 
 ```mermaid
 flowchart TD
-accTitle: 从工作区坐标到一次受限写入
-accDescr: 坐标解析与写入检查分离；图只展示 Data 路径，Project/Global 为各自分支。
-n0["恢复 ProjectScope"]
-n1["projectRoot / dataRoot"]
-n2["生成 Data ZonedPath"]
-n3["词法路径检查"]
-n4["文件系统写入"]
-n5["抛错，写入不继续"]
-n0 e0@-->|"恢复 scope 后创建 resolver"| n1
-n1 e1@-->|"Data 路径以 dataRoot 解析"| n2
-n2 e2@-->|"写操作先检查作用域"| n3
-n2 e3@-->|"检查成功后写文件"| n4
-n3 e4@-->|"非法项目路径抛错"| n5
+accTitle: 先定位，再检查写入范围
+accDescr: 同一个相对路径在两个根目录下可能指向完全不同的文件。写入前，路径守卫会检查目标是否仍在允许的范围内。
+n0["恢复项目范围"]
+n1["确认源码和数据位置"]
+n2["生成数据路径"]
+n3["检查写入范围"]
+n4["写入文件"]
+n5["拒绝写入"]
+n0 e0@-->|"确定所在项目"| n1
+n1 e1@-->|"相对数据根解析"| n2
+n2 e2@-->|"先检查路径"| n3
+n3 e3@-->|"检查通过"| n4
+n3 e4@-->|"超出允许范围"| n5
 classDef entry fill:#e1f1ed,stroke:#44796b,color:#173d33
 classDef host fill:#eef0f8,stroke:#7a85a3,color:#303c5c
 classDef store fill:#e5eff7,stroke:#7596b2,color:#243e54
@@ -711,22 +713,22 @@ classDef error fill:#fff0d9,stroke:#b68a3a,color:#634d29
 
 | 边 ID | 关系 | 源码定位 | 断言关系 | case / 缺口 | 相关旅程步骤 |
 | --- | --- | --- | --- | --- | --- |
-| <a id="e-workspace-write-coordinate--scope-coordinates"></a>scope-coordinates | 恢复 scope 后创建 resolver | `src/shared/WorkspaceResolver.ts#WorkspaceResolver` | direct | uses the longest prefix when nested project folders overlap |  |
-| <a id="e-workspace-write-coordinate--coordinates-zone"></a>coordinates-zone | Data 路径以 dataRoot 解析 | `src/infrastructure/io/WriteZone.ts#WriteZone` | none | 未定位到直接调用 WriteZone.data 并检查路径的用例；WorkspaceResolver 测试只支持坐标规则。 |  |
-| <a id="e-workspace-write-coordinate--zone-guard"></a>zone-guard | 写操作先检查作用域 | `src/infrastructure/io/WriteZone.ts#WriteZone` | none | PathGuard 有独立路径断言，但没有据此宣称 WriteZone 集成或 symlink 目标已覆盖。 |  |
-| <a id="e-workspace-write-coordinate--zone-disk"></a>zone-disk | 检查成功后写文件 | `src/infrastructure/io/WriteZone.ts#WriteZone` | none | 当前专题未定位 WriteZone.writeFile 的文件回读断言；本边为代码证据。 |  |
-| <a id="e-workspace-write-coordinate--guard-rejected"></a>guard-rejected | 非法项目路径抛错 | `src/shared/PathGuard.ts#PathGuard` | none | PathGuard 多项路径拒绝用例存在；本边只声明异常路径，不将其升级为真实文件系统目标安全保证。 |  |
+| <a id="e-workspace-write-coordinate--scope-coordinates"></a>scope-coordinates | 确定所在项目 | `src/shared/WorkspaceResolver.ts#WorkspaceResolver` | direct | uses the longest prefix when nested project folders overlap |  |
+| <a id="e-workspace-write-coordinate--coordinates-zone"></a>coordinates-zone | 相对数据根解析 | `src/infrastructure/io/WriteZone.ts#WriteZone` | none | 未定位到直接调用 WriteZone.data 并检查路径的用例；WorkspaceResolver 测试只支持坐标规则。 |  |
+| <a id="e-workspace-write-coordinate--zone-guard"></a>zone-guard | 先检查路径 | `src/infrastructure/io/WriteZone.ts#WriteZone` | none | PathGuard 有独立路径断言，但没有据此宣称 WriteZone 集成或 symlink 目标已覆盖。 |  |
+| <a id="e-workspace-write-coordinate--zone-disk"></a>zone-disk | 检查通过 | `src/infrastructure/io/WriteZone.ts#WriteZone` | none | 当前专题未定位 WriteZone.writeFile 的文件回读断言；本边为代码证据。 |  |
+| <a id="e-workspace-write-coordinate--guard-rejected"></a>guard-rejected | 超出允许范围 | `src/shared/PathGuard.ts#PathGuard` | none | PathGuard 多项路径拒绝用例存在；本边只声明异常路径，不将其升级为真实文件系统目标安全保证。 |  |
 
 <a id="graph-writezone-cross-device-move"></a>
 
-### 跨设备移动：自动复制与无法证明的回滚
+### 跨磁盘移动为何要分两步
 
-图 ID：`writezone-cross-device-move` · R0 · 两端先过guard；只有EXDEV自动转复制+删除。此链没有跨资源原子性或自动恢复旧目标。
+图 ID：`writezone-cross-device-move` · R0 · 只有系统明确报告跨设备移动时才改用复制。复制成功才会删除源文件。如果最后一步失败，需要核对两边实际留下的文件。
 
 ```mermaid
 flowchart TD
-accTitle: 跨设备移动：自动复制与无法证明的回滚
-accDescr: 两端先过guard；只有EXDEV自动转复制+删除。此链没有跨资源原子性或自动恢复旧目标。
+accTitle: 跨磁盘移动为何要分两步
+accDescr: 只有系统明确报告跨设备移动时才改用复制。复制成功才会删除源文件。如果最后一步失败，需要核对两边实际留下的文件。
 n0["源与目标分别过guard"]
 n1["尝试renameSync"]
 n2["EXDEV：复制到目标"]

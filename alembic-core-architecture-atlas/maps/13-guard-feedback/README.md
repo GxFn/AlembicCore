@@ -1,7 +1,7 @@
 ---
 topicId: "13"
-title: Guard与反馈
-question: 检查没有报错，代码就符合约定吗？
+title: 规则检查与反馈
+question: 零违规，意味着每条规则都检查过吗？
 compare:
   - id: case-13-1
     title: 违规列表变短了，能说明什么？
@@ -49,46 +49,44 @@ risks:
   - 违规消失到自动usage是启发式反馈；不等于人工验证实际采用修复。
 diagrams:
   - id: guard-audit-feedback
-    title: 分层审计与独立反馈循环
+    title: "一次检查会经过哪些范围"
     viewType: F1
-    description: 批次审计组合单文件和跨文件结果，规则/能力未知与使用反馈保持不同含义。
+    description: "先按文件和语言筛选适用规则。批量检查还会处理跨文件问题，最后再把结果交给反馈流程。"
     nodes:
       - id: batch
-        label: auditFiles批次入口
+        label: "批量检查"
         role: service
         path: src/service/guard/GuardCheckEngine.ts
         symbol: GuardCheckEngine
       - id: single
-        label: auditFile单文件
+        label: "单个文件"
         role: service
         path: src/service/guard/GuardCheckEngine.ts
         symbol: GuardCheckEngine
       - id: checks
-        label: checkCode分层检查
+        label: "适用的规则"
         role: service
         path: src/service/guard/GuardCheckEngine.ts
         symbol: GuardCheckEngine
       - id: cross
-        label: 跨文件规则
+        label: "跨文件检查"
         role: service
       - id: report
-        label: 违规/uncertain摘要
+        label: "违规与不确定项"
         role: state
       - id: feedback
-        label: |-
-          GuardFeedbackLoop
-          宿主另行传入结果
+        label: "宿主提交反馈"
         role: service
         path: src/service/guard/GuardFeedbackLoop.ts
         symbol: GuardFeedbackLoop
       - id: usage
-        label: 使用反馈记录
+        label: "记录使用情况"
         role: port
     edges:
       - id: GD-01
         from: batch
         to: single
-        label: 按文件调用auditFile
+        label: "逐文件读取"
         kind: call
         source:
           path: src/service/guard/GuardCheckEngine.ts
@@ -105,7 +103,7 @@ diagrams:
       - id: GD-02
         from: single
         to: checks
-        label: 按语言和scope执行
+        label: "按语言和范围筛选"
         kind: call
         source:
           path: src/service/guard/GuardCheckEngine.ts
@@ -122,7 +120,7 @@ diagrams:
       - id: GD-03
         from: batch
         to: cross
-        label: 批次再执行跨文件规则
+        label: "再看跨文件问题"
         kind: call
         source:
           path: src/service/guard/GuardCheckEngine.ts
@@ -139,7 +137,7 @@ diagrams:
       - id: GD-04
         from: batch
         to: report
-        label: 聚合uncertain；R03计数缺口保留
+        label: "汇总结果"
         kind: data
         source:
           path: src/service/guard/GuardCheckEngine.ts
@@ -151,7 +149,7 @@ diagrams:
       - id: GD-05
         from: feedback
         to: report
-        label: 读取历史集合与当前结果比较
+        label: "比较前后两次报告"
         kind: data
         source:
           path: src/service/guard/GuardFeedbackLoop.ts
@@ -169,7 +167,7 @@ diagrams:
       - id: GD-06
         from: feedback
         to: usage
-        label: 消失的rule映射为自动usage
+        label: "识别消失的违规"
         kind: call
         source:
           path: src/service/guard/GuardFeedbackLoop.ts
@@ -185,8 +183,8 @@ diagrams:
             'safe-eval-alternative' }]);"
           scenarioKind: positive
   - id: r3-guard-uncertainty
-    title: Guard的skip、uncertain和反馈前提
-    description: 没有违规与没有能力结论分开；R03聚合缺口保持可见。
+    title: "一次违规消失能说明什么"
+    description: "规则编译失败会留下不确定项。反馈流程可以观察到两次报告的差集，但仍需确认检查能力和范围是否相同。"
     viewType: R0
     nodes:
       - id: rules
@@ -500,7 +498,9 @@ failureModes:
       - ./guard
 ---
 
-Guard 选择适用于语言和检查范围的规则。规则无法编译或分析器不可用时，要把没有执行的部分与真正检查过的代码分开看。反馈还会比较前后两次报告。
+假设检查器找不到“请求缺少超时”的违规。可能代码确实合规，也可能这条规则不适用、表达式无效或分析器不可用。先确认规则执行了没有。
+
+自然语言约定要配有可执行的规则，才能用于检查。检查结果要同时看违规项和无法判断的项目，再比较前后两次结果。
 
 ## 规则与检查的分工
 
@@ -619,27 +619,27 @@ Guard需要分开“规则未进入执行”“规则执行但不命中”“执
 
 <a id="graph-guard-audit-feedback"></a>
 
-### 分层审计与独立反馈循环
+### 一次检查会经过哪些范围
 
-图 ID：`guard-audit-feedback` · F1 · 批次审计组合单文件和跨文件结果，规则/能力未知与使用反馈保持不同含义。
+图 ID：`guard-audit-feedback` · F1 · 先按文件和语言筛选适用规则。批量检查还会处理跨文件问题，最后再把结果交给反馈流程。
 
 ```mermaid
 flowchart TD
-accTitle: 分层审计与独立反馈循环
-accDescr: 批次审计组合单文件和跨文件结果，规则/能力未知与使用反馈保持不同含义。
-n0["auditFiles批次入口"]
-n1["auditFile单文件"]
-n2["checkCode分层检查"]
-n3["跨文件规则"]
-n4["违规/uncertain摘要"]
-n5["GuardFeedbackLoop<br/>宿主另行传入结果"]
-n6["使用反馈记录"]
-n0 e0@-->|"按文件调用auditFile"| n1
-n1 e1@-->|"按语言和scope执行"| n2
-n0 e2@-->|"批次再执行跨文件规则"| n3
-n0 e3@-->|"聚合uncertain；R03计数缺口保留"| n4
-n5 e4@-->|"读取历史集合与当前结果比较"| n4
-n5 e5@-->|"消失的rule映射为自动usage"| n6
+accTitle: 一次检查会经过哪些范围
+accDescr: 先按文件和语言筛选适用规则。批量检查还会处理跨文件问题，最后再把结果交给反馈流程。
+n0["批量检查"]
+n1["单个文件"]
+n2["适用的规则"]
+n3["跨文件检查"]
+n4["违规与不确定项"]
+n5["宿主提交反馈"]
+n6["记录使用情况"]
+n0 e0@-->|"逐文件读取"| n1
+n1 e1@-->|"按语言和范围筛选"| n2
+n0 e2@-->|"再看跨文件问题"| n3
+n0 e3@-->|"汇总结果"| n4
+n5 e4@-->|"比较前后两次报告"| n4
+n5 e5@-->|"识别消失的违规"| n6
 classDef entry fill:#e1f1ed,stroke:#44796b,color:#173d33
 classDef host fill:#eef0f8,stroke:#7a85a3,color:#303c5c
 classDef store fill:#e5eff7,stroke:#7596b2,color:#243e54
@@ -648,23 +648,23 @@ classDef error fill:#fff0d9,stroke:#b68a3a,color:#634d29
 
 | 边 ID | 关系 | 源码定位 | 断言关系 | case / 缺口 | 相关旅程步骤 |
 | --- | --- | --- | --- | --- | --- |
-| <a id="e-guard-audit-feedback--GD-01"></a>GD-01 | 按文件调用auditFile | `src/service/guard/GuardCheckEngine.ts#GuardCheckEngine` | indirect | summarizes batch audit and cross-file violations |  |
-| <a id="e-guard-audit-feedback--GD-02"></a>GD-02 | 按语言和scope执行 | `src/service/guard/GuardCheckEngine.ts#GuardCheckEngine` | indirect | returns full single-file audit result |  |
-| <a id="e-guard-audit-feedback--GD-03"></a>GD-03 | 批次再执行跨文件规则 | `src/service/guard/GuardCheckEngine.ts#GuardCheckEngine` | indirect | summarizes batch audit and cross-file violations |  |
-| <a id="e-guard-audit-feedback--GD-04"></a>GD-04 | 聚合uncertain；R03计数缺口保留 | `src/service/guard/GuardCheckEngine.ts#GuardCheckEngine` | none | 已有batch测试只断言报告存在；未对R03反例作产品回归，不能据此声称覆盖率正确。 |  |
-| <a id="e-guard-audit-feedback--GD-05"></a>GD-05 | 读取历史集合与当前结果比较 | `src/service/guard/GuardFeedbackLoop.ts#GuardFeedbackLoop` | direct | auto-confirms Recipe usage when previous violations disappear |  |
-| <a id="e-guard-audit-feedback--GD-06"></a>GD-06 | 消失的rule映射为自动usage | `src/service/guard/GuardFeedbackLoop.ts#GuardFeedbackLoop` | direct | auto-confirms Recipe usage when previous violations disappear |  |
+| <a id="e-guard-audit-feedback--GD-01"></a>GD-01 | 逐文件读取 | `src/service/guard/GuardCheckEngine.ts#GuardCheckEngine` | indirect | summarizes batch audit and cross-file violations |  |
+| <a id="e-guard-audit-feedback--GD-02"></a>GD-02 | 按语言和范围筛选 | `src/service/guard/GuardCheckEngine.ts#GuardCheckEngine` | indirect | returns full single-file audit result |  |
+| <a id="e-guard-audit-feedback--GD-03"></a>GD-03 | 再看跨文件问题 | `src/service/guard/GuardCheckEngine.ts#GuardCheckEngine` | indirect | summarizes batch audit and cross-file violations |  |
+| <a id="e-guard-audit-feedback--GD-04"></a>GD-04 | 汇总结果 | `src/service/guard/GuardCheckEngine.ts#GuardCheckEngine` | none | 已有batch测试只断言报告存在；未对R03反例作产品回归，不能据此声称覆盖率正确。 |  |
+| <a id="e-guard-audit-feedback--GD-05"></a>GD-05 | 比较前后两次报告 | `src/service/guard/GuardFeedbackLoop.ts#GuardFeedbackLoop` | direct | auto-confirms Recipe usage when previous violations disappear |  |
+| <a id="e-guard-audit-feedback--GD-06"></a>GD-06 | 识别消失的违规 | `src/service/guard/GuardFeedbackLoop.ts#GuardFeedbackLoop` | direct | auto-confirms Recipe usage when previous violations disappear |  |
 
 <a id="graph-r3-guard-uncertainty"></a>
 
-### Guard的skip、uncertain和反馈前提
+### 一次违规消失能说明什么
 
-图 ID：`r3-guard-uncertainty` · R0 · 没有违规与没有能力结论分开；R03聚合缺口保持可见。
+图 ID：`r3-guard-uncertainty` · R0 · 规则编译失败会留下不确定项。反馈流程可以观察到两次报告的差集，但仍需确认检查能力和范围是否相同。
 
 ```mermaid
 flowchart TD
-accTitle: Guard的skip、uncertain和反馈前提
-accDescr: 没有违规与没有能力结论分开；R03聚合缺口保持可见。
+accTitle: 一次违规消失能说明什么
+accDescr: 规则编译失败会留下不确定项。反馈流程可以观察到两次报告的差集，但仍需确认检查能力和范围是否相同。
 n0["筛选后的规则"]
 n1["regex编译/执行"]
 n2["AST Layer1"]

@@ -1,7 +1,7 @@
 ---
 topicId: "11"
-title: 检索与RecipeContext
-question: 向量命中了，为什么结果里没有这条约定？
+title: 搜索与结果筛选
+question: 向量命中了，结果里为什么没有它？
 compare:
   - id: case-11-1
     title: 检索的哪一步出了问题？
@@ -85,49 +85,39 @@ risks:
   - budget达到不等于排名已充分稳定；fallback与筛除诊断必须随结果保留。
 diagrams:
   - id: retrieval-live-truth
-    title: 召回、真相过滤与有界补窗
+    title: "候选如何变成可用结果"
     viewType: F1
-    description: policy拥有补窗，retriever提供候选，projector从当前知识真相确认身份与过滤；查询不写向量。
+    description: "先按身份去重，再读取当前条目并过滤。如果结果还不够，下一轮可以扩大范围，但不会越过预算。"
     nodes:
       - id: policy
-        label: |-
-          检索策略
-          KnowledgeRetrievalPolicy
+        label: "检索策略"
         role: coordinator
         path: src/service/search/KnowledgeRetrieval.ts
         symbol: KnowledgeRetrievalPolicy
       - id: retriever
-        label: |-
-          召回准备
-          HybridCandidateRetriever
+        label: "准备查询"
         role: service
         path: src/service/search/KnowledgeRetrieval.ts
         symbol: HybridCandidateRetriever
       - id: lanes
-        label: dense与sparse候选
+        label: "关键词和向量候选"
         role: port
       - id: projector
-        label: |-
-          知识投影
-          KnowledgeTruthProjector
+        label: "筛选候选"
         role: service
         path: src/service/search/KnowledgeRetrieval.ts
         symbol: KnowledgeTruthProjector
       - id: truth
-        label: |-
-          当前知识实体
-          truth.findByIds
+        label: "当前知识记录"
         role: persistence
       - id: window
-        label: |-
-          排名稳定/耗尽/预算
-          否则补窗
+        label: "决定是否继续"
         role: state
     edges:
       - id: RT-01
         from: policy
         to: retriever
-        label: prepare查询会话
+        label: "建立会话"
         kind: call
         source:
           path: src/service/search/KnowledgeRetrieval.ts
@@ -144,7 +134,7 @@ diagrams:
       - id: RT-02
         from: policy
         to: lanes
-        label: collect当前窗口
+        label: "取一批候选"
         kind: call
         source:
           path: src/service/search/KnowledgeRetrieval.ts
@@ -161,7 +151,7 @@ diagrams:
       - id: RT-03
         from: policy
         to: projector
-        label: 投影候选与过滤条件
+        label: "提供过滤条件"
         kind: call
         source:
           path: src/service/search/KnowledgeRetrieval.ts
@@ -178,7 +168,7 @@ diagrams:
       - id: RT-04
         from: projector
         to: truth
-        label: 按去重Recipe身份回读
+        label: "按条目编号回读"
         kind: call
         source:
           path: src/service/search/KnowledgeRetrieval.ts
@@ -196,7 +186,7 @@ diagrams:
       - id: RT-05
         from: policy
         to: window
-        label: 检查排名与预算终态
+        label: "检查排名和预算"
         kind: state
         source:
           path: src/service/search/KnowledgeRetrieval.ts
@@ -213,7 +203,7 @@ diagrams:
       - id: RT-06
         from: window
         to: policy
-        label: 窗口翻倍但不超预算
+        label: "预算内扩大范围"
         kind: state
         source:
           path: src/service/search/KnowledgeRetrieval.ts
@@ -228,8 +218,8 @@ diagrams:
           assertionExcerpt: expect(result.diagnostics.filteredOrphanCount).toBe(32);
           scenarioKind: positive
   - id: r3-retrieval-stop-and-degrade
-    title: 检索中的降级与停止
-    description: 区分健康lane继续、truth失败空集、取消抛错与预算有界返回。
+    title: "有一路失败时还能回答吗？"
+    description: "一路召回失败时仍可以使用另一路。当前记录无法核对时不交出原始命中，调用方取消则单独终止。"
     viewType: R0
     nodes:
       - id: request
@@ -590,7 +580,9 @@ failureModes:
       - ./search
 ---
 
-搜索先用关键词或向量找出可能相关的条目，再按身份读取数据库中的当前记录，执行过滤、排序和数量限制。旧向量仍可能指向已经删除的内容，因此命中只提供候选。
+向量索引里可能还留着昨天的内容。条目今天已经删除、弃用或移出了查询范围时，检索不应该把它当作当前可用的知识返回。
+
+关键词和向量都只能给出候选。检索端再按条目 ID 查当前记录，去掉不符合条件的条目。过滤会让结果变少，搜索可以在预算内再取一批。
 
 ## 两层查询入口
 
@@ -649,9 +641,9 @@ R07仍存在：仓储裸文件查询能命中带行范围sourcePath，但handler
 | 状态与副作用 | 进程内连续失败计数与熔断截止时间；不写知识/向量 |
 | 能力边界 | 可选inventory读取失败只失去预算hint；embedding不能恢复时仍允许sparse。 |
 
-关联：[影子代际到可见路由](../12-vector-generations/README.md#graph-vector-generation-visibility) · [召回、真相过滤与有界补窗](README.md#graph-retrieval-live-truth) · [Q3-EMBED · embedding连续失败或熔断未到期](README.md#f-Q3-EMBED) · [Q3-LANE · dense或sparse端口同步/异步抛错](README.md#f-Q3-LANE) · [Q3-CANCEL · signal在prepare或collect/refill检查点已取消](README.md#f-Q3-CANCEL) · 包入口 [@alembic/core](../../data/public-api.json)、[@alembic/core/search](../../data/public-api.json)
+关联：[切换前检查什么](../12-vector-generations/README.md#graph-vector-generation-visibility) · [候选如何变成可用结果](README.md#graph-retrieval-live-truth) · [Q3-EMBED · embedding连续失败或熔断未到期](README.md#f-Q3-EMBED) · [Q3-LANE · dense或sparse端口同步/异步抛错](README.md#f-Q3-LANE) · [Q3-CANCEL · signal在prepare或collect/refill检查点已取消](README.md#f-Q3-CANCEL) · 包入口 [@alembic/core](../../data/public-api.json)、[@alembic/core/search](../../data/public-api.json)
 
-返回业务旅程：[一次知识从提交到可查询 · 需要 dense 检索时单独确认向量路由可见](../../journeys/j01.md#J01-07) · [一次知识从提交到可查询 · 查询候选，再按 live truth 投影与预算收敛](../../journeys/j01.md#J01-08)
+返回业务旅程：[一条约定怎样从候选变成搜索结果？ · 需要 dense 检索时单独确认向量路由可见](../../journeys/j01.md#J01-07) · [一条约定怎样从候选变成搜索结果？ · 查询候选，再按 live truth 投影与预算收敛](../../journeys/j01.md#J01-08)
 
 <a id="m-M11-02" class="stable-anchor"></a>
 <a id="live-truth投影与聚合" class="stable-anchor"></a>
@@ -668,9 +660,9 @@ R07仍存在：仓储裸文件查询能命中带行范围sourcePath，但handler
 | 状态与副作用 | 只读；保留region证据与原lane分数 |
 | 能力边界 | 不能把向量存在当知识仍active；truth读取失败交由policy fail-closed。 |
 
-关联：[召回、真相过滤与有界补窗](README.md#graph-retrieval-live-truth) · 包入口 [@alembic/core](../../data/public-api.json)、[@alembic/core/search](../../data/public-api.json)
+关联：[候选如何变成可用结果](README.md#graph-retrieval-live-truth) · 包入口 [@alembic/core](../../data/public-api.json)、[@alembic/core/search](../../data/public-api.json)
 
-返回业务旅程：[一次知识从提交到可查询 · 查询候选，再按 live truth 投影与预算收敛](../../journeys/j01.md#J01-08)
+返回业务旅程：[一条约定怎样从候选变成搜索结果？ · 查询候选，再按 live truth 投影与预算收敛](../../journeys/j01.md#J01-08)
 
 <a id="m-M11-03" class="stable-anchor"></a>
 <a id="有界top-k策略" class="stable-anchor"></a>
@@ -687,9 +679,9 @@ R07仍存在：仓储裸文件查询能命中带行范围sourcePath，但handler
 | 状态与副作用 | 只在本次请求内扩窗 |
 | 能力边界 | 候选数量足够不等于顺序稳定；预算耗尽可返回未充分稳定的结果，必须保留诊断。 |
 
-关联：[召回、真相过滤与有界补窗](README.md#graph-retrieval-live-truth) · [Q3-TRUTH · truth.findByIds/projector抛错](README.md#f-Q3-TRUTH) · [Q3-BUDGET · 候选顺序未证明稳定但window达到预算](README.md#f-Q3-BUDGET) · 包入口 [@alembic/core](../../data/public-api.json)、[@alembic/core/search](../../data/public-api.json)
+关联：[候选如何变成可用结果](README.md#graph-retrieval-live-truth) · [Q3-TRUTH · truth.findByIds/projector抛错](README.md#f-Q3-TRUTH) · [Q3-BUDGET · 候选顺序未证明稳定但window达到预算](README.md#f-Q3-BUDGET) · 包入口 [@alembic/core](../../data/public-api.json)、[@alembic/core/search](../../data/public-api.json)
 
-返回业务旅程：[一次知识从提交到可查询 · 查询候选，再按 live truth 投影与预算收敛](../../journeys/j01.md#J01-08)
+返回业务旅程：[一条约定怎样从候选变成搜索结果？ · 查询候选，再按 live truth 投影与预算收敛](../../journeys/j01.md#J01-08)
 
 <a id="m-M11-04" class="stable-anchor"></a>
 <a id="recipecontext搜索投影" class="stable-anchor"></a>
@@ -706,9 +698,9 @@ R07仍存在：仓储裸文件查询能命中带行范围sourcePath，但handler
 | 状态与副作用 | 只读 |
 | 能力边界 | legacy兼容与canonical binding区分；R07来源range过滤、R08list adapter字段丢失不由本策略解决。 |
 
-关联：[召回、真相过滤与有界补窗](README.md#graph-retrieval-live-truth)
+关联：[候选如何变成可用结果](README.md#graph-retrieval-live-truth)
 
-返回业务旅程：[一次知识从提交到可查询 · 查询候选，再按 live truth 投影与预算收敛](../../journeys/j01.md#J01-08)
+返回业务旅程：[一条约定怎样从候选变成搜索结果？ · 查询候选，再按 live truth 投影与预算收敛](../../journeys/j01.md#J01-08)
 
 
 ## 生成的图与逐边依据
@@ -717,26 +709,26 @@ R07仍存在：仓储裸文件查询能命中带行范围sourcePath，但handler
 
 <a id="graph-retrieval-live-truth"></a>
 
-### 召回、真相过滤与有界补窗
+### 候选如何变成可用结果
 
-图 ID：`retrieval-live-truth` · F1 · policy拥有补窗，retriever提供候选，projector从当前知识真相确认身份与过滤；查询不写向量。
+图 ID：`retrieval-live-truth` · F1 · 先按身份去重，再读取当前条目并过滤。如果结果还不够，下一轮可以扩大范围，但不会越过预算。
 
 ```mermaid
 flowchart TD
-accTitle: 召回、真相过滤与有界补窗
-accDescr: policy拥有补窗，retriever提供候选，projector从当前知识真相确认身份与过滤；查询不写向量。
-n0["检索策略<br/>KnowledgeRetrievalPolicy"]
-n1["召回准备<br/>HybridCandidateRetriever"]
-n2["dense与sparse候选"]
-n3["知识投影<br/>KnowledgeTruthProjector"]
-n4["当前知识实体<br/>truth.findByIds"]
-n5["排名稳定/耗尽/预算<br/>否则补窗"]
-n0 e0@-->|"prepare查询会话"| n1
-n0 e1@-->|"collect当前窗口"| n2
-n0 e2@-->|"投影候选与过滤条件"| n3
-n3 e3@-->|"按去重Recipe身份回读"| n4
-n0 e4@-->|"检查排名与预算终态"| n5
-n5 e5@-->|"窗口翻倍但不超预算"| n0
+accTitle: 候选如何变成可用结果
+accDescr: 先按身份去重，再读取当前条目并过滤。如果结果还不够，下一轮可以扩大范围，但不会越过预算。
+n0["检索策略"]
+n1["准备查询"]
+n2["关键词和向量候选"]
+n3["筛选候选"]
+n4["当前知识记录"]
+n5["决定是否继续"]
+n0 e0@-->|"建立会话"| n1
+n0 e1@-->|"取一批候选"| n2
+n0 e2@-->|"提供过滤条件"| n3
+n3 e3@-->|"按条目编号回读"| n4
+n0 e4@-->|"检查排名和预算"| n5
+n5 e5@-->|"预算内扩大范围"| n0
 classDef entry fill:#e1f1ed,stroke:#44796b,color:#173d33
 classDef host fill:#eef0f8,stroke:#7a85a3,color:#303c5c
 classDef store fill:#e5eff7,stroke:#7596b2,color:#243e54
@@ -746,23 +738,23 @@ class n4 store
 
 | 边 ID | 关系 | 源码定位 | 断言关系 | case / 缺口 | 相关旅程步骤 |
 | --- | --- | --- | --- | --- | --- |
-| <a id="e-retrieval-live-truth--RT-01"></a>RT-01 | prepare查询会话 | `src/service/search/KnowledgeRetrieval.ts#KnowledgeRetrievalPolicy` | direct | returns sparse truth when the embedding provider is missing | [J01 · 查询候选，再按 live truth 投影与预算收敛](../../journeys/j01.md#J01-08) |
-| <a id="e-retrieval-live-truth--RT-02"></a>RT-02 | collect当前窗口 | `src/service/search/KnowledgeRetrieval.ts#KnowledgeRetrievalPolicy` | direct | refills beyond an orphan-heavy first window until distinct live truth fills topK | [J01 · 查询候选，再按 live truth 投影与预算收敛](../../journeys/j01.md#J01-08) |
-| <a id="e-retrieval-live-truth--RT-03"></a>RT-03 | 投影候选与过滤条件 | `src/service/search/KnowledgeRetrieval.ts#KnowledgeRetrievalPolicy` | direct | applies authoritative metadata filters before deciding whether to refill | [J01 · 查询候选，再按 live truth 投影与预算收敛](../../journeys/j01.md#J01-08) |
-| <a id="e-retrieval-live-truth--RT-04"></a>RT-04 | 按去重Recipe身份回读 | `src/service/search/KnowledgeRetrieval.ts#KnowledgeTruthProjector` | indirect | refills beyond an orphan-heavy first window until distinct live truth fills topK | [J01 · 查询候选，再按 live truth 投影与预算收敛](../../journeys/j01.md#J01-08) |
-| <a id="e-retrieval-live-truth--RT-05"></a>RT-05 | 检查排名与预算终态 | `src/service/search/KnowledgeRetrieval.ts#KnowledgeRetrievalPolicy` | direct | refills beyond an orphan-heavy first window until distinct live truth fills topK | [J01 · 查询候选，再按 live truth 投影与预算收敛](../../journeys/j01.md#J01-08) |
-| <a id="e-retrieval-live-truth--RT-06"></a>RT-06 | 窗口翻倍但不超预算 | `src/service/search/KnowledgeRetrieval.ts#KnowledgeRetrievalPolicy` | direct | refills beyond an orphan-heavy first window until distinct live truth fills topK | [J01 · 查询候选，再按 live truth 投影与预算收敛](../../journeys/j01.md#J01-08) |
+| <a id="e-retrieval-live-truth--RT-01"></a>RT-01 | 建立会话 | `src/service/search/KnowledgeRetrieval.ts#KnowledgeRetrievalPolicy` | direct | returns sparse truth when the embedding provider is missing | [J01 · 查询候选，再按 live truth 投影与预算收敛](../../journeys/j01.md#J01-08) |
+| <a id="e-retrieval-live-truth--RT-02"></a>RT-02 | 取一批候选 | `src/service/search/KnowledgeRetrieval.ts#KnowledgeRetrievalPolicy` | direct | refills beyond an orphan-heavy first window until distinct live truth fills topK | [J01 · 查询候选，再按 live truth 投影与预算收敛](../../journeys/j01.md#J01-08) |
+| <a id="e-retrieval-live-truth--RT-03"></a>RT-03 | 提供过滤条件 | `src/service/search/KnowledgeRetrieval.ts#KnowledgeRetrievalPolicy` | direct | applies authoritative metadata filters before deciding whether to refill | [J01 · 查询候选，再按 live truth 投影与预算收敛](../../journeys/j01.md#J01-08) |
+| <a id="e-retrieval-live-truth--RT-04"></a>RT-04 | 按条目编号回读 | `src/service/search/KnowledgeRetrieval.ts#KnowledgeTruthProjector` | indirect | refills beyond an orphan-heavy first window until distinct live truth fills topK | [J01 · 查询候选，再按 live truth 投影与预算收敛](../../journeys/j01.md#J01-08) |
+| <a id="e-retrieval-live-truth--RT-05"></a>RT-05 | 检查排名和预算 | `src/service/search/KnowledgeRetrieval.ts#KnowledgeRetrievalPolicy` | direct | refills beyond an orphan-heavy first window until distinct live truth fills topK | [J01 · 查询候选，再按 live truth 投影与预算收敛](../../journeys/j01.md#J01-08) |
+| <a id="e-retrieval-live-truth--RT-06"></a>RT-06 | 预算内扩大范围 | `src/service/search/KnowledgeRetrieval.ts#KnowledgeRetrievalPolicy` | direct | refills beyond an orphan-heavy first window until distinct live truth fills topK | [J01 · 查询候选，再按 live truth 投影与预算收敛](../../journeys/j01.md#J01-08) |
 
 <a id="graph-r3-retrieval-stop-and-degrade"></a>
 
-### 检索中的降级与停止
+### 有一路失败时还能回答吗？
 
-图 ID：`r3-retrieval-stop-and-degrade` · R0 · 区分健康lane继续、truth失败空集、取消抛错与预算有界返回。
+图 ID：`r3-retrieval-stop-and-degrade` · R0 · 一路召回失败时仍可以使用另一路。当前记录无法核对时不交出原始命中，调用方取消则单独终止。
 
 ```mermaid
 flowchart TD
-accTitle: 检索中的降级与停止
-accDescr: 区分健康lane继续、truth失败空集、取消抛错与预算有界返回。
+accTitle: 有一路失败时还能回答吗？
+accDescr: 一路召回失败时仍可以使用另一路。当前记录无法核对时不交出原始命中，调用方取消则单独终止。
 n0["检索请求"]
 n1["dense/sparse收集"]
 n2["健康lane候选"]
@@ -852,9 +844,9 @@ class n4 store
 fallbackReason = 'embed-circuit-open';
 ```
 
-关联：[召回会话与embedding熔断](README.md#m-M11-01) · [召回、真相过滤与有界补窗](README.md#graph-retrieval-live-truth) · 包入口 [@alembic/core](../../data/public-api.json)、[@alembic/core/search](../../data/public-api.json)
+关联：[召回会话与embedding熔断](README.md#m-M11-01) · [候选如何变成可用结果](README.md#graph-retrieval-live-truth) · 包入口 [@alembic/core](../../data/public-api.json)、[@alembic/core/search](../../data/public-api.json)
 
-返回业务旅程：[一次知识从提交到可查询 · 查询候选，再按 live truth 投影与预算收敛](../../journeys/j01.md#J01-08)
+返回业务旅程：[一条约定怎样从候选变成搜索结果？ · 查询候选，再按 live truth 投影与预算收敛](../../journeys/j01.md#J01-08)
 
 断言关系：**indirect**。`test/KnowledgeRetrievalPolicy.test.ts` · `opens the embedding circuit after repeated failures while preserving sparse truth`
 
@@ -881,9 +873,9 @@ expect(third.diagnostics.fallbackReason).toBe('embed-circuit-open');
 const dense = denseResult.status === 'fulfilled' ? denseResult.value : [];
 ```
 
-关联：[召回会话与embedding熔断](README.md#m-M11-01) · [召回、真相过滤与有界补窗](README.md#graph-retrieval-live-truth) · 包入口 [@alembic/core](../../data/public-api.json)、[@alembic/core/search](../../data/public-api.json)
+关联：[召回会话与embedding熔断](README.md#m-M11-01) · [候选如何变成可用结果](README.md#graph-retrieval-live-truth) · 包入口 [@alembic/core](../../data/public-api.json)、[@alembic/core/search](../../data/public-api.json)
 
-返回业务旅程：[一次知识从提交到可查询 · 查询候选，再按 live truth 投影与预算收敛](../../journeys/j01.md#J01-08)
+返回业务旅程：[一条约定怎样从候选变成搜索结果？ · 查询候选，再按 live truth 投影与预算收敛](../../journeys/j01.md#J01-08)
 
 断言关系：**indirect**。`test/KnowledgeRetrievalPolicy.test.ts` · `retains the healthy lane when the %s port throws synchronously`
 
@@ -910,9 +902,9 @@ expect(result.candidates.map((candidate) => candidate.recipeId)).toEqual(['live-
 fallbackReason: `knowledge-truth-failed:${readErrorMessage(error)}`,
 ```
 
-关联：[有界Top-K策略](README.md#m-M11-03) · [召回、真相过滤与有界补窗](README.md#graph-retrieval-live-truth) · 包入口 [@alembic/core](../../data/public-api.json)、[@alembic/core/search](../../data/public-api.json)
+关联：[有界Top-K策略](README.md#m-M11-03) · [候选如何变成可用结果](README.md#graph-retrieval-live-truth) · 包入口 [@alembic/core](../../data/public-api.json)、[@alembic/core/search](../../data/public-api.json)
 
-返回业务旅程：[一次知识从提交到可查询 · 查询候选，再按 live truth 投影与预算收敛](../../journeys/j01.md#J01-08)
+返回业务旅程：[一条约定怎样从候选变成搜索结果？ · 查询候选，再按 live truth 投影与预算收敛](../../journeys/j01.md#J01-08)
 
 断言关系：**none**。本次未定位truth读取失败且确认raw候选不泄出的具体case；源码失败分支明确。
 
@@ -933,9 +925,9 @@ fallbackReason: `knowledge-truth-failed:${readErrorMessage(error)}`,
 request.signal?.throwIfAborted();
 ```
 
-关联：[召回会话与embedding熔断](README.md#m-M11-01) · [召回、真相过滤与有界补窗](README.md#graph-retrieval-live-truth) · 包入口 [@alembic/core](../../data/public-api.json)、[@alembic/core/search](../../data/public-api.json)
+关联：[召回会话与embedding熔断](README.md#m-M11-01) · [候选如何变成可用结果](README.md#graph-retrieval-live-truth) · 包入口 [@alembic/core](../../data/public-api.json)、[@alembic/core/search](../../data/public-api.json)
 
-返回业务旅程：[一次知识从提交到可查询 · 查询候选，再按 live truth 投影与预算收敛](../../journeys/j01.md#J01-08)
+返回业务旅程：[一条约定怎样从候选变成搜索结果？ · 查询候选，再按 live truth 投影与预算收敛](../../journeys/j01.md#J01-08)
 
 断言关系：**indirect**。`test/KnowledgeRetrievalPolicy.test.ts` · `propagates AbortSignal cancellation during candidate collection`
 
@@ -962,9 +954,9 @@ candidate收集时signal取消，拒绝原始reason而不返回正常候选（ne
 ? { fallbackReason: 'candidate-budget-exhausted' }
 ```
 
-关联：[有界Top-K策略](README.md#m-M11-03) · [召回、真相过滤与有界补窗](README.md#graph-retrieval-live-truth) · 包入口 [@alembic/core](../../data/public-api.json)、[@alembic/core/search](../../data/public-api.json)
+关联：[有界Top-K策略](README.md#m-M11-03) · [候选如何变成可用结果](README.md#graph-retrieval-live-truth) · 包入口 [@alembic/core](../../data/public-api.json)、[@alembic/core/search](../../data/public-api.json)
 
-返回业务旅程：[一次知识从提交到可查询 · 查询候选，再按 live truth 投影与预算收敛](../../journeys/j01.md#J01-08)
+返回业务旅程：[一条约定怎样从候选变成搜索结果？ · 查询候选，再按 live truth 投影与预算收敛](../../journeys/j01.md#J01-08)
 
 断言关系：**indirect**。`test/KnowledgeRetrievalPolicy.test.ts` · `reports the budget fallback when a full Top-K remains unstable`
 

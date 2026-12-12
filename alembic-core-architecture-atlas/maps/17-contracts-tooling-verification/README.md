@@ -1,6 +1,6 @@
 ---
 topicId: "17"
-title: 契约、工具与验证
+title: 公共接口与发布验证
 question: 本地能导入，发布后也能用吗？
 compare:
   - id: case-17-1
@@ -79,47 +79,45 @@ risks:
   - 测试/构建/图渲染/浏览器检查是不同验证轴，旧产品测试不能通过重算文档摘要升级为新运行。
 diagrams:
   - id: verification-authority-inputs
-    title: 包边界与层规则的验证输入
+    title: "入口可见和层次合法是两件事"
     viewType: E0
-    description: 图示开发检查的配置输入和结果；不表示这些脚本是Core产品运行链的一部分。
+    description: "包清单说明对外暴露哪些路径，分层规则说明内部模块可以依赖谁。两者分别检查。"
     nodes:
       - id: exports
-        label: package.json exports
+        label: "包导出清单"
         role: contract
         path: package.json
       - id: policy
-        label: public-api-boundary.json
+        label: "公开入口策略"
         role: contract
         path: config/public-api-boundary.json
       - id: classifier
-        label: 正式API分类器
+        label: "入口分类器"
         role: tool
         path: scripts/public-api-boundary-policy.mjs
         symbol: makePublicApiBoundaryClassifier
       - id: apiGate
-        label: check-public-api-boundary
+        label: "核对公开接口"
         role: tool
         path: scripts/check-public-api-boundary.mjs
         symbol: buildReport
       - id: layers
-        label: layer-contract.json
+        label: "分层规则"
         role: contract
         path: config/layer-contract.json
       - id: layerGate
-        label: lint-layer-contract
+        label: "检查层间依赖"
         role: tool
         path: scripts/lint-layer-contract.mjs
         symbol: main
       - id: issues
-        label: |-
-          issues/exitCode
-          验证证据
+        label: "报告问题与退出状态"
         role: evidence
     edges:
       - id: CT-01
         from: policy
         to: classifier
-        label: 加载并验证正式policy
+        label: "载入策略"
         kind: data
         source:
           path: scripts/public-api-boundary-policy.mjs
@@ -131,7 +129,7 @@ diagrams:
       - id: CT-02
         from: exports
         to: apiGate
-        label: 读取真实exports键
+        label: "检查真实导出"
         kind: data
         source:
           path: scripts/check-public-api-boundary.mjs
@@ -143,7 +141,7 @@ diagrams:
       - id: CT-03
         from: classifier
         to: apiGate
-        label: 分类未归属入口
+        label: "核对入口分类"
         kind: data
         source:
           path: scripts/check-public-api-boundary.mjs
@@ -155,7 +153,7 @@ diagrams:
       - id: CT-04
         from: apiGate
         to: issues
-        label: issueCount非零设失败
+        label: "发现问题时失败"
         kind: boundary
         source:
           path: scripts/check-public-api-boundary.mjs
@@ -167,7 +165,7 @@ diagrams:
       - id: CT-05
         from: layers
         to: layerGate
-        label: 载入原层矩阵与子层规则
+        label: "读取允许的方向"
         kind: data
         source:
           path: scripts/lint-layer-contract.mjs
@@ -179,7 +177,7 @@ diagrams:
       - id: CT-06
         from: layerGate
         to: issues
-        label: 报告runtime方向违规
+        label: "报告依赖违规"
         kind: data
         source:
           path: scripts/lint-layer-contract.mjs
@@ -190,9 +188,9 @@ diagrams:
           relation: none
           reason: 源码明确产生违规；未在本次图谱实现中执行产品反例。
   - id: consumer-import-verification
-    title: 消费者import扫描与策略判定
+    title: "外层仓库能使用这个入口吗？"
     viewType: E0
-    description: 该开发工具读取消费者源码与配置，不执行消费者产品业务。
+    description: "扫描工具对照各仓库的使用范围检查真实导入。没有对应仓库时会跳过，跳过不代表已经核验。"
     nodes:
       - id: scan
         label: scanConsumerCoreImports
@@ -287,8 +285,8 @@ diagrams:
           assertionExcerpt: expect(result.issues).toHaveLength(1);
           scenarioKind: positive
   - id: r3-release-readiness-gates
-    title: 从源码与打包清单到发布准备报告
-    description: 开发检查流程：dry-run不是发布；精确export检查、必需资源和政策输入分别形成issues。
+    title: "打包时最后核对什么？"
+    description: "把导出目标与打包清单逐项比对，再合并版本和依赖检查。准备检查通过后，发布仍需另行执行。"
     viewType: E0
     nodes:
       - id: report
@@ -643,7 +641,9 @@ failureModes:
       - .
 ---
 
-调用方先看包的 exports，再查公开入口策略。还要检查构建后打包清单是否带上目标文件。当前 Core 要求 Node.js ≥ 26.13.1，CI 和发布流程都选择 Node 26。Atlas 有独立的构建和验证命令。
+能在工作区找到源码，不代表安装包里有这个入口。接入前要看公开路径、使用规则和真正打进包里的文件。三项检查分别回答不同问题。
+
+当前 Core 要求 Node.js 26.13.1 或更高版本。主应用、Agent 和插件通过包名接入。遇到导入失败，先确认是入口不可用、调用方越界，还是产物缺失。
 
 ## 包入口与层规则是不同合同
 
@@ -799,27 +799,27 @@ release-readiness并不发布。它组合元数据、依赖、必需文件与精
 
 <a id="graph-verification-authority-inputs"></a>
 
-### 包边界与层规则的验证输入
+### 入口可见和层次合法是两件事
 
-图 ID：`verification-authority-inputs` · E0 · 图示开发检查的配置输入和结果；不表示这些脚本是Core产品运行链的一部分。
+图 ID：`verification-authority-inputs` · E0 · 包清单说明对外暴露哪些路径，分层规则说明内部模块可以依赖谁。两者分别检查。
 
 ```mermaid
 flowchart TD
-accTitle: 包边界与层规则的验证输入
-accDescr: 图示开发检查的配置输入和结果；不表示这些脚本是Core产品运行链的一部分。
-n0["package.json exports"]
-n1["public-api-boundary.json"]
-n2["正式API分类器"]
-n3["check-public-api-boundary"]
-n4["layer-contract.json"]
-n5["lint-layer-contract"]
-n6["issues/exitCode<br/>验证证据"]
-n1 e0@-->|"加载并验证正式policy"| n2
-n0 e1@-->|"读取真实exports键"| n3
-n2 e2@-->|"分类未归属入口"| n3
-n3 e3@-->|"issueCount非零设失败"| n6
-n4 e4@-->|"载入原层矩阵与子层规则"| n5
-n5 e5@-->|"报告runtime方向违规"| n6
+accTitle: 入口可见和层次合法是两件事
+accDescr: 包清单说明对外暴露哪些路径，分层规则说明内部模块可以依赖谁。两者分别检查。
+n0["包导出清单"]
+n1["公开入口策略"]
+n2["入口分类器"]
+n3["核对公开接口"]
+n4["分层规则"]
+n5["检查层间依赖"]
+n6["报告问题与退出状态"]
+n1 e0@-->|"载入策略"| n2
+n0 e1@-->|"检查真实导出"| n3
+n2 e2@-->|"核对入口分类"| n3
+n3 e3@-->|"发现问题时失败"| n6
+n4 e4@-->|"读取允许的方向"| n5
+n5 e5@-->|"报告依赖违规"| n6
 classDef entry fill:#e1f1ed,stroke:#44796b,color:#173d33
 classDef host fill:#eef0f8,stroke:#7a85a3,color:#303c5c
 classDef store fill:#e5eff7,stroke:#7596b2,color:#243e54
@@ -828,23 +828,23 @@ classDef error fill:#fff0d9,stroke:#b68a3a,color:#634d29
 
 | 边 ID | 关系 | 源码定位 | 断言关系 | case / 缺口 | 相关旅程步骤 |
 | --- | --- | --- | --- | --- | --- |
-| <a id="e-verification-authority-inputs--CT-01"></a>CT-01 | 加载并验证正式policy | `scripts/public-api-boundary-policy.mjs#loadPublicApiBoundaryPolicy` | none | PublicApiInventory直接测试正式classifier，但未调用check-public-api-boundary.buildReport；相近投影断言不能冒充此脚本调用边的间接覆盖。 |  |
-| <a id="e-verification-authority-inputs--CT-02"></a>CT-02 | 读取真实exports键 | `scripts/check-public-api-boundary.mjs#buildReport` | none | PublicApiInventory直接测试正式classifier，但未调用check-public-api-boundary.buildReport；相近投影断言不能冒充此脚本调用边的间接覆盖。 |  |
-| <a id="e-verification-authority-inputs--CT-03"></a>CT-03 | 分类未归属入口 | `scripts/check-public-api-boundary.mjs#buildReport` | none | PublicApiInventory直接测试正式classifier，但未调用check-public-api-boundary.buildReport；相近投影断言不能冒充此脚本调用边的间接覆盖。 |  |
-| <a id="e-verification-authority-inputs--CT-04"></a>CT-04 | issueCount非零设失败 | `scripts/check-public-api-boundary.mjs#main` | none | 源码确定检查退出逻辑；本页没有新执行CLI，也没有把inventory unit case冒充CLI失败路径测试。 |  |
-| <a id="e-verification-authority-inputs--CT-05"></a>CT-05 | 载入原层矩阵与子层规则 | `scripts/lint-layer-contract.mjs#main` | none | 配置输入由源码锚定；本次不新增或执行产品layer门。 |  |
-| <a id="e-verification-authority-inputs--CT-06"></a>CT-06 | 报告runtime方向违规 | `scripts/lint-layer-contract.mjs#main` | none | 源码明确产生违规；未在本次图谱实现中执行产品反例。 |  |
+| <a id="e-verification-authority-inputs--CT-01"></a>CT-01 | 载入策略 | `scripts/public-api-boundary-policy.mjs#loadPublicApiBoundaryPolicy` | none | PublicApiInventory直接测试正式classifier，但未调用check-public-api-boundary.buildReport；相近投影断言不能冒充此脚本调用边的间接覆盖。 |  |
+| <a id="e-verification-authority-inputs--CT-02"></a>CT-02 | 检查真实导出 | `scripts/check-public-api-boundary.mjs#buildReport` | none | PublicApiInventory直接测试正式classifier，但未调用check-public-api-boundary.buildReport；相近投影断言不能冒充此脚本调用边的间接覆盖。 |  |
+| <a id="e-verification-authority-inputs--CT-03"></a>CT-03 | 核对入口分类 | `scripts/check-public-api-boundary.mjs#buildReport` | none | PublicApiInventory直接测试正式classifier，但未调用check-public-api-boundary.buildReport；相近投影断言不能冒充此脚本调用边的间接覆盖。 |  |
+| <a id="e-verification-authority-inputs--CT-04"></a>CT-04 | 发现问题时失败 | `scripts/check-public-api-boundary.mjs#main` | none | 源码确定检查退出逻辑；本页没有新执行CLI，也没有把inventory unit case冒充CLI失败路径测试。 |  |
+| <a id="e-verification-authority-inputs--CT-05"></a>CT-05 | 读取允许的方向 | `scripts/lint-layer-contract.mjs#main` | none | 配置输入由源码锚定；本次不新增或执行产品layer门。 |  |
+| <a id="e-verification-authority-inputs--CT-06"></a>CT-06 | 报告依赖违规 | `scripts/lint-layer-contract.mjs#main` | none | 源码明确产生违规；未在本次图谱实现中执行产品反例。 |  |
 
 <a id="graph-consumer-import-verification"></a>
 
-### 消费者import扫描与策略判定
+### 外层仓库能使用这个入口吗？
 
-图 ID：`consumer-import-verification` · E0 · 该开发工具读取消费者源码与配置，不执行消费者产品业务。
+图 ID：`consumer-import-verification` · E0 · 扫描工具对照各仓库的使用范围检查真实导入。没有对应仓库时会跳过，跳过不代表已经核验。
 
 ```mermaid
 flowchart TD
-accTitle: 消费者import扫描与策略判定
-accDescr: 该开发工具读取消费者源码与配置，不执行消费者产品业务。
+accTitle: 外层仓库能使用这个入口吗？
+accDescr: 扫描工具对照各仓库的使用范围检查真实导入。没有对应仓库时会跳过，跳过不代表已经核验。
 n0["scanConsumerCoreImports"]
 n1["提取文件中的Core imports"]
 n2["analyzeReferences"]
@@ -869,14 +869,14 @@ classDef error fill:#fff0d9,stroke:#b68a3a,color:#634d29
 
 <a id="graph-r3-release-readiness-gates"></a>
 
-### 从源码与打包清单到发布准备报告
+### 打包时最后核对什么？
 
-图 ID：`r3-release-readiness-gates` · E0 · 开发检查流程：dry-run不是发布；精确export检查、必需资源和政策输入分别形成issues。
+图 ID：`r3-release-readiness-gates` · E0 · 把导出目标与打包清单逐项比对，再合并版本和依赖检查。准备检查通过后，发布仍需另行执行。
 
 ```mermaid
 flowchart TD
-accTitle: 从源码与打包清单到发布准备报告
-accDescr: 开发检查流程：dry-run不是发布；精确export检查、必需资源和政策输入分别形成issues。
+accTitle: 打包时最后核对什么？
+accDescr: 把导出目标与打包清单逐项比对，再合并版本和依赖检查。准备检查通过后，发布仍需另行执行。
 n0["buildReport读取package/lock/git"]
 n1["npm pack dry-run清单"]
 n2["metadata与本地依赖检查"]

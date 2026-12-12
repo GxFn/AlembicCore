@@ -1,8 +1,27 @@
 ---
 topicId: "14"
-title: 维护与提案
-question: 暂存期到了，约定就发布了吗？
+title: 知识维护与提案
+question: 提案显示已执行，正文一定更新了吗？
 compare:
+  - id: case-14-2
+    title: 提案处理完，超时时间真的变了吗？
+    choices:
+      - when: 正文修改成功
+        result: 条目进入暂存，记录改动字段
+        why: 补丁成功且状态转换完成后，执行器记录修改过的字段。此时新的约定还要经过暂存期。
+        edge: proposal-update-and-failure/PR-09
+      - when: 普通更新没有改动
+        result: 仍可能显示已执行
+        why: 普通更新允许跳过补丁。回到已发布状态后，提案处理结束，但超时时间可以保持原样。
+        edge: proposal-update-and-failure/PR-06
+      - when: 合并没有改动
+        result: 合并提案被拒绝
+        why: 合并的目的就是改变正文。没有可用修改时，目标条目恢复已发布状态，提案会记为拒绝。
+        edge: proposal-update-and-failure/PR-08
+      - when: 写入补丁时抛错
+        result: 先读回正文，再判断改动
+        why: "执行器捕获异常后返回空结果，普通更新可能继续走跳过分支。抛错前也可能已有部分写入。按条目 ID 核对文件和数据库，不能只看提案状态。"
+        edge: proposal-update-and-failure/PR-04
   - id: case-14-1
     title: 暂存条目的下一步是什么？
     choices:
@@ -14,6 +33,10 @@ compare:
         result: 尝试回退
         why: 按明确的复核失败结果走回退流程。要以实际状态转换结果为准。
         edge: r3-staging-two-phase-effects/L3-E3
+      - when: 没有复核结论
+        result: 符合条件时仍可尝试晋级
+        why: 已到期且允许自动处理时，只有明确的失败结论才会触发回退。没有结论的条目仍需通过状态转换和检索检查。
+        edge: r3-staging-two-phase-effects/L3-E4
       - when: 发布信息写入失败
         result: 检查已经保存的状态
         why: 前一步的状态变更不会随这次失败自动撤回。先读回状态，再处理缺失的发布信息。
@@ -57,46 +80,43 @@ risks:
   - 生命周期审计记录失败仅warn，返回event不能作为耐久审计成功凭据。
 diagrams:
   - id: proposal-update-and-failure
-    title: update提案与被吞掉的补丁失败
+    title: 一次更新会走向哪里？
     viewType: R0
-    description: 状态门通过后尝试结构化补丁；成功到staging，普通无patch/被吞异常到active并可能executed，R09明确标出。
+    description: 先把条目标为演化中，再尝试补丁。成功写入后申请转为暂存。没有可用补丁时申请恢复已发布状态。两条路径都要等状态转换成功，才能继续记录提案结果。
     nodes:
       - id: executor
-        label: |-
-          ProposalExecutor
-          update执行
+        label: 普通更新或合并
         role: coordinator
         path: src/service/sustain/ProposalExecutor.ts
         symbol: ProposalExecutor
       - id: evolving
-        label: 生命周期evolving
+        label: 演化中
         role: state
       - id: patcher
-        label: |-
-          ContentPatcher
-          结构化补丁
+        label: 尝试修改正文
         role: service
         path: src/service/sustain/ContentPatcher.ts
         symbol: ContentPatcher
       - id: staging
-        label: 成功后staging
+        label: 进入暂存
         role: state
       - id: "null"
-        label: |-
-          补丁异常被捕获
-          返回null（R09）
+        label: 记录异常
         role: failure
       - id: active
-        label: 回active
+        label: 恢复已发布状态
         role: state
       - id: done
-        label: proposal.executed
+        label: 提案已执行
         role: persistence
+      - id: refused
+        label: 合并被拒绝
+        role: failure
     edges:
       - id: PR-01
         from: executor
         to: evolving
-        label: 先请求evolving转移
+        label: 允许更新
         kind: call
         source:
           path: src/service/sustain/ProposalExecutor.ts
@@ -111,9 +131,9 @@ diagrams:
           assertionExcerpt: expect(proposalRepo.findById('ep-usage')?.status).toBe('executed');
           scenarioKind: positive
       - id: PR-02
-        from: executor
+        from: evolving
         to: patcher
-        label: 实际调用applyProposal
+        label: 状态转换后
         kind: call
         source:
           path: src/service/sustain/ProposalExecutor.ts
@@ -125,7 +145,7 @@ diagrams:
       - id: PR-03
         from: patcher
         to: staging
-        label: patchResult.success选择staging
+        label: 修改成功
         kind: state
         source:
           path: src/service/sustain/ProposalExecutor.ts
@@ -137,20 +157,19 @@ diagrams:
       - id: PR-04
         from: patcher
         to: "null"
-        label: catch所有错误后返回null
+        label: 修改抛错
         kind: recovery
         source:
           path: src/service/sustain/ProposalExecutor.ts
           symbol: ProposalExecutor
-          excerpt: "`[ProposalExecutor] ContentPatcher failed for proposal ${proposal.id}: ${err instanceof
-            Error ? err.message : String(err)}`"
+          excerpt: "`[ProposalExecutor] ContentPatcher failed for proposal ${proposal.id}: ${err instanceof Error ? err.message : String(err)}`"
         test:
           relation: none
           reason: R09的文件持久化异常被吞掉是已复现缺陷；既有产品case未覆盖此路径，不能用普通no-op测试当作异常成功证据。
       - id: PR-05
         from: "null"
         to: active
-        label: null选择回active
+        label: 未取得成功结果
         kind: state
         source:
           path: src/service/sustain/ProposalExecutor.ts
@@ -162,7 +181,7 @@ diagrams:
       - id: PR-06
         from: active
         to: done
-        label: 普通update按旧no-op语义executed
+        label: 普通更新允许跳过
         kind: state
         source:
           path: src/service/sustain/ProposalExecutor.ts
@@ -171,40 +190,79 @@ diagrams:
         test:
           relation: none
           reason: R09的文件持久化异常被吞掉是已复现缺陷；既有产品case未覆盖此路径，不能用普通no-op测试当作异常成功证据。
+      - id: PR-07
+        from: patcher
+        to: active
+        label: 没有可用的修改
+        kind: state
+        source:
+          path: src/service/sustain/ProposalExecutor.ts
+          symbol: ProposalExecutor
+          excerpt: "const nextState = patchResult?.success ? 'staging' : 'active';"
+        test: &a1
+          relation: indirect
+          path: test/ProposalExecutorBounding.test.ts
+          caseTitle: "U5 #3 退伪成功：consolidation 提案空 suggestedChanges → rejected（非 executed+reverted）"
+          anchorSymbol: executor
+          assertedBehavior: 没有可用补丁时，合并提案被拒绝，目标条目回到已发布状态。
+          assertionExcerpt: expect(proposalRepo.findById('ep-merge-empty')?.status).toBe('rejected');
+          scenarioKind: negative
+      - id: PR-08
+        from: active
+        to: refused
+        label: 合并必须有改动
+        kind: state
+        source:
+          path: src/service/sustain/ProposalExecutor.ts
+          symbol: ProposalExecutor
+          excerpt: "'no applicable merge patch (empty/unstructured suggestedChanges)'"
+        test: *a1
+      - id: PR-09
+        from: staging
+        to: done
+        label: 记录已修改的字段
+        kind: state
+        source:
+          path: src/service/sustain/ProposalExecutor.ts
+          symbol: ProposalExecutor
+          excerpt: this.#repo.markExecuted(proposal.id, `patched=[${patchResult.fieldsPatched.join(',')}]`);
+        test:
+          relation: none
+          reason: 此分支依据提案执行器中的具体写入语句，普通更新用例没有单独断言字段清单。
   - id: r3-staging-two-phase-effects
-    title: staging晋级、复核与分段发布
-    description: 真实active转移和发布元数据是两个写入阶段，失败恢复不能假设跨阶段回滚。
+    title: 暂存期结束后，发布还差哪一步？
+    description: 到期并允许自动晋级的条目才进入复核分支。状态先保存，发布人和发布时间随后写入。第二次写入失败，第一次变更仍保留。
     viewType: R0
     nodes:
       - id: sweep
-        label: 宿主显式checkAndPromote
+        label: 检查暂存条目
         role: boundary
       - id: waiting
-        label: 未到期/非auto/缺执行器
+        label: 继续等待
         role: state
       - id: fail
-        label: 复核fail
+        label: 复核未通过
         role: failure
       - id: pending
-        label: rollback到pending
+        label: 退回待审核
         role: state
       - id: transition
-        label: 状态机readiness/合法表
+        label: 检查发布条件
         role: service
       - id: active
-        label: active已持久化
+        label: 状态已保存
         role: persistence
       - id: metadata
-        label: 发布元数据另行写入
+        label: 写发布人与时间
         role: effect
       - id: partial
-        label: 第二段失败：需重读修复
+        label: 核对已保存的状态
         role: failure
     edges:
       - id: L3-E1
         from: sweep
         to: waiting
-        label: 条件不满足保留waiting
+        label: 不符合晋级条件
         kind: state
         source:
           path: src/service/sustain/StagingManager.ts
@@ -221,7 +279,7 @@ diagrams:
       - id: L3-E2
         from: sweep
         to: fail
-        label: 消费明确fail结论
+        label: 到期且允许自动处理
         kind: state
         source:
           path: src/service/sustain/StagingManager.ts
@@ -230,8 +288,7 @@ diagrams:
         test:
           relation: indirect
           path: test/StagingManager.test.ts
-          caseTitle: review outcome fail rolls a due auto-approvable entry back to pending instead of
-            promoting
+          caseTitle: review outcome fail rolls a due auto-approvable entry back to pending instead of promoting
           anchorSymbol: stagingManager
           assertedBehavior: 同case登记fail/pass，fail到期回pending，pass和缺复核按兼容路径到active
           assertionExcerpt: expect(result.rolledBack.map((entry) => entry.id)).toEqual([failing.id]);
@@ -239,7 +296,7 @@ diagrams:
       - id: L3-E3
         from: fail
         to: pending
-        label: 到期尝试rollback
+        label: 回退成功
         kind: call
         source:
           path: src/service/sustain/StagingManager.ts
@@ -248,8 +305,7 @@ diagrams:
         test:
           relation: indirect
           path: test/StagingManager.test.ts
-          caseTitle: review outcome fail rolls a due auto-approvable entry back to pending instead of
-            promoting
+          caseTitle: review outcome fail rolls a due auto-approvable entry back to pending instead of promoting
           anchorSymbol: stagingManager
           assertedBehavior: 同case登记fail/pass，fail到期回pending，pass和缺复核按兼容路径到active
           assertionExcerpt: expect(result.rolledBack.map((entry) => entry.id)).toEqual([failing.id]);
@@ -257,7 +313,7 @@ diagrams:
       - id: L3-E4
         from: sweep
         to: transition
-        label: 合格项请求active
+        label: 允许尝试晋级
         kind: call
         source:
           path: src/service/sustain/StagingManager.ts
@@ -274,7 +330,7 @@ diagrams:
       - id: L3-E5
         from: transition
         to: active
-        label: 状态/时钟一并持久化
+        label: 状态转换成功
         kind: call
         source:
           path: src/service/sustain/LifecycleStateMachine.ts
@@ -291,7 +347,7 @@ diagrams:
       - id: L3-E6
         from: active
         to: metadata
-        label: 转移成功才写publish metadata
+        label: 另一次写入
         kind: state
         source:
           path: src/service/sustain/StagingManager.ts
@@ -308,7 +364,7 @@ diagrams:
       - id: L3-E7
         from: metadata
         to: partial
-        label: 第二段reject向宿主传播，无rollback
+        label: 写入失败
         kind: recovery
         source:
           path: src/service/sustain/StagingManager.ts
@@ -317,6 +373,18 @@ diagrams:
         test:
           relation: none
           reason: 无同case失败注入；根据await后无catch/rollback的调用链声明边界。
+      - id: L3-E8
+        from: fail
+        to: transition
+        label: "没有完成回退"
+        kind: call
+        source:
+          path: src/service/sustain/StagingManager.ts
+          symbol: StagingManager
+          excerpt: const promoted = await this.#promote(entry);
+        test:
+          relation: none
+          reason: 回退若返回 false 而非抛错，循环仍会尝试晋级，最终结果由当前状态与发布条件决定。
 configPaths:
   - package.json
   - tsconfig.json
@@ -617,35 +685,38 @@ failureModes:
       - ./sustain
 ---
 
-暂存给复核留出时间。晋级时仍要看复核结论和检索条件。状态与时钟会先持久化，发布人和时间等信息随后写入。排查时要辨认失败发生在哪一次写入。
+不一定。比如有人提议把“设置超时”改成“设置 5 秒超时”。提案的处理结果、知识条目的状态和文件里的文字分别保存。即使提案已执行，正文仍可能是旧版本。
 
-## 维护输入与确定性决策
+先看实际保存的文字，再看条目当前状态，最后核对提案的处理记录。普通更新允许没有内容变化，合并提案却必须真的产生修改。
 
-`@alembic/core/sustain`和`@alembic/core/evolution`提供知识维护原语。ConsolidationAdvisor在生产前比较内容、trigger与相似度并给create/merge/reorganize/insufficient建议；普通路径有候选上限，strict accepted-corpus入口使用调用方认证的完整集合，不能沿用普通30条启发式分母。RecipeImpactPlanner把added/modified/deleted diff和source-ref桥投射为受影响Recipe，区分来源全丢、部分丢失与内容漂移。GitDiffCheckpointService只在成功routed/catch-up-routed或显式reset后推进baseline，失败/截断保留旧范围。
+## 一项维护工作，三类记录
 
-## 状态、提案与写入
+| 记录 | 它回答什么 | 怎样核实 |
+| --- | --- | --- |
+| 提案 | 这次请求如何处理？ | 查看执行、拒绝和跳过原因 |
+| 知识条目 | 现在处于哪一阶段？ | 读回状态和暂存期限 |
+| 正文 | 超时值真的变了吗？ | 打开同一条目的 Markdown 并对照数据库记录 |
 
-ProposalGateway接收valid/update/deprecate；高置信deprecate可先尝试状态转移，guard拒绝则留提案。ProposalExecutor由信号、人工executeOne或有界checkAndExecute驱动，观察窗口、usage、false-positive和状态门控制执行；manual与drift修复豁免范围不同。inFlight集合阻止自身lifecycle信号造成再入。update主链是active→evolving→ContentPatcher→staging；没有可应用patch时回active，consolidation空patch要reject。
+## 为什么回退也要看结果
 
-ContentPatcher仅解析结构化白名单修改，支持replace/append/section/array等操作，保留before/after快照；正文与canonical reasoning先经persistKnowledgeUpdate文件优先落地，然后重建source-ref桥。桥表更新是后续效果，不能画成同一个事务。LifecycleStateMachine核对六态合法表，转active时检查retrieval readiness，合并时钟后持久化，再记transition事件和发lifecycle信号。审计写失败可能只warn，返回event对象不等于耐久审计已经成功。
+复核失败后，管理器会尝试把条目退回待审核。回退成功就结束本次处理。如果条目已不存在或已离开暂存状态，回退会返回 false，循环仍会尝试晋级。状态机还会检查当前状态和检索条件，尝试晋级并不保证发布。
 
-## 时限与失败边界
+## 提案之后还要看什么
 
-StagingManager到期时处理复核；缺复核仍沿既有兼容语义自动晋级，不能把缺报告解释为必然阻断。timeout扫描共享cap，evolving七天回active，pending/decaying三十天deprecated，恢复active仍过readiness。DecayDetector、RedundancyAnalyzer和EnhancementSuggester提供评分或建议，不能替代宿主语义审阅或擅自删除知识。
-
-R09仍存在：#tryApplyPatch捕获ContentPatcher异常后返回null，普通非consolidation update把它当无patch回active并标executed。真实FileWriteError会因此被报告为完成；合法no-op兼容语义与持久化失败必须区分。此页把该错误分叉单独画出，未实施修复。Main的KnowledgeEvolutionModule确实装配executor、lifecycle和patcher，本轮仅复核调用与既有测试，没有重新执行产品测试。
-
-## 视图与术语
-
-本页手工图描述已核对的关系与关键分叉；F1 也承担所列调用范围的业务纵切（V0）阅读，不能推出未画出的宿主自动调度。F0 文件依赖精选由同页选择集和 TypeScript 导入图生成，不是运行时轨迹。S0/R0 只描述正文指定的 owner、状态和恢复前提。公开 API、全部文件及变更影响见阅读器的对应入口。
-
-`source` 为代码来源，`direct` 为直接绑定调用及断言，`indirect` 为经 helper/fixture 或间接行为的断言，`none` 为明确未覆盖。正文中的“宿主”指真实外层装配，不属于 Core 内部运行时。
-
-## 模块协作与恢复边界深化
-
-维护流程有三种时间：stagingDeadline、生命周期enteredAt/创建时钟、proposal观察窗口，不能把它们混成单一过期任务。StagingManager登记宿主复核，不执行概率性判断；到期autoApprovable才尝试晋级，fail复核成功回滚pending，而pass和缺复核维持兼容晋级。晋级调用状态机先写active，之后另写发布元数据，这个分段意味着第二段异常时不能只重扫staging并期望自动补齐。LifecycleStateMachine将状态写入与审计/信号分开，事件失败只warn，状态不回滚。timeout按扫描行数共享预算，staging由另一路管理，返回checked/timedOut不表示整个队列清空。内容补丁仍受R09吞异常问题影响；本轮深化只陈述现有行为和恢复责任，不修产品。
+正文和理由先通过知识服务保存，来源引用随后更新。若第二步失败，正文可能已经改变。检查提案时要分别核对修改的字段、条目状态和来源引用。
 
 <!-- atlas:generated:start -->
+
+<a id="case-14-2"></a>
+
+## 情境对照 · 提案处理完，超时时间真的变了吗？
+
+| 条件 | 结果 | 如何理解 | 依据 |
+| --- | --- | --- | --- |
+| 正文修改成功 | 条目进入暂存，记录改动字段 | 补丁成功且状态转换完成后，执行器记录修改过的字段。此时新的约定还要经过暂存期。 | [PR-09](#e-proposal-update-and-failure--PR-09) |
+| 普通更新没有改动 | 仍可能显示已执行 | 普通更新允许跳过补丁。回到已发布状态后，提案处理结束，但超时时间可以保持原样。 | [PR-06](#e-proposal-update-and-failure--PR-06) |
+| 合并没有改动 | 合并提案被拒绝 | 合并的目的就是改变正文。没有可用修改时，目标条目恢复已发布状态，提案会记为拒绝。 | [PR-08](#e-proposal-update-and-failure--PR-08) |
+| 写入补丁时抛错 | 先读回正文，再判断改动 | 执行器捕获异常后返回空结果，普通更新可能继续走跳过分支。抛错前也可能已有部分写入。按条目 ID 核对文件和数据库，不能只看提案状态。 | [PR-04](#e-proposal-update-and-failure--PR-04) |
 
 <a id="case-14-1"></a>
 
@@ -655,6 +726,7 @@ R09仍存在：#tryApplyPatch捕获ContentPatcher异常后返回null，普通非
 | --- | --- | --- | --- |
 | 晋级条件未满足 | 继续等待 | 条目留在等待集合，仍需满足对应的时间和检索条件。 | [L3-E1](#e-r3-staging-two-phase-effects--L3-E1) |
 | 复核失败且已到期 | 尝试回退 | 按明确的复核失败结果走回退流程。要以实际状态转换结果为准。 | [L3-E3](#e-r3-staging-two-phase-effects--L3-E3) |
+| 没有复核结论 | 符合条件时仍可尝试晋级 | 已到期且允许自动处理时，只有明确的失败结论才会触发回退。没有结论的条目仍需通过状态转换和检索检查。 | [L3-E4](#e-r3-staging-two-phase-effects--L3-E4) |
 | 发布信息写入失败 | 检查已经保存的状态 | 前一步的状态变更不会随这次失败自动撤回。先读回状态，再处理缺失的发布信息。 | [L3-E7](#e-r3-staging-two-phase-effects--L3-E7) |
 
 ## 功能单元与调用接缝
@@ -676,9 +748,9 @@ R09仍存在：#tryApplyPatch捕获ContentPatcher异常后返回null，普通非
 | 状态与副作用 | 状态与时钟文件优先提交；之后审计event/发signal |
 | 能力边界 | 活跃readiness失败不回退直接updateLifecycle；事件对象返回不证明eventRepo已写成功。 |
 
-关联：[staging晋级、复核与分段发布](README.md#graph-r3-staging-two-phase-effects) · [L3-ILLEGAL · 实体不存在或from→to不在六态表](README.md#f-L3-ILLEGAL) · [L3-READINESS · 非guard知识转active时readiness.ready=false](README.md#f-L3-READINESS) · [L3-AUDIT · 状态持久化后eventRepo.record失败](README.md#f-L3-AUDIT) · 包入口 [@alembic/core](../../data/public-api.json)、[@alembic/core/evolution](../../data/public-api.json)、[@alembic/core/sustain](../../data/public-api.json)
+关联：[暂存期结束后，发布还差哪一步？](README.md#graph-r3-staging-two-phase-effects) · [L3-ILLEGAL · 实体不存在或from→to不在六态表](README.md#f-L3-ILLEGAL) · [L3-READINESS · 非guard知识转active时readiness.ready=false](README.md#f-L3-READINESS) · [L3-AUDIT · 状态持久化后eventRepo.record失败](README.md#f-L3-AUDIT) · 包入口 [@alembic/core](../../data/public-api.json)、[@alembic/core/evolution](../../data/public-api.json)、[@alembic/core/sustain](../../data/public-api.json)
 
-返回业务旅程：[一次知识从提交到可查询 · 显式检查 readiness 并执行合法发布/晋级](../../journeys/j01.md#J01-06)
+返回业务旅程：[一条约定怎样从候选变成搜索结果？ · 显式检查 readiness 并执行合法发布/晋级](../../journeys/j01.md#J01-06)
 
 <a id="m-M14-02" class="stable-anchor"></a>
 <a id="staging进入与复核记录" class="stable-anchor"></a>
@@ -712,9 +784,9 @@ R09仍存在：#tryApplyPatch捕获ContentPatcher异常后返回null，普通非
 | 状态与副作用 | 先转active，再单独写publishedAt/publishedBy/清deadline |
 | 能力边界 | 两段写入非原子；未配置状态机只能waiting；缺复核仍遵循既有自动晋级兼容语义。 |
 
-关联：[staging晋级、复核与分段发布](README.md#graph-r3-staging-two-phase-effects) · [L3-REVIEW-FAIL · 到期autoApprovable条目有fail复核](README.md#f-L3-REVIEW-FAIL) · [L3-NO-EXECUTOR · 到期候选但未注入lifecycle，或transition返回success=false](README.md#f-L3-NO-EXECUTOR) · [L3-PUBLISH-METADATA · active转移已成功，后续staging-publish-metadata写失败](README.md#f-L3-PUBLISH-METADATA) · 包入口 [@alembic/core](../../data/public-api.json)、[@alembic/core/evolution](../../data/public-api.json)、[@alembic/core/sustain](../../data/public-api.json)
+关联：[暂存期结束后，发布还差哪一步？](README.md#graph-r3-staging-two-phase-effects) · [L3-REVIEW-FAIL · 到期autoApprovable条目有fail复核](README.md#f-L3-REVIEW-FAIL) · [L3-NO-EXECUTOR · 到期候选但未注入lifecycle，或transition返回success=false](README.md#f-L3-NO-EXECUTOR) · [L3-PUBLISH-METADATA · active转移已成功，后续staging-publish-metadata写失败](README.md#f-L3-PUBLISH-METADATA) · 包入口 [@alembic/core](../../data/public-api.json)、[@alembic/core/evolution](../../data/public-api.json)、[@alembic/core/sustain](../../data/public-api.json)
 
-返回业务旅程：[一次知识从提交到可查询 · 显式检查 readiness 并执行合法发布/晋级](../../journeys/j01.md#J01-06)
+返回业务旅程：[一条约定怎样从候选变成搜索结果？ · 显式检查 readiness 并执行合法发布/晋级](../../journeys/j01.md#J01-06)
 
 <a id="m-M14-04" class="stable-anchor"></a>
 <a id="中间态timeout扫描" class="stable-anchor"></a>
@@ -757,69 +829,78 @@ R09仍存在：#tryApplyPatch捕获ContentPatcher异常后返回null，普通非
 
 <a id="graph-proposal-update-and-failure"></a>
 
-### update提案与被吞掉的补丁失败
+### 一次更新会走向哪里？
 
-图 ID：`proposal-update-and-failure` · R0 · 状态门通过后尝试结构化补丁；成功到staging，普通无patch/被吞异常到active并可能executed，R09明确标出。
+图 ID：`proposal-update-and-failure` · R0 · 先把条目标为演化中，再尝试补丁。成功写入后申请转为暂存。没有可用补丁时申请恢复已发布状态。两条路径都要等状态转换成功，才能继续记录提案结果。
 
 ```mermaid
 flowchart TD
-accTitle: update提案与被吞掉的补丁失败
-accDescr: 状态门通过后尝试结构化补丁；成功到staging，普通无patch/被吞异常到active并可能executed，R09明确标出。
-n0["ProposalExecutor<br/>update执行"]
-n1["生命周期evolving"]
-n2["ContentPatcher<br/>结构化补丁"]
-n3["成功后staging"]
-n4["补丁异常被捕获<br/>返回null（R09）"]
-n5["回active"]
-n6["proposal.executed"]
-n0 e0@-->|"先请求evolving转移"| n1
-n0 e1@-->|"实际调用applyProposal"| n2
-n2 e2@-->|"patchResult.success选择staging"| n3
-n2 e3@-->|"catch所有错误后返回null"| n4
-n4 e4@-->|"null选择回active"| n5
-n5 e5@-->|"普通update按旧no-op语义executed"| n6
+accTitle: 一次更新会走向哪里？
+accDescr: 先把条目标为演化中，再尝试补丁。成功写入后申请转为暂存。没有可用补丁时申请恢复已发布状态。两条路径都要等状态转换成功，才能继续记录提案结果。
+n0["普通更新或合并"]
+n1["演化中"]
+n2["尝试修改正文"]
+n3["进入暂存"]
+n4["记录异常"]
+n5["恢复已发布状态"]
+n6["提案已执行"]
+n7["合并被拒绝"]
+n0 e0@-->|"允许更新"| n1
+n1 e1@-->|"状态转换后"| n2
+n2 e2@-->|"修改成功"| n3
+n2 e3@-->|"修改抛错"| n4
+n4 e4@-->|"未取得成功结果"| n5
+n5 e5@-->|"普通更新允许跳过"| n6
+n2 e6@-->|"没有可用的修改"| n5
+n5 e7@-->|"合并必须有改动"| n7
+n3 e8@-->|"记录已修改的字段"| n6
 classDef entry fill:#e1f1ed,stroke:#44796b,color:#173d33
 classDef host fill:#eef0f8,stroke:#7a85a3,color:#303c5c
 classDef store fill:#e5eff7,stroke:#7596b2,color:#243e54
 classDef error fill:#fff0d9,stroke:#b68a3a,color:#634d29
 class n4 error
 class n6 store
+class n7 error
 ```
 
 | 边 ID | 关系 | 源码定位 | 断言关系 | case / 缺口 | 相关旅程步骤 |
 | --- | --- | --- | --- | --- | --- |
-| <a id="e-proposal-update-and-failure--PR-01"></a>PR-01 | 先请求evolving转移 | `src/service/sustain/ProposalExecutor.ts#ProposalExecutor` | indirect | cap 模式不破坏正常流转：合格 update（有 usage）经 transition 执行 |  |
-| <a id="e-proposal-update-and-failure--PR-02"></a>PR-02 | 实际调用applyProposal | `src/service/sustain/ProposalExecutor.ts#ProposalExecutor` | none | 边的调用由源码确认；当前选取的executor正例允许no-op，不能冒充已成功执行具体patch断言。 |  |
-| <a id="e-proposal-update-and-failure--PR-03"></a>PR-03 | patchResult.success选择staging | `src/service/sustain/ProposalExecutor.ts#ProposalExecutor` | none | 源码明确选择分支；本图未指定assert staging且核对内容的同一executor集成case。 |  |
-| <a id="e-proposal-update-and-failure--PR-04"></a>PR-04 | catch所有错误后返回null | `src/service/sustain/ProposalExecutor.ts#ProposalExecutor` | none | R09的文件持久化异常被吞掉是已复现缺陷；既有产品case未覆盖此路径，不能用普通no-op测试当作异常成功证据。 |  |
-| <a id="e-proposal-update-and-failure--PR-05"></a>PR-05 | null选择回active | `src/service/sustain/ProposalExecutor.ts#ProposalExecutor` | none | R09的文件持久化异常被吞掉是已复现缺陷；既有产品case未覆盖此路径，不能用普通no-op测试当作异常成功证据。 |  |
-| <a id="e-proposal-update-and-failure--PR-06"></a>PR-06 | 普通update按旧no-op语义executed | `src/service/sustain/ProposalExecutor.ts#ProposalExecutor` | none | R09的文件持久化异常被吞掉是已复现缺陷；既有产品case未覆盖此路径，不能用普通no-op测试当作异常成功证据。 |  |
+| <a id="e-proposal-update-and-failure--PR-01"></a>PR-01 | 允许更新 | `src/service/sustain/ProposalExecutor.ts#ProposalExecutor` | indirect | cap 模式不破坏正常流转：合格 update（有 usage）经 transition 执行 |  |
+| <a id="e-proposal-update-and-failure--PR-02"></a>PR-02 | 状态转换后 | `src/service/sustain/ProposalExecutor.ts#ProposalExecutor` | none | 边的调用由源码确认；当前选取的executor正例允许no-op，不能冒充已成功执行具体patch断言。 |  |
+| <a id="e-proposal-update-and-failure--PR-03"></a>PR-03 | 修改成功 | `src/service/sustain/ProposalExecutor.ts#ProposalExecutor` | none | 源码明确选择分支；本图未指定assert staging且核对内容的同一executor集成case。 |  |
+| <a id="e-proposal-update-and-failure--PR-04"></a>PR-04 | 修改抛错 | `src/service/sustain/ProposalExecutor.ts#ProposalExecutor` | none | R09的文件持久化异常被吞掉是已复现缺陷；既有产品case未覆盖此路径，不能用普通no-op测试当作异常成功证据。 |  |
+| <a id="e-proposal-update-and-failure--PR-05"></a>PR-05 | 未取得成功结果 | `src/service/sustain/ProposalExecutor.ts#ProposalExecutor` | none | R09的文件持久化异常被吞掉是已复现缺陷；既有产品case未覆盖此路径，不能用普通no-op测试当作异常成功证据。 |  |
+| <a id="e-proposal-update-and-failure--PR-06"></a>PR-06 | 普通更新允许跳过 | `src/service/sustain/ProposalExecutor.ts#ProposalExecutor` | none | R09的文件持久化异常被吞掉是已复现缺陷；既有产品case未覆盖此路径，不能用普通no-op测试当作异常成功证据。 |  |
+| <a id="e-proposal-update-and-failure--PR-07"></a>PR-07 | 没有可用的修改 | `src/service/sustain/ProposalExecutor.ts#ProposalExecutor` | indirect | U5 #3 退伪成功：consolidation 提案空 suggestedChanges → rejected（非 executed+reverted） |  |
+| <a id="e-proposal-update-and-failure--PR-08"></a>PR-08 | 合并必须有改动 | `src/service/sustain/ProposalExecutor.ts#ProposalExecutor` | indirect | U5 #3 退伪成功：consolidation 提案空 suggestedChanges → rejected（非 executed+reverted） |  |
+| <a id="e-proposal-update-and-failure--PR-09"></a>PR-09 | 记录已修改的字段 | `src/service/sustain/ProposalExecutor.ts#ProposalExecutor` | none | 此分支依据提案执行器中的具体写入语句，普通更新用例没有单独断言字段清单。 |  |
 
 <a id="graph-r3-staging-two-phase-effects"></a>
 
-### staging晋级、复核与分段发布
+### 暂存期结束后，发布还差哪一步？
 
-图 ID：`r3-staging-two-phase-effects` · R0 · 真实active转移和发布元数据是两个写入阶段，失败恢复不能假设跨阶段回滚。
+图 ID：`r3-staging-two-phase-effects` · R0 · 到期并允许自动晋级的条目才进入复核分支。状态先保存，发布人和发布时间随后写入。第二次写入失败，第一次变更仍保留。
 
 ```mermaid
 flowchart TD
-accTitle: staging晋级、复核与分段发布
-accDescr: 真实active转移和发布元数据是两个写入阶段，失败恢复不能假设跨阶段回滚。
-n0["宿主显式checkAndPromote"]
-n1["未到期/非auto/缺执行器"]
-n2["复核fail"]
-n3["rollback到pending"]
-n4["状态机readiness/合法表"]
-n5["active已持久化"]
-n6["发布元数据另行写入"]
-n7["第二段失败：需重读修复"]
-n0 e0@-->|"条件不满足保留waiting"| n1
-n0 e1@-->|"消费明确fail结论"| n2
-n2 e2@-->|"到期尝试rollback"| n3
-n0 e3@-->|"合格项请求active"| n4
-n4 e4@-->|"状态/时钟一并持久化"| n5
-n5 e5@-->|"转移成功才写publish metadata"| n6
-n6 e6@-->|"第二段reject向宿主传播，无rollback"| n7
+accTitle: 暂存期结束后，发布还差哪一步？
+accDescr: 到期并允许自动晋级的条目才进入复核分支。状态先保存，发布人和发布时间随后写入。第二次写入失败，第一次变更仍保留。
+n0["检查暂存条目"]
+n1["继续等待"]
+n2["复核未通过"]
+n3["退回待审核"]
+n4["检查发布条件"]
+n5["状态已保存"]
+n6["写发布人与时间"]
+n7["核对已保存的状态"]
+n0 e0@-->|"不符合晋级条件"| n1
+n0 e1@-->|"到期且允许自动处理"| n2
+n2 e2@-->|"回退成功"| n3
+n0 e3@-->|"允许尝试晋级"| n4
+n4 e4@-->|"状态转换成功"| n5
+n5 e5@-->|"另一次写入"| n6
+n6 e6@-->|"写入失败"| n7
+n2 e7@-->|"没有完成回退"| n4
 classDef entry fill:#e1f1ed,stroke:#44796b,color:#173d33
 classDef host fill:#eef0f8,stroke:#7a85a3,color:#303c5c
 classDef store fill:#e5eff7,stroke:#7596b2,color:#243e54
@@ -832,13 +913,14 @@ class n7 error
 
 | 边 ID | 关系 | 源码定位 | 断言关系 | case / 缺口 | 相关旅程步骤 |
 | --- | --- | --- | --- | --- | --- |
-| <a id="e-r3-staging-two-phase-effects--L3-E1"></a>L3-E1 | 条件不满足保留waiting | `src/service/sustain/StagingManager.ts#StagingManager` | indirect | promotes only due auto-approvable staging recipes through lifecycle events |  |
-| <a id="e-r3-staging-two-phase-effects--L3-E2"></a>L3-E2 | 消费明确fail结论 | `src/service/sustain/StagingManager.ts#StagingManager` | indirect | review outcome fail rolls a due auto-approvable entry back to pending instead of promoting |  |
-| <a id="e-r3-staging-two-phase-effects--L3-E3"></a>L3-E3 | 到期尝试rollback | `src/service/sustain/StagingManager.ts#StagingManager` | indirect | review outcome fail rolls a due auto-approvable entry back to pending instead of promoting |  |
-| <a id="e-r3-staging-two-phase-effects--L3-E4"></a>L3-E4 | 合格项请求active | `src/service/sustain/StagingManager.ts#StagingManager` | indirect | promotes only due auto-approvable staging recipes through lifecycle events | [J01 · 显式检查 readiness 并执行合法发布/晋级](../../journeys/j01.md#J01-06) |
-| <a id="e-r3-staging-two-phase-effects--L3-E5"></a>L3-E5 | 状态/时钟一并持久化 | `src/service/sustain/LifecycleStateMachine.ts#LifecycleStateMachine` | indirect | does not mutate the DB or emit a transition when the real durable write fails | [J01 · 显式检查 readiness 并执行合法发布/晋级](../../journeys/j01.md#J01-06) |
-| <a id="e-r3-staging-two-phase-effects--L3-E6"></a>L3-E6 | 转移成功才写publish metadata | `src/service/sustain/StagingManager.ts#StagingManager` | indirect | promotes only due auto-approvable staging recipes through lifecycle events | [J01 · 显式检查 readiness 并执行合法发布/晋级](../../journeys/j01.md#J01-06) |
-| <a id="e-r3-staging-two-phase-effects--L3-E7"></a>L3-E7 | 第二段reject向宿主传播，无rollback | `src/service/sustain/StagingManager.ts#StagingManager` | none | 无同case失败注入；根据await后无catch/rollback的调用链声明边界。 |  |
+| <a id="e-r3-staging-two-phase-effects--L3-E1"></a>L3-E1 | 不符合晋级条件 | `src/service/sustain/StagingManager.ts#StagingManager` | indirect | promotes only due auto-approvable staging recipes through lifecycle events |  |
+| <a id="e-r3-staging-two-phase-effects--L3-E2"></a>L3-E2 | 到期且允许自动处理 | `src/service/sustain/StagingManager.ts#StagingManager` | indirect | review outcome fail rolls a due auto-approvable entry back to pending instead of promoting |  |
+| <a id="e-r3-staging-two-phase-effects--L3-E3"></a>L3-E3 | 回退成功 | `src/service/sustain/StagingManager.ts#StagingManager` | indirect | review outcome fail rolls a due auto-approvable entry back to pending instead of promoting |  |
+| <a id="e-r3-staging-two-phase-effects--L3-E4"></a>L3-E4 | 允许尝试晋级 | `src/service/sustain/StagingManager.ts#StagingManager` | indirect | promotes only due auto-approvable staging recipes through lifecycle events | [J01 · 显式检查 readiness 并执行合法发布/晋级](../../journeys/j01.md#J01-06) |
+| <a id="e-r3-staging-two-phase-effects--L3-E5"></a>L3-E5 | 状态转换成功 | `src/service/sustain/LifecycleStateMachine.ts#LifecycleStateMachine` | indirect | does not mutate the DB or emit a transition when the real durable write fails | [J01 · 显式检查 readiness 并执行合法发布/晋级](../../journeys/j01.md#J01-06) |
+| <a id="e-r3-staging-two-phase-effects--L3-E6"></a>L3-E6 | 另一次写入 | `src/service/sustain/StagingManager.ts#StagingManager` | indirect | promotes only due auto-approvable staging recipes through lifecycle events | [J01 · 显式检查 readiness 并执行合法发布/晋级](../../journeys/j01.md#J01-06) |
+| <a id="e-r3-staging-two-phase-effects--L3-E7"></a>L3-E7 | 写入失败 | `src/service/sustain/StagingManager.ts#StagingManager` | none | 无同case失败注入；根据await后无catch/rollback的调用链声明边界。 |  |
+| <a id="e-r3-staging-two-phase-effects--L3-E8"></a>L3-E8 | 没有完成回退 | `src/service/sustain/StagingManager.ts#StagingManager` | none | 回退若返回 false 而非抛错，循环仍会尝试晋级，最终结果由当前状态与发布条件决定。 |  |
 
 <a id="graph-dependencies-14"></a>
 
@@ -932,9 +1014,9 @@ class n9 store
 error: `Invalid transition: ${fromState} → ${targetState}`,
 ```
 
-关联：[生命周期合法转移与readiness](README.md#m-M14-01) · [staging晋级、复核与分段发布](README.md#graph-r3-staging-two-phase-effects) · 包入口 [@alembic/core](../../data/public-api.json)、[@alembic/core/evolution](../../data/public-api.json)、[@alembic/core/sustain](../../data/public-api.json)
+关联：[生命周期合法转移与readiness](README.md#m-M14-01) · [暂存期结束后，发布还差哪一步？](README.md#graph-r3-staging-two-phase-effects) · 包入口 [@alembic/core](../../data/public-api.json)、[@alembic/core/evolution](../../data/public-api.json)、[@alembic/core/sustain](../../data/public-api.json)
 
-返回业务旅程：[一次知识从提交到可查询 · 显式检查 readiness 并执行合法发布/晋级](../../journeys/j01.md#J01-06)
+返回业务旅程：[一条约定怎样从候选变成搜索结果？ · 显式检查 readiness 并执行合法发布/晋级](../../journeys/j01.md#J01-06)
 
 断言关系：**none**。本次未绑定该负例的精确case，不借其他状态正例替代。
 
@@ -955,9 +1037,9 @@ error: `Invalid transition: ${fromState} → ${targetState}`,
 error: 'Recipe retrieval readiness blocks active transition',
 ```
 
-关联：[生命周期合法转移与readiness](README.md#m-M14-01) · [staging晋级、复核与分段发布](README.md#graph-r3-staging-two-phase-effects) · 包入口 [@alembic/core](../../data/public-api.json)、[@alembic/core/evolution](../../data/public-api.json)、[@alembic/core/sustain](../../data/public-api.json)
+关联：[生命周期合法转移与readiness](README.md#m-M14-01) · [暂存期结束后，发布还差哪一步？](README.md#graph-r3-staging-two-phase-effects) · 包入口 [@alembic/core](../../data/public-api.json)、[@alembic/core/evolution](../../data/public-api.json)、[@alembic/core/sustain](../../data/public-api.json)
 
-返回业务旅程：[一次知识从提交到可查询 · 显式检查 readiness 并执行合法发布/晋级](../../journeys/j01.md#J01-06)
+返回业务旅程：[一条约定怎样从候选变成搜索结果？ · 显式检查 readiness 并执行合法发布/晋级](../../journeys/j01.md#J01-06)
 
 断言关系：**none**。该分支源码确定；本次未选择覆盖全部readiness缺项的同一case。
 
@@ -978,9 +1060,9 @@ error: 'Recipe retrieval readiness blocks active transition',
 if (entry.reviewOutcome === 'fail') {
 ```
 
-关联：[到期晋级与发布元数据](README.md#m-M14-03) · [staging晋级、复核与分段发布](README.md#graph-r3-staging-two-phase-effects) · 包入口 [@alembic/core](../../data/public-api.json)、[@alembic/core/evolution](../../data/public-api.json)、[@alembic/core/sustain](../../data/public-api.json)
+关联：[到期晋级与发布元数据](README.md#m-M14-03) · [暂存期结束后，发布还差哪一步？](README.md#graph-r3-staging-two-phase-effects) · 包入口 [@alembic/core](../../data/public-api.json)、[@alembic/core/evolution](../../data/public-api.json)、[@alembic/core/sustain](../../data/public-api.json)
 
-返回业务旅程：[一次知识从提交到可查询 · 显式检查 readiness 并执行合法发布/晋级](../../journeys/j01.md#J01-06)
+返回业务旅程：[一条约定怎样从候选变成搜索结果？ · 显式检查 readiness 并执行合法发布/晋级](../../journeys/j01.md#J01-06)
 
 断言关系：**indirect**。`test/StagingManager.test.ts` · `review outcome fail rolls a due auto-approvable entry back to pending instead of promoting`
 
@@ -1007,9 +1089,9 @@ expect(result.rolledBack.map((entry) => entry.id)).toEqual([failing.id]);
 if (!this.#lifecycle) {
 ```
 
-关联：[到期晋级与发布元数据](README.md#m-M14-03) · [staging晋级、复核与分段发布](README.md#graph-r3-staging-two-phase-effects) · 包入口 [@alembic/core](../../data/public-api.json)、[@alembic/core/evolution](../../data/public-api.json)、[@alembic/core/sustain](../../data/public-api.json)
+关联：[到期晋级与发布元数据](README.md#m-M14-03) · [暂存期结束后，发布还差哪一步？](README.md#graph-r3-staging-two-phase-effects) · 包入口 [@alembic/core](../../data/public-api.json)、[@alembic/core/evolution](../../data/public-api.json)、[@alembic/core/sustain](../../data/public-api.json)
 
-返回业务旅程：[一次知识从提交到可查询 · 显式检查 readiness 并执行合法发布/晋级](../../journeys/j01.md#J01-06)
+返回业务旅程：[一条约定怎样从候选变成搜索结果？ · 显式检查 readiness 并执行合法发布/晋级](../../journeys/j01.md#J01-06)
 
 断言关系：**none**。本次未定位缺lifecycle的具体负例case。
 
@@ -1030,9 +1112,9 @@ if (!this.#lifecycle) {
 'staging-publish-metadata'
 ```
 
-关联：[到期晋级与发布元数据](README.md#m-M14-03) · [staging晋级、复核与分段发布](README.md#graph-r3-staging-two-phase-effects) · 包入口 [@alembic/core](../../data/public-api.json)、[@alembic/core/evolution](../../data/public-api.json)、[@alembic/core/sustain](../../data/public-api.json)
+关联：[到期晋级与发布元数据](README.md#m-M14-03) · [暂存期结束后，发布还差哪一步？](README.md#graph-r3-staging-two-phase-effects) · 包入口 [@alembic/core](../../data/public-api.json)、[@alembic/core/evolution](../../data/public-api.json)、[@alembic/core/sustain](../../data/public-api.json)
 
-返回业务旅程：[一次知识从提交到可查询 · 显式检查 readiness 并执行合法发布/晋级](../../journeys/j01.md#J01-06)
+返回业务旅程：[一条约定怎样从候选变成搜索结果？ · 显式检查 readiness 并执行合法发布/晋级](../../journeys/j01.md#J01-06)
 
 断言关系：**none**。未见该第二段失败的精确集成case；正常promotion测试不能证明两段原子。
 

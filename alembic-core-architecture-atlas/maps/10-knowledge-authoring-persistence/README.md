@@ -1,7 +1,7 @@
 ---
 topicId: "10"
-title: 知识创作与持久化
-question: 约定已经写进文件，为什么还搜不到？
+title: 知识写入与同步
+question: 约定已经写进文件，为什么搜不到？
 compare:
   - id: case-10-1
     title: 创建时，最后成功的是哪一步？
@@ -133,9 +133,9 @@ risks:
 diagrams:
   - id: knowledge-lifecycle
     format: state
-    title: 一条知识可以转到哪些状态？
+    title: "候选怎样成为正式知识"
     viewType: S0
-    description: 六个状态、十四种合法转移。箭头只表示允许的方向。具体命令还要核对内容、权限或检索条件。暂存同时属于候选集合与可消费集合。
+    description: "待审核的条目可以直接发布，也可以先暂存。暂存条目已经能被部分功能使用。箭头表示允许的方向，具体操作还要满足内容和检索条件。"
     nodes:
       - id: pending
         role: state
@@ -340,9 +340,9 @@ diagrams:
           assertedBehavior: 实体方法调用 _transition，经 isValidTransition 检查后进入 pending
           scenarioKind: positive
   - id: knowledge-create
-    title: 知识创建的文件优先提交
+    title: "为什么先写文件再建索引"
     viewType: F1
-    description: 已准备实体进入提交协调器；文件和SQLite按顺序写入，成功之后才运行衍生效果。
+    description: "正文保存后再写数据库，随后核对读回的条目 ID。只有主写入已确认，才继续更新关系、记录审计和通知其他服务。"
     nodes:
       - id: service
         label: |-
@@ -475,9 +475,9 @@ diagrams:
           assertionExcerpt: "expect(audit).toHaveBeenCalledTimes(command === 'create' ? 0 : 1);"
           scenarioKind: compatibility
   - id: knowledge-recovery
-    title: 文件与数据库分歧的显式恢复
+    title: "在哪一步失败，决定怎样恢复"
     viewType: R0
-    description: 文件失败阻断DB；文件成功后的分歧保留真相，恢复由外部显式选择，协调器不自动同步。
+    description: "文件被拒绝时还没提交数据库。文件已保存、索引却失败时，应保留文件，按分歧错误给出的身份核对并显式同步。"
     nodes:
       - id: commit
         label: 提交协调
@@ -614,39 +614,39 @@ diagrams:
           assertionExcerpt: expect(await env.repo.findById(id)).toMatchObject(expected[command]);
           scenarioKind: positive
   - id: r3-authoring-and-sync-effects
-    title: 校验、创建与同步的不同完成边界
-    description: 本图展开普通创作门和sync后置维护；不重复旧file-first图，也不声称Gateway失败会自动sync。
+    title: "校验、创建和后续维护各确认什么"
+    description: "批量提交会逐项检查，前一项成功不会因为后一项被拒绝而消失。创建后还有质量评估，显式同步后还可能需要向量维护。"
     viewType: A1
     nodes:
       - id: gw
-        label: 普通批次Gateway
+        label: "批量提交"
         role: service
       - id: validator
-        label: 结构/内容/唯一性
+        label: "内容和重复检查"
         role: service
       - id: rejected
-        label: 单项rejected
+        label: "拒绝该条"
         role: failure
       - id: create
-        label: KnowledgeService.create
+        label: "逐条创建"
         role: service
       - id: quality
-        label: 后置质量评分
+        label: "质量评分"
         role: effect
       - id: sync
-        label: 宿主显式syncAll
+        label: "显式同步"
         role: boundary
       - id: db
-        label: 逐文件DB索引同步
+        label: "更新数据库索引"
         role: persistence
       - id: vector
-        label: 后置权威向量维护
+        label: "向量维护"
         role: effect
     edges:
       - id: K3-E1
         from: gw
         to: validator
-        label: 先验证每个候选
+        label: "先校验"
         kind: call
         source:
           path: src/service/knowledge/RecipeProductionGateway.ts
@@ -661,9 +661,9 @@ diagrams:
           assertionExcerpt: expect(result.rejected[0].reason).toBe('validation_failed');
           scenarioKind: negative
       - id: K3-E2
-        from: gw
+        from: "validator"
         to: rejected
-        label: 校验不通过归类
+        label: "校验失败"
         kind: state
         source:
           path: src/service/knowledge/RecipeProductionGateway.ts
@@ -678,9 +678,9 @@ diagrams:
           assertionExcerpt: expect(result.rejected[0].reason).toBe('validation_failed');
           scenarioKind: negative
       - id: K3-E3
-        from: gw
+        from: "validator"
         to: create
-        label: 合格项逐个创建
+        label: "校验通过"
         kind: call
         source:
           path: src/service/knowledge/RecipeProductionGateway.ts
@@ -695,9 +695,9 @@ diagrams:
           assertionExcerpt: expect(deps.knowledgeService.updateQuality).toHaveBeenCalledOnce();
           scenarioKind: positive
       - id: K3-E4
-        from: gw
+        from: "create"
         to: quality
-        label: created之后尝试评分
+        label: "写入后评分"
         kind: call
         source:
           path: src/service/knowledge/RecipeProductionGateway.ts
@@ -714,7 +714,7 @@ diagrams:
       - id: K3-E5
         from: sync
         to: db
-        label: 先同步Markdown到DB
+        label: "扫描文件"
         kind: call
         source:
           path: src/service/knowledge/KnowledgeSyncService.ts
@@ -729,9 +729,9 @@ diagrams:
           assertionExcerpt: expect(settled).toBe(false);
           scenarioKind: positive
       - id: K3-E6
-        from: sync
+        from: "db"
         to: vector
-        label: DB同步后await维护
+        label: "索引更新后"
         kind: call
         source:
           path: src/service/knowledge/KnowledgeSyncService.ts
@@ -746,9 +746,9 @@ diagrams:
           assertionExcerpt: expect(settled).toBe(false);
           scenarioKind: positive
   - id: knowledge-delete-recovery
-    title: 删除失败后先确定哪一段已完成
+    title: "删除失败后先确认主记录是否存在"
     viewType: R0
-    description: 只画fileStore已注入路径；文件、referrer、目标/FK事务、审计、事件并非一个事务。恢复箭头由调用者显式执行。
+    description: "文件删除后要清理反向引用和数据库记录。若失败发生在后续通知阶段，重试删除已经无法修复通知。"
     nodes:
       - id: d1
         label: 现存id / delete
@@ -969,9 +969,9 @@ diagrams:
           assertionExcerpt: expect({ auditAttempts, listenerAttempts }).toEqual(
           scenarioKind: observed-boundary
   - id: knowledge-sync-post-maintenance
-    title: syncAll先改变DB，再等待独立维护
+    title: "同步返回后还要看哪份报告"
     viewType: R0
-    description: completed仅表示维护调用返回。reject与resolve-failed是不同分支；真实store恢复由单独标注的fixture接线验证。
+    description: "数据库同步先发生。后续维护返回只代表调用结束，实际索引状态还要读维护报告和存储。同一次扫描中的读取异常也要单独检查。"
     nodes:
       - id: s1
         label: 显式syncAll
@@ -1768,7 +1768,9 @@ failureModes:
       stop: 报告failed/degraded或含未知诊断时停止宣称维护健康。
 ---
 
-以“网络请求设置超时”为例，宿主先提交候选。知识服务检查内容和重复标题，再根据置信度决定初始状态。启用文件存储时，Markdown 保存正文，SQLite 提供查询索引。正式发布和检索可用性还需要分别确认。
+把“网络请求设置超时”提交后，团队至少关心三件事。正文有没有保存，条目到了什么状态，检索现在能否返回它。每一项都有自己的确认方式。
+
+启用文件存储时，Markdown 保存正文，SQLite 为查询建立索引。提交成功后还可能需要审核和发布。使用向量搜索时，再核对当前可见的向量版本。
 
 ## 入口、输入与责任
 
@@ -1845,9 +1847,9 @@ syncAll先改DB，再等待注入维护。completed只表示端口resolve，未�
 | 状态与副作用 | 记录submission由调用者显式进行；validate本身不写知识库 |
 | 能力边界 | 结构诊断在唯一性追加错误前复制；不得用最终错误文字反推结构是否有效。 |
 
-关联：[校验、创建与同步的不同完成边界](README.md#graph-r3-authoring-and-sync-effects) · 包入口 [@alembic/core/knowledge](../../data/public-api.json)
+关联：[校验、创建和后续维护各确认什么](README.md#graph-r3-authoring-and-sync-effects) · 包入口 [@alembic/core/knowledge](../../data/public-api.json)
 
-返回业务旅程：[一次知识从提交到可查询 · 校验候选并选择普通创建入口](../../journeys/j01.md#J01-01)
+返回业务旅程：[一条约定怎样从候选变成搜索结果？ · 校验候选并选择普通创建入口](../../journeys/j01.md#J01-01)
 
 <a id="m-M10-02" class="stable-anchor"></a>
 <a id="普通candidate批次生产" class="stable-anchor"></a>
@@ -1864,9 +1866,9 @@ syncAll先改DB，再等待注入维护。completed只表示端口resolve，未�
 | 状态与副作用 | 逐项创建；批内关系回填与评分是后续动作 |
 | 能力边界 | 整批非原子；普通create与严格prepared准入不同；一个rejected不证明之前创建的条目撤销。 |
 
-关联：[校验、创建与同步的不同完成边界](README.md#graph-r3-authoring-and-sync-effects) · [知识创建的文件优先提交](README.md#graph-knowledge-create) · [K3-VALIDATION · 字段/内容/唯一性不通过](README.md#f-K3-VALIDATION) · [K3-ADVISOR · ConsolidationAdvisor抛异常](README.md#f-K3-ADVISOR) · [K3-CREATE · 单项KnowledgeService.create抛错](README.md#f-K3-CREATE) · [K3-QUALITY · 创建后updateQuality失败](README.md#f-K3-QUALITY) · 包入口 [@alembic/core](../../data/public-api.json)、[@alembic/core/knowledge](../../data/public-api.json)
+关联：[校验、创建和后续维护各确认什么](README.md#graph-r3-authoring-and-sync-effects) · [为什么先写文件再建索引](README.md#graph-knowledge-create) · [K3-VALIDATION · 字段/内容/唯一性不通过](README.md#f-K3-VALIDATION) · [K3-ADVISOR · ConsolidationAdvisor抛异常](README.md#f-K3-ADVISOR) · [K3-CREATE · 单项KnowledgeService.create抛错](README.md#f-K3-CREATE) · [K3-QUALITY · 创建后updateQuality失败](README.md#f-K3-QUALITY) · 包入口 [@alembic/core](../../data/public-api.json)、[@alembic/core/knowledge](../../data/public-api.json)
 
-返回业务旅程：[一次知识从提交到可查询 · 校验候选并选择普通创建入口](../../journeys/j01.md#J01-01) · [一次知识从提交到可查询 · 区分主写入与衍生效果的完成](../../journeys/j01.md#J01-04)
+返回业务旅程：[一条约定怎样从候选变成搜索结果？ · 校验候选并选择普通创建入口](../../journeys/j01.md#J01-01) · [一条约定怎样从候选变成搜索结果？ · 区分主写入与衍生效果的完成](../../journeys/j01.md#J01-04)
 
 <a id="m-M10-03" class="stable-anchor"></a>
 <a id="服务提交hook与路由" class="stable-anchor"></a>
@@ -1883,9 +1885,9 @@ syncAll先改DB，再等待注入维护。completed只表示端口resolve，未�
 | 状态与副作用 | 真实file-first后另投射关系/审计/事件 |
 | 能力边界 | Hook block在持久化前拒绝；创建后的Hook和自动关系是best effort，不能捆成跨资源事务。 |
 
-关联：[知识创建的文件优先提交](README.md#graph-knowledge-create) · [校验、创建与同步的不同完成边界](README.md#graph-r3-authoring-and-sync-effects) · 包入口 [@alembic/core](../../data/public-api.json)、[@alembic/core/knowledge](../../data/public-api.json)
+关联：[为什么先写文件再建索引](README.md#graph-knowledge-create) · [校验、创建和后续维护各确认什么](README.md#graph-r3-authoring-and-sync-effects) · 包入口 [@alembic/core](../../data/public-api.json)、[@alembic/core/knowledge](../../data/public-api.json)
 
-返回业务旅程：[一次知识从提交到可查询 · 实体准备、提交 Hook 与置信路由](../../journeys/j01.md#J01-02) · [一次知识从提交到可查询 · 先持久化文件，再提交 DB 并核对实体 ID](../../journeys/j01.md#J01-03) · [一次知识从提交到可查询 · 区分主写入与衍生效果的完成](../../journeys/j01.md#J01-04)
+返回业务旅程：[一条约定怎样从候选变成搜索结果？ · 实体准备、提交 Hook 与置信路由](../../journeys/j01.md#J01-02) · [一条约定怎样从候选变成搜索结果？ · 先持久化文件，再提交 DB 并核对实体 ID](../../journeys/j01.md#J01-03) · [一条约定怎样从候选变成搜索结果？ · 区分主写入与衍生效果的完成](../../journeys/j01.md#J01-04)
 
 <a id="m-M10-04" class="stable-anchor"></a>
 <a id="markdown同步及后置向量维护" class="stable-anchor"></a>
@@ -1902,9 +1904,9 @@ syncAll先改DB，再等待注入维护。completed只表示端口resolve，未�
 | 状态与副作用 | 逐文件upsert；手改审计；孤儿deprecated；最后显式await向量维护 |
 | 能力边界 | 没有跨文件/DB/向量事务。非PersistenceError异常可skip，id登记前后决定是否进入孤儿集合；orphaned不独立证明磁盘文件已删除。completed不保证nested report成功或向量健康，未配置为not-configured，dryRun不调用维护。 |
 
-关联：[文件与数据库分歧的显式恢复](README.md#graph-knowledge-recovery) · [校验、创建与同步的不同完成边界](README.md#graph-r3-authoring-and-sync-effects) · [影子代际到可见路由](../12-vector-generations/README.md#graph-vector-generation-visibility) · [syncAll先改变DB，再等待独立维护](README.md#graph-knowledge-sync-post-maintenance) · [K3-SYNC-AUDIT · 手改violation的审计insert失败](README.md#f-K3-SYNC-AUDIT) · [K3-SYNC-SKIP · 逐文件读取、解析或未分类处理异常，且不是PersistenceError](README.md#f-K3-SYNC-SKIP) · [K3-SYNC-VECTOR · syncAll中权威向量维护reject](README.md#f-K3-SYNC-VECTOR) · [K3-SYNC-RESULT · 维护端口resolve，但其unknown业务报告为failed/degraded](README.md#f-K3-SYNC-RESULT) · 包入口 [@alembic/core](../../data/public-api.json)、[@alembic/core/knowledge](../../data/public-api.json)
+关联：[在哪一步失败，决定怎样恢复](README.md#graph-knowledge-recovery) · [校验、创建和后续维护各确认什么](README.md#graph-r3-authoring-and-sync-effects) · [切换前检查什么](../12-vector-generations/README.md#graph-vector-generation-visibility) · [同步返回后还要看哪份报告](README.md#graph-knowledge-sync-post-maintenance) · [K3-SYNC-AUDIT · 手改violation的审计insert失败](README.md#f-K3-SYNC-AUDIT) · [K3-SYNC-SKIP · 逐文件读取、解析或未分类处理异常，且不是PersistenceError](README.md#f-K3-SYNC-SKIP) · [K3-SYNC-VECTOR · syncAll中权威向量维护reject](README.md#f-K3-SYNC-VECTOR) · [K3-SYNC-RESULT · 维护端口resolve，但其unknown业务报告为failed/degraded](README.md#f-K3-SYNC-RESULT) · 包入口 [@alembic/core](../../data/public-api.json)、[@alembic/core/knowledge](../../data/public-api.json)
 
-返回业务旅程：[一次知识从提交到可查询 · 需要修复或手改同步时，显式扫描 Markdown](../../journeys/j01.md#J01-05) · [一次知识从提交到可查询 · 需要 dense 检索时单独确认向量路由可见](../../journeys/j01.md#J01-07)
+返回业务旅程：[一条约定怎样从候选变成搜索结果？ · 需要修复或手改同步时，显式扫描 Markdown](../../journeys/j01.md#J01-05) · [一条约定怎样从候选变成搜索结果？ · 需要 dense 检索时单独确认向量路由可见](../../journeys/j01.md#J01-07)
 
 逐case运行依据（快照）：
 
@@ -1928,9 +1930,9 @@ syncAll先改DB，再等待注入维护。completed只表示端口resolve，未�
 | 状态与副作用 | 发布由知识服务统一状态/持久化链完成 |
 | 能力边界 | 缺端口抛unavailable；普通create不是自动publish，active转移仍需readiness。 |
 
-关联：[staging晋级、复核与分段发布](../14-sustain-proposals/README.md#graph-r3-staging-two-phase-effects) · 包入口 [@alembic/core](../../data/public-api.json)、[@alembic/core/knowledge](../../data/public-api.json)
+关联：[暂存期结束后，发布还差哪一步？](../14-sustain-proposals/README.md#graph-r3-staging-two-phase-effects) · 包入口 [@alembic/core](../../data/public-api.json)、[@alembic/core/knowledge](../../data/public-api.json)
 
-返回业务旅程：[一次知识从提交到可查询 · 显式检查 readiness 并执行合法发布/晋级](../../journeys/j01.md#J01-06)
+返回业务旅程：[一条约定怎样从候选变成搜索结果？ · 显式检查 readiness 并执行合法发布/晋级](../../journeys/j01.md#J01-06)
 
 <a id="m-M10-06" class="stable-anchor"></a>
 
@@ -1947,9 +1949,9 @@ syncAll先改DB，再等待注入维护。completed只表示端口resolve，未�
 | 状态与副作用 | 目标Markdown先移除；referrer逐个file-first更新不属于目标删除事务。目标/FK事务后仍有兼容清理、non-blocking审计及同步事件；finally只解除activeDeletes计数。 |
 | 能力边界 | fileStore缺失为DB-only兼容路径。remove=false可继续索引清理；成功返回不证明异步边清理、审计或向量已耐久。同ID重试只针对仍有主行的分歧，主行已无不能靠再次delete重放listener。 |
 
-关联：[删除失败后先确定哪一段已完成](README.md#graph-knowledge-delete-recovery) · [K3-DELETE-FILE · 目标remove遇到unlink、读取或owner歧义拒绝](README.md#f-K3-DELETE-FILE) · [K3-DELETE-DB · 目标文件移除后，referrer更新或目标/FK提交失败](README.md#f-K3-DELETE-DB) · [K3-DELETE-POST · 目标删除完成后同步knowledge:deleted listener抛错](README.md#f-K3-DELETE-POST) · 包入口 [@alembic/core/knowledge](../../data/public-api.json)
+关联：[删除失败后先确认主记录是否存在](README.md#graph-knowledge-delete-recovery) · [K3-DELETE-FILE · 目标remove遇到unlink、读取或owner歧义拒绝](README.md#f-K3-DELETE-FILE) · [K3-DELETE-DB · 目标文件移除后，referrer更新或目标/FK提交失败](README.md#f-K3-DELETE-DB) · [K3-DELETE-POST · 目标删除完成后同步knowledge:deleted listener抛错](README.md#f-K3-DELETE-POST) · 包入口 [@alembic/core/knowledge](../../data/public-api.json)
 
-返回业务旅程：[知识删除与部分完成后的恢复 · 确认目标存在、文件归属和删除入口](../../journeys/j05.md#J05-01) · [知识删除与部分完成后的恢复 · 文件先移除，再更新referrer与删除目标事务](../../journeys/j05.md#J05-02) · [知识删除与部分完成后的恢复 · 独立观察兼容清理、审计和事件](../../journeys/j05.md#J05-03) · [知识删除与部分完成后的恢复 · 读回状态后选择显式重试或停止](../../journeys/j05.md#J05-04)
+返回业务旅程：[删除失败后，还能直接重试吗？ · 确认目标存在、文件归属和删除入口](../../journeys/j05.md#J05-01) · [删除失败后，还能直接重试吗？ · 文件先移除，再更新referrer与删除目标事务](../../journeys/j05.md#J05-02) · [删除失败后，还能直接重试吗？ · 独立观察兼容清理、审计和事件](../../journeys/j05.md#J05-03) · [删除失败后，还能直接重试吗？ · 读回状态后选择显式重试或停止](../../journeys/j05.md#J05-04)
 
 逐case运行依据（快照）：
 
@@ -1970,14 +1972,14 @@ syncAll先改DB，再等待注入维护。completed只表示端口resolve，未�
 
 <a id="graph-knowledge-lifecycle"></a>
 
-### 一条知识可以转到哪些状态？
+### 候选怎样成为正式知识
 
-图 ID：`knowledge-lifecycle` · S0 · 六个状态、十四种合法转移。箭头只表示允许的方向。具体命令还要核对内容、权限或检索条件。暂存同时属于候选集合与可消费集合。
+图 ID：`knowledge-lifecycle` · S0 · 待审核的条目可以直接发布，也可以先暂存。暂存条目已经能被部分功能使用。箭头表示允许的方向，具体操作还要满足内容和检索条件。
 
 ```mermaid
 stateDiagram-v2
-accTitle: 一条知识可以转到哪些状态？
-accDescr: 六个状态、十四种合法转移。箭头只表示允许的方向。具体命令还要核对内容、权限或检索条件。暂存同时属于候选集合与可消费集合。
+accTitle: 候选怎样成为正式知识
+accDescr: 待审核的条目可以直接发布，也可以先暂存。暂存条目已经能被部分功能使用。箭头表示允许的方向，具体操作还要满足内容和检索条件。
 state "待审核 pending" as n0
 state "暂存 staging" as n1
 state "已发布 active" as n2
@@ -2019,14 +2021,14 @@ n5 --> n0 : 已弃用转待审核
 
 <a id="graph-knowledge-create"></a>
 
-### 知识创建的文件优先提交
+### 为什么先写文件再建索引
 
-图 ID：`knowledge-create` · F1 · 已准备实体进入提交协调器；文件和SQLite按顺序写入，成功之后才运行衍生效果。
+图 ID：`knowledge-create` · F1 · 正文保存后再写数据库，随后核对读回的条目 ID。只有主写入已确认，才继续更新关系、记录审计和通知其他服务。
 
 ```mermaid
 flowchart TD
-accTitle: 知识创建的文件优先提交
-accDescr: 已准备实体进入提交协调器；文件和SQLite按顺序写入，成功之后才运行衍生效果。
+accTitle: 为什么先写文件再建索引
+accDescr: 正文保存后再写数据库，随后核对读回的条目 ID。只有主写入已确认，才继续更新关系、记录审计和通知其他服务。
 n0["服务准备实体<br/>KnowledgeService.create"]
 n1["提交顺序<br/>commitKnowledgeWrite"]
 n2["Markdown文件端口<br/>KnowledgeFileStore.persist"]
@@ -2057,14 +2059,14 @@ class n3 store
 
 <a id="graph-knowledge-recovery"></a>
 
-### 文件与数据库分歧的显式恢复
+### 在哪一步失败，决定怎样恢复
 
-图 ID：`knowledge-recovery` · R0 · 文件失败阻断DB；文件成功后的分歧保留真相，恢复由外部显式选择，协调器不自动同步。
+图 ID：`knowledge-recovery` · R0 · 文件被拒绝时还没提交数据库。文件已保存、索引却失败时，应保留文件，按分歧错误给出的身份核对并显式同步。
 
 ```mermaid
 flowchart TD
-accTitle: 文件与数据库分歧的显式恢复
-accDescr: 文件失败阻断DB；文件成功后的分歧保留真相，恢复由外部显式选择，协调器不自动同步。
+accTitle: 在哪一步失败，决定怎样恢复
+accDescr: 文件被拒绝时还没提交数据库。文件已保存、索引却失败时，应保留文件，按分歧错误给出的身份核对并显式同步。
 n0["提交协调"]
 n1["FileWriteError<br/>DB未开始"]
 n2["DivergenceError<br/>文件保留"]
@@ -2100,28 +2102,28 @@ class n6 store
 
 <a id="graph-r3-authoring-and-sync-effects"></a>
 
-### 校验、创建与同步的不同完成边界
+### 校验、创建和后续维护各确认什么
 
-图 ID：`r3-authoring-and-sync-effects` · A1 · 本图展开普通创作门和sync后置维护；不重复旧file-first图，也不声称Gateway失败会自动sync。
+图 ID：`r3-authoring-and-sync-effects` · A1 · 批量提交会逐项检查，前一项成功不会因为后一项被拒绝而消失。创建后还有质量评估，显式同步后还可能需要向量维护。
 
 ```mermaid
 flowchart TD
-accTitle: 校验、创建与同步的不同完成边界
-accDescr: 本图展开普通创作门和sync后置维护；不重复旧file-first图，也不声称Gateway失败会自动sync。
-n0["普通批次Gateway"]
-n1["结构/内容/唯一性"]
-n2["单项rejected"]
-n3["KnowledgeService.create"]
-n4["后置质量评分"]
-n5["宿主显式syncAll"]
-n6["逐文件DB索引同步"]
-n7["后置权威向量维护"]
-n0 e0@-->|"先验证每个候选"| n1
-n0 e1@-->|"校验不通过归类"| n2
-n0 e2@-->|"合格项逐个创建"| n3
-n0 e3@-->|"created之后尝试评分"| n4
-n5 e4@-->|"先同步Markdown到DB"| n6
-n5 e5@-->|"DB同步后await维护"| n7
+accTitle: 校验、创建和后续维护各确认什么
+accDescr: 批量提交会逐项检查，前一项成功不会因为后一项被拒绝而消失。创建后还有质量评估，显式同步后还可能需要向量维护。
+n0["批量提交"]
+n1["内容和重复检查"]
+n2["拒绝该条"]
+n3["逐条创建"]
+n4["质量评分"]
+n5["显式同步"]
+n6["更新数据库索引"]
+n7["向量维护"]
+n0 e0@-->|"先校验"| n1
+n1 e1@-->|"校验失败"| n2
+n1 e2@-->|"校验通过"| n3
+n3 e3@-->|"写入后评分"| n4
+n5 e4@-->|"扫描文件"| n6
+n6 e5@-->|"索引更新后"| n7
 classDef entry fill:#e1f1ed,stroke:#44796b,color:#173d33
 classDef host fill:#eef0f8,stroke:#7a85a3,color:#303c5c
 classDef store fill:#e5eff7,stroke:#7596b2,color:#243e54
@@ -2133,23 +2135,23 @@ class n6 store
 
 | 边 ID | 关系 | 源码定位 | 断言关系 | case / 缺口 | 相关旅程步骤 |
 | --- | --- | --- | --- | --- | --- |
-| <a id="e-r3-authoring-and-sync-effects--K3-E1"></a>K3-E1 | 先验证每个候选 | `src/service/knowledge/RecipeProductionGateway.ts#RecipeProductionGateway` | indirect | 应拒绝缺少必填字段的候选 | [J01 · 校验候选并选择普通创建入口](../../journeys/j01.md#J01-01) |
-| <a id="e-r3-authoring-and-sync-effects--K3-E2"></a>K3-E2 | 校验不通过归类 | `src/service/knowledge/RecipeProductionGateway.ts#RecipeProductionGateway` | indirect | 应拒绝缺少必填字段的候选 | [J01 · 校验候选并选择普通创建入口](../../journeys/j01.md#J01-01) |
-| <a id="e-r3-authoring-and-sync-effects--K3-E3"></a>K3-E3 | 合格项逐个创建 | `src/service/knowledge/RecipeProductionGateway.ts#RecipeProductionGateway` | indirect | 应通过验证并创建有效 Recipe | [J01 · 校验候选并选择普通创建入口](../../journeys/j01.md#J01-01) |
-| <a id="e-r3-authoring-and-sync-effects--K3-E4"></a>K3-E4 | created之后尝试评分 | `src/service/knowledge/RecipeProductionGateway.ts#RecipeProductionGateway` | indirect | Quality scoring 失败不应阻塞创建 | [J01 · 区分主写入与衍生效果的完成](../../journeys/j01.md#J01-04) |
-| <a id="e-r3-authoring-and-sync-effects--K3-E5"></a>K3-E5 | 先同步Markdown到DB | `src/service/knowledge/KnowledgeSyncService.ts#KnowledgeSyncService` | indirect | deprecates an orphan for an empty corpus and awaits authoritative vector maintenance |  |
-| <a id="e-r3-authoring-and-sync-effects--K3-E6"></a>K3-E6 | DB同步后await维护 | `src/service/knowledge/KnowledgeSyncService.ts#KnowledgeSyncService` | indirect | deprecates an orphan for an empty corpus and awaits authoritative vector maintenance | [J01 · 需要修复或手改同步时，显式扫描 Markdown](../../journeys/j01.md#J01-05) |
+| <a id="e-r3-authoring-and-sync-effects--K3-E1"></a>K3-E1 | 先校验 | `src/service/knowledge/RecipeProductionGateway.ts#RecipeProductionGateway` | indirect | 应拒绝缺少必填字段的候选 | [J01 · 校验候选并选择普通创建入口](../../journeys/j01.md#J01-01) |
+| <a id="e-r3-authoring-and-sync-effects--K3-E2"></a>K3-E2 | 校验失败 | `src/service/knowledge/RecipeProductionGateway.ts#RecipeProductionGateway` | indirect | 应拒绝缺少必填字段的候选 | [J01 · 校验候选并选择普通创建入口](../../journeys/j01.md#J01-01) |
+| <a id="e-r3-authoring-and-sync-effects--K3-E3"></a>K3-E3 | 校验通过 | `src/service/knowledge/RecipeProductionGateway.ts#RecipeProductionGateway` | indirect | 应通过验证并创建有效 Recipe | [J01 · 校验候选并选择普通创建入口](../../journeys/j01.md#J01-01) |
+| <a id="e-r3-authoring-and-sync-effects--K3-E4"></a>K3-E4 | 写入后评分 | `src/service/knowledge/RecipeProductionGateway.ts#RecipeProductionGateway` | indirect | Quality scoring 失败不应阻塞创建 | [J01 · 区分主写入与衍生效果的完成](../../journeys/j01.md#J01-04) |
+| <a id="e-r3-authoring-and-sync-effects--K3-E5"></a>K3-E5 | 扫描文件 | `src/service/knowledge/KnowledgeSyncService.ts#KnowledgeSyncService` | indirect | deprecates an orphan for an empty corpus and awaits authoritative vector maintenance |  |
+| <a id="e-r3-authoring-and-sync-effects--K3-E6"></a>K3-E6 | 索引更新后 | `src/service/knowledge/KnowledgeSyncService.ts#KnowledgeSyncService` | indirect | deprecates an orphan for an empty corpus and awaits authoritative vector maintenance | [J01 · 需要修复或手改同步时，显式扫描 Markdown](../../journeys/j01.md#J01-05) |
 
 <a id="graph-knowledge-delete-recovery"></a>
 
-### 删除失败后先确定哪一段已完成
+### 删除失败后先确认主记录是否存在
 
-图 ID：`knowledge-delete-recovery` · R0 · 只画fileStore已注入路径；文件、referrer、目标/FK事务、审计、事件并非一个事务。恢复箭头由调用者显式执行。
+图 ID：`knowledge-delete-recovery` · R0 · 文件删除后要清理反向引用和数据库记录。若失败发生在后续通知阶段，重试删除已经无法修复通知。
 
 ```mermaid
 flowchart TD
-accTitle: 删除失败后先确定哪一段已完成
-accDescr: 只画fileStore已注入路径；文件、referrer、目标/FK事务、审计、事件并非一个事务。恢复箭头由调用者显式执行。
+accTitle: 删除失败后先确认主记录是否存在
+accDescr: 文件删除后要清理反向引用和数据库记录。若失败发生在后续通知阶段，重试删除已经无法修复通知。
 n0["现存id / delete"]
 n1["同步owner检查与remove"]
 n2["await逐个referrer更新"]
@@ -2194,14 +2196,14 @@ class n9 host
 
 <a id="graph-knowledge-sync-post-maintenance"></a>
 
-### syncAll先改变DB，再等待独立维护
+### 同步返回后还要看哪份报告
 
-图 ID：`knowledge-sync-post-maintenance` · R0 · completed仅表示维护调用返回。reject与resolve-failed是不同分支；真实store恢复由单独标注的fixture接线验证。
+图 ID：`knowledge-sync-post-maintenance` · R0 · 数据库同步先发生。后续维护返回只代表调用结束，实际索引状态还要读维护报告和存储。同一次扫描中的读取异常也要单独检查。
 
 ```mermaid
 flowchart TD
-accTitle: syncAll先改变DB，再等待独立维护
-accDescr: completed仅表示维护调用返回。reject与resolve-failed是不同分支；真实store恢复由单独标注的fixture接线验证。
+accTitle: 同步返回后还要看哪份报告
+accDescr: 数据库同步先发生。后续维护返回只代表调用结束，实际索引状态还要读维护报告和存储。同一次扫描中的读取异常也要单独检查。
 n0["显式syncAll"]
 n1["sync逐文件 / 登记id / upsert"]
 n2["orphan检查 / 可deprecate"]
@@ -2317,9 +2319,9 @@ class n8 store
 reason: 'validation_failed',
 ```
 
-关联：[普通candidate批次生产](README.md#m-M10-02) · [校验、创建与同步的不同完成边界](README.md#graph-r3-authoring-and-sync-effects) · 包入口 [@alembic/core](../../data/public-api.json)、[@alembic/core/knowledge](../../data/public-api.json)
+关联：[普通candidate批次生产](README.md#m-M10-02) · [校验、创建和后续维护各确认什么](README.md#graph-r3-authoring-and-sync-effects) · 包入口 [@alembic/core](../../data/public-api.json)、[@alembic/core/knowledge](../../data/public-api.json)
 
-返回业务旅程：[一次知识从提交到可查询 · 校验候选并选择普通创建入口](../../journeys/j01.md#J01-01)
+返回业务旅程：[一条约定怎样从候选变成搜索结果？ · 校验候选并选择普通创建入口](../../journeys/j01.md#J01-01)
 
 断言关系：**indirect**。`test/unit/RecipeProductionGateway.test.ts` · `应拒绝缺少必填字段的候选`
 
@@ -2346,9 +2348,9 @@ expect(result.rejected[0].reason).toBe('validation_failed');
 submittableItems = afterSimilarityItems;
 ```
 
-关联：[普通candidate批次生产](README.md#m-M10-02) · [校验、创建与同步的不同完成边界](README.md#graph-r3-authoring-and-sync-effects) · 包入口 [@alembic/core](../../data/public-api.json)、[@alembic/core/knowledge](../../data/public-api.json)
+关联：[普通candidate批次生产](README.md#m-M10-02) · [校验、创建和后续维护各确认什么](README.md#graph-r3-authoring-and-sync-effects) · 包入口 [@alembic/core](../../data/public-api.json)、[@alembic/core/knowledge](../../data/public-api.json)
 
-返回业务旅程：[一次知识从提交到可查询 · 校验候选并选择普通创建入口](../../journeys/j01.md#J01-01)
+返回业务旅程：[一条约定怎样从候选变成搜索结果？ · 校验候选并选择普通创建入口](../../journeys/j01.md#J01-01)
 
 断言关系：**indirect**。`test/unit/RecipeProductionGateway.test.ts` · `ConsolidationAdvisor 异常应降级为直接提交`
 
@@ -2375,9 +2377,9 @@ expect(result.created).toHaveLength(1);
 reason: 'create_failed',
 ```
 
-关联：[普通candidate批次生产](README.md#m-M10-02) · [校验、创建与同步的不同完成边界](README.md#graph-r3-authoring-and-sync-effects) · [知识创建的文件优先提交](README.md#graph-knowledge-create) · 包入口 [@alembic/core](../../data/public-api.json)、[@alembic/core/knowledge](../../data/public-api.json)
+关联：[普通candidate批次生产](README.md#m-M10-02) · [校验、创建和后续维护各确认什么](README.md#graph-r3-authoring-and-sync-effects) · [为什么先写文件再建索引](README.md#graph-knowledge-create) · 包入口 [@alembic/core](../../data/public-api.json)、[@alembic/core/knowledge](../../data/public-api.json)
 
-返回业务旅程：[一次知识从提交到可查询 · 校验候选并选择普通创建入口](../../journeys/j01.md#J01-01) · [一次知识从提交到可查询 · 实体准备、提交 Hook 与置信路由](../../journeys/j01.md#J01-02) · [一次知识从提交到可查询 · 区分主写入与衍生效果的完成](../../journeys/j01.md#J01-04)
+返回业务旅程：[一条约定怎样从候选变成搜索结果？ · 校验候选并选择普通创建入口](../../journeys/j01.md#J01-01) · [一条约定怎样从候选变成搜索结果？ · 实体准备、提交 Hook 与置信路由](../../journeys/j01.md#J01-02) · [一条约定怎样从候选变成搜索结果？ · 区分主写入与衍生效果的完成](../../journeys/j01.md#J01-04)
 
 断言关系：**indirect**。`test/unit/RecipeProductionGateway.test.ts` · `KnowledgeService.create 失败应记入 rejected`
 
@@ -2404,9 +2406,9 @@ expect(result.rejected[0].reason).toBe('create_failed');
 await this.#knowledgeService.updateQuality(saved.id, { userId });
 ```
 
-关联：[普通candidate批次生产](README.md#m-M10-02) · [知识创建的文件优先提交](README.md#graph-knowledge-create) · [校验、创建与同步的不同完成边界](README.md#graph-r3-authoring-and-sync-effects) · 包入口 [@alembic/core](../../data/public-api.json)、[@alembic/core/knowledge](../../data/public-api.json)
+关联：[普通candidate批次生产](README.md#m-M10-02) · [为什么先写文件再建索引](README.md#graph-knowledge-create) · [校验、创建和后续维护各确认什么](README.md#graph-r3-authoring-and-sync-effects) · 包入口 [@alembic/core](../../data/public-api.json)、[@alembic/core/knowledge](../../data/public-api.json)
 
-返回业务旅程：[一次知识从提交到可查询 · 区分主写入与衍生效果的完成](../../journeys/j01.md#J01-04)
+返回业务旅程：[一条约定怎样从候选变成搜索结果？ · 区分主写入与衍生效果的完成](../../journeys/j01.md#J01-04)
 
 断言关系：**indirect**。`test/unit/RecipeProductionGateway.test.ts` · `Quality scoring 失败不应阻塞创建`
 
@@ -2433,9 +2435,9 @@ expect(result.created).toHaveLength(1);
 'Audit insert failed — manual-edit violation record was not persisted',
 ```
 
-关联：[Markdown同步及后置向量维护](README.md#m-M10-04) · [文件与数据库分歧的显式恢复](README.md#graph-knowledge-recovery) · [校验、创建与同步的不同完成边界](README.md#graph-r3-authoring-and-sync-effects) · 包入口 [@alembic/core](../../data/public-api.json)、[@alembic/core/knowledge](../../data/public-api.json)
+关联：[Markdown同步及后置向量维护](README.md#m-M10-04) · [在哪一步失败，决定怎样恢复](README.md#graph-knowledge-recovery) · [校验、创建和后续维护各确认什么](README.md#graph-r3-authoring-and-sync-effects) · 包入口 [@alembic/core](../../data/public-api.json)、[@alembic/core/knowledge](../../data/public-api.json)
 
-返回业务旅程：[一次知识从提交到可查询 · 需要修复或手改同步时，显式扫描 Markdown](../../journeys/j01.md#J01-05)
+返回业务旅程：[一条约定怎样从候选变成搜索结果？ · 需要修复或手改同步时，显式扫描 Markdown](../../journeys/j01.md#J01-05)
 
 断言关系：**indirect**。`test/FailureSemanticsCO3.test.ts` · `audit insert run failure throws PersistenceError instead of warn-and-continue`
 
@@ -2478,9 +2480,9 @@ expect((caught as PersistenceError).details.operation).toBe('audit-insert-run');
 report.skipped++;
 ```
 
-关联：[Markdown同步及后置向量维护](README.md#m-M10-04) · [文件与数据库分歧的显式恢复](README.md#graph-knowledge-recovery) · [校验、创建与同步的不同完成边界](README.md#graph-r3-authoring-and-sync-effects) · [syncAll先改变DB，再等待独立维护](README.md#graph-knowledge-sync-post-maintenance) · 包入口 [@alembic/core](../../data/public-api.json)、[@alembic/core/knowledge](../../data/public-api.json)
+关联：[Markdown同步及后置向量维护](README.md#m-M10-04) · [在哪一步失败，决定怎样恢复](README.md#graph-knowledge-recovery) · [校验、创建和后续维护各确认什么](README.md#graph-r3-authoring-and-sync-effects) · [同步返回后还要看哪份报告](README.md#graph-knowledge-sync-post-maintenance) · 包入口 [@alembic/core](../../data/public-api.json)、[@alembic/core/knowledge](../../data/public-api.json)
 
-返回业务旅程：[一次知识从提交到可查询 · 需要修复或手改同步时，显式扫描 Markdown](../../journeys/j01.md#J01-05)
+返回业务旅程：[一条约定怎样从候选变成搜索结果？ · 需要修复或手改同步时，显式扫描 Markdown](../../journeys/j01.md#J01-05)
 
 逐case运行依据（快照）：
 
@@ -2527,9 +2529,9 @@ expect(recovered).toMatchObject(
 report.vectorMaintenanceReport = await this.#vectorMaintenance.reconcileAuthoritativeCorpus();
 ```
 
-关联：[Markdown同步及后置向量维护](README.md#m-M10-04) · [文件与数据库分歧的显式恢复](README.md#graph-knowledge-recovery) · [校验、创建与同步的不同完成边界](README.md#graph-r3-authoring-and-sync-effects) · [影子代际到可见路由](../12-vector-generations/README.md#graph-vector-generation-visibility) · [syncAll先改变DB，再等待独立维护](README.md#graph-knowledge-sync-post-maintenance) · 包入口 [@alembic/core](../../data/public-api.json)、[@alembic/core/knowledge](../../data/public-api.json)
+关联：[Markdown同步及后置向量维护](README.md#m-M10-04) · [在哪一步失败，决定怎样恢复](README.md#graph-knowledge-recovery) · [校验、创建和后续维护各确认什么](README.md#graph-r3-authoring-and-sync-effects) · [切换前检查什么](../12-vector-generations/README.md#graph-vector-generation-visibility) · [同步返回后还要看哪份报告](README.md#graph-knowledge-sync-post-maintenance) · 包入口 [@alembic/core](../../data/public-api.json)、[@alembic/core/knowledge](../../data/public-api.json)
 
-返回业务旅程：[一次知识从提交到可查询 · 需要修复或手改同步时，显式扫描 Markdown](../../journeys/j01.md#J01-05) · [一次知识从提交到可查询 · 需要 dense 检索时单独确认向量路由可见](../../journeys/j01.md#J01-07)
+返回业务旅程：[一条约定怎样从候选变成搜索结果？ · 需要修复或手改同步时，显式扫描 Markdown](../../journeys/j01.md#J01-05) · [一条约定怎样从候选变成搜索结果？ · 需要 dense 检索时单独确认向量路由可见](../../journeys/j01.md#J01-07)
 
 逐case运行依据（快照）：
 
@@ -2576,9 +2578,9 @@ expect(recovered.reopenedIds).toEqual([]);
 throw new FileWriteError(fileFailureMessage, { cause: error });
 ```
 
-关联：[知识删除：文件、目标事务与后置效果分段](README.md#m-M10-06) · [删除失败后先确定哪一段已完成](README.md#graph-knowledge-delete-recovery) · 包入口 [@alembic/core/knowledge](../../data/public-api.json)
+关联：[知识删除：文件、目标事务与后置效果分段](README.md#m-M10-06) · [删除失败后先确认主记录是否存在](README.md#graph-knowledge-delete-recovery) · 包入口 [@alembic/core/knowledge](../../data/public-api.json)
 
-返回业务旅程：[知识删除与部分完成后的恢复 · 确认目标存在、文件归属和删除入口](../../journeys/j05.md#J05-01) · [知识删除与部分完成后的恢复 · 读回状态后选择显式重试或停止](../../journeys/j05.md#J05-04)
+返回业务旅程：[删除失败后，还能直接重试吗？ · 确认目标存在、文件归属和删除入口](../../journeys/j05.md#J05-01) · [删除失败后，还能直接重试吗？ · 读回状态后选择显式重试或停止](../../journeys/j05.md#J05-04)
 
 逐case运行依据（快照）：
 
@@ -2626,9 +2628,9 @@ expect(fs.existsSync(file)).toBe(true);
 throw new DivergenceError(dbFailureMessage, details, { cause: error });
 ```
 
-关联：[知识删除：文件、目标事务与后置效果分段](README.md#m-M10-06) · [文件优先知识提交](../01-overall-package-boundaries/README.md#m-M01-05) · [删除失败后先确定哪一段已完成](README.md#graph-knowledge-delete-recovery) · 包入口 [@alembic/core/knowledge](../../data/public-api.json)
+关联：[知识删除：文件、目标事务与后置效果分段](README.md#m-M10-06) · [文件优先知识提交](../01-overall-package-boundaries/README.md#m-M01-05) · [删除失败后先确认主记录是否存在](README.md#graph-knowledge-delete-recovery) · 包入口 [@alembic/core/knowledge](../../data/public-api.json)
 
-返回业务旅程：[知识删除与部分完成后的恢复 · 文件先移除，再更新referrer与删除目标事务](../../journeys/j05.md#J05-02) · [知识删除与部分完成后的恢复 · 读回状态后选择显式重试或停止](../../journeys/j05.md#J05-04)
+返回业务旅程：[删除失败后，还能直接重试吗？ · 文件先移除，再更新referrer与删除目标事务](../../journeys/j05.md#J05-02) · [删除失败后，还能直接重试吗？ · 读回状态后选择显式重试或停止](../../journeys/j05.md#J05-04)
 
 逐case运行依据（快照）：
 
@@ -2678,9 +2680,9 @@ expect(await env.repo.findById(id)).toBeNull();
 this._eventBus.emit('knowledge:deleted', { entryId: id });
 ```
 
-关联：[知识删除：文件、目标事务与后置效果分段](README.md#m-M10-06) · [删除失败后先确定哪一段已完成](README.md#graph-knowledge-delete-recovery) · 包入口 [@alembic/core/knowledge](../../data/public-api.json)
+关联：[知识删除：文件、目标事务与后置效果分段](README.md#m-M10-06) · [删除失败后先确认主记录是否存在](README.md#graph-knowledge-delete-recovery) · 包入口 [@alembic/core/knowledge](../../data/public-api.json)
 
-返回业务旅程：[知识删除与部分完成后的恢复 · 独立观察兼容清理、审计和事件](../../journeys/j05.md#J05-03) · [知识删除与部分完成后的恢复 · 读回状态后选择显式重试或停止](../../journeys/j05.md#J05-04)
+返回业务旅程：[删除失败后，还能直接重试吗？ · 独立观察兼容清理、审计和事件](../../journeys/j05.md#J05-03) · [删除失败后，还能直接重试吗？ · 读回状态后选择显式重试或停止](../../journeys/j05.md#J05-04)
 
 逐case运行依据（快照）：
 
@@ -2725,9 +2727,9 @@ expect({ auditAttempts, listenerAttempts }).toEqual(
 report.vectorMaintenanceStatus = 'completed';
 ```
 
-关联：[Markdown同步及后置向量维护](README.md#m-M10-04) · [syncAll先改变DB，再等待独立维护](README.md#graph-knowledge-sync-post-maintenance) · 包入口 [@alembic/core/knowledge](../../data/public-api.json)
+关联：[Markdown同步及后置向量维护](README.md#m-M10-04) · [同步返回后还要看哪份报告](README.md#graph-knowledge-sync-post-maintenance) · 包入口 [@alembic/core/knowledge](../../data/public-api.json)
 
-返回业务旅程：[一次知识从提交到可查询 · 需要修复或手改同步时，显式扫描 Markdown](../../journeys/j01.md#J01-05)
+返回业务旅程：[一条约定怎样从候选变成搜索结果？ · 需要修复或手改同步时，显式扫描 Markdown](../../journeys/j01.md#J01-05)
 
 逐case运行依据（快照）：
 

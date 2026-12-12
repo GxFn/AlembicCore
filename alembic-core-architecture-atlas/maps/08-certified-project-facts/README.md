@@ -1,7 +1,7 @@
 ---
 topicId: "08"
 title: 认证项目事实
-question: 换一个进程，怎样确认看到的是同一批事实？
+question: 换一个进程，怎样确认输入没变？
 compare:
   - id: case-08-1
     title: 捕获和重开分别会在哪里停下？
@@ -53,37 +53,37 @@ risks:
   - capture 中 replayOutputHash 来自本次输出；离线 replay 是另外的可执行验证，非每次捕获内自动第二轮。
 diagrams:
   - id: certified-capture-freeze
-    title: 接受的 scope 到认证工件
+    title: "什么时候能冻结输入"
     viewType: V0
-    description: capture 先完成输入与终态校验再生成身份；漂移拒绝本轮工件。
+    description: "捕获前核对允许读取的范围，结束时再检查源码有没有变化。中途发生漂移就停止本次捕获，避免把两版文件拼成一次结果。"
     nodes:
       - id: scope
-        label: 已接受 scope + requestMatrix
+        label: "确认输入范围"
         role: boundary
       - id: capture
-        label: captureCertifiedProjectFactsV2
+        label: "捕获项目事实"
         role: service
         path: src/service/project-context/foundation/capture.ts
         symbol: captureCertifiedProjectFactsV2
       - id: closure
-        label: 冻结 recording 输入闭包
+        label: "固定输入与输出"
         role: state
       - id: fence
-        label: 重新核对源码终态
+        label: "再次核对源码"
         role: service
         path: src/service/project-context/foundation/capture.ts
         symbol: assertSourceStateStable
       - id: artifact
-        label: readiness + manifest + artifactId
+        label: "生成认证工件"
         role: state
       - id: drift
-        label: 漂移拒绝 / 可重试
+        label: "拒绝当前捕获"
         role: state
     edges:
       - id: scope-v2-capture
         from: scope
         to: capture
-        label: 校验独立 scope 绑定
+        label: "验证绑定"
         kind: call
         source:
           path: src/service/project-context/foundation/capture.ts
@@ -100,7 +100,7 @@ diagrams:
       - id: capture-freeze-closure
         from: capture
         to: closure
-        label: 冻结记录输入与输出身份
+        label: "保存读取身份"
         kind: call
         source:
           path: src/service/project-context/foundation/capture.ts
@@ -118,7 +118,7 @@ diagrams:
       - id: capture-source-fence
         from: capture
         to: fence
-        label: 捕获结束重新观察源码
+        label: "结束前复查"
         kind: call
         source:
           path: src/service/project-context/foundation/capture.ts
@@ -136,7 +136,7 @@ diagrams:
       - id: fence-artifact
         from: fence
         to: artifact
-        label: 通过后构建并验证工件
+        label: "校验一致"
         kind: data
         source:
           path: src/service/project-context/foundation/capture.ts
@@ -154,7 +154,7 @@ diagrams:
       - id: capture-drift-reject
         from: capture
         to: drift
-        label: 支持输入改变则拒绝
+        label: "输入发生变化"
         kind: state
         source:
           path: src/service/project-context/foundation/capture.ts
@@ -171,9 +171,9 @@ diagrams:
                     retryable: true,
           scenarioKind: negative
   - id: certified-durable-consumption
-    title: 不可变落盘与租约消费
+    title: "保存与消费是两次操作"
     viewType: R0
-    description: store 的耐久发布与 consumer adapter 的投影收据是分开的效果；重试仅复用相同字节/相同 run。
+    description: "保存阶段按内容身份写入不可变文件。使用阶段重新打开、核对身份，交给适配器投影并产生本次消费的凭据。"
     nodes:
       - id: store
         label: FileCertifiedProjectFactsStore.put
@@ -284,8 +284,8 @@ diagrams:
           assertionExcerpt: expect(artifact.certificationBindingHash).toBe(sealedBase.certificationBindingHash);
           scenarioKind: positive
   - id: foundation-lease-state-and-replay
-    title: Preparation租约状态与显式中断重放
-    description: 同prep/run/binding才能恢复；completed不被重激活。中断后由宿主显式再次调用，不存在后台自动重试。
+    title: "谁可以在中断后接手"
+    description: "租约把准备记录与具体运行绑定。同一轮可以识别已有记录，另一轮不能仅凭相同准备编号接手。"
     viewType: S0
     nodes:
       - id: prep
@@ -838,7 +838,9 @@ failureModes:
       - ./project-context-foundation
 ---
 
-严格分析要让后续评审能核对当时的输入。捕获阶段记录读取内容并在结束前重查变化，生成带身份的工件。消费者凭绑定重开，租约再约束谁能在这一轮使用它。
+评审需要重看分析时依据的那批文件。只保存目录路径无法抵御后续编辑。Core 记录输入范围、读取内容与结果的身份，再让消费者按同一身份重开。
+
+可以把认证工件理解为一份带来源清单的冻结结果。它证明本次记录覆盖的输入和结果之间的对应关系。它不包含未被选入的任意文件。
 
 ## 实现与调用边界
 
@@ -897,9 +899,9 @@ ConsumerPort取得lease之后才open和project，adapter异常不会回退成liv
 | 状态与副作用 | 读取真实目录身份，不把绝对root加入portable semantic hash |
 | 能力边界 | manifest自洽不够：真实root必须与accepted相对身份匹配；多个repo不允许别名同一物理根。 |
 
-关联：[接受的 scope 到认证工件](README.md#graph-certified-capture-freeze) · 包入口 [@alembic/core/project-context-foundation](../../data/public-api.json)
+关联：[什么时候能冻结输入](README.md#graph-certified-capture-freeze) · 包入口 [@alembic/core/project-context-foundation](../../data/public-api.json)
 
-返回业务旅程：[从源码读取到关系证据与认证工件 · 认证路径：scope、矩阵与输入围栏共同冻结](../../journeys/j02.md#J02-06)
+返回业务旅程：[怎样查到一行代码的来历？ · 认证路径：scope、矩阵与输入围栏共同冻结](../../journeys/j02.md#J02-06)
 
 <a id="m-M08-02" class="stable-anchor"></a>
 <a id="requestmatrixtyped-na与实际结果守恒" class="stable-anchor"></a>
@@ -916,9 +918,9 @@ ConsumerPort取得lease之后才open和project，adapter异常不会回退成liv
 | 状态与副作用 | 纯校验不执行查询，也不创造缺失结果 |
 | 能力边界 | row身份含repo/kind/selector/scope/language/parser/owner；空输入仍有typed N/A，不能只凭结果数量相同通过。 |
 
-关联：[接受的 scope 到认证工件](README.md#graph-certified-capture-freeze) · 包入口 [@alembic/core/project-context-foundation](../../data/public-api.json)
+关联：[什么时候能冻结输入](README.md#graph-certified-capture-freeze) · 包入口 [@alembic/core/project-context-foundation](../../data/public-api.json)
 
-返回业务旅程：[从源码读取到关系证据与认证工件 · 认证路径：scope、矩阵与输入围栏共同冻结](../../journeys/j02.md#J02-06)
+返回业务旅程：[怎样查到一行代码的来历？ · 认证路径：scope、矩阵与输入围栏共同冻结](../../journeys/j02.md#J02-06)
 
 <a id="m-M08-03" class="stable-anchor"></a>
 <a id="capture输入围栏和事实认证身份分离" class="stable-anchor"></a>
@@ -935,9 +937,9 @@ ConsumerPort取得lease之后才open和project，adapter异常不会回退成liv
 | 状态与副作用 | 读取输入并冻结plain数据；本函数不写FileStore |
 | 能力边界 | 没有inputCapture的host走显式legacy边界；replayOutputHash来自本次请求输出，离线重放是另一验证动作。 |
 
-关联：[请求规范化、派发与结果封装](../06-project-context/README.md#graph-pc-request) · [当前正文必须与引用hash一致](../07-source-graph/README.md#graph-sg-evidence) · [接受的 scope 到认证工件](README.md#graph-certified-capture-freeze) · [F08-input-drift · 捕获后支持目录/配置/字节或source终态与起点不一致](README.md#f-F08-input-drift)
+关联：[请求怎样变成带出处的结果](../06-project-context/README.md#graph-pc-request) · [从引用回到当前正文](../07-source-graph/README.md#graph-sg-evidence) · [什么时候能冻结输入](README.md#graph-certified-capture-freeze) · [F08-input-drift · 捕获后支持目录/配置/字节或source终态与起点不一致](README.md#f-F08-input-drift)
 
-返回业务旅程：[从源码读取到关系证据与认证工件 · 按读取目标选择路径和身份](../../journeys/j02.md#J02-01) · [从源码读取到关系证据与认证工件 · 认证路径：scope、矩阵与输入围栏共同冻结](../../journeys/j02.md#J02-06)
+返回业务旅程：[怎样查到一行代码的来历？ · 按读取目标选择路径和身份](../../journeys/j02.md#J02-01) · [怎样查到一行代码的来历？ · 认证路径：scope、矩阵与输入围栏共同冻结](../../journeys/j02.md#J02-06)
 
 <a id="m-M08-04" class="stable-anchor"></a>
 <a id="inputclosure引用chunks重建完整离线输入" class="stable-anchor"></a>
@@ -954,9 +956,9 @@ ConsumerPort取得lease之后才open和project，adapter异常不会回退成liv
 | 状态与副作用 | 仅解码内存，不物化虚拟目录、不补读宿主FS |
 | 能力边界 | 缺chunk、冲突bytes、非canonical引用都拒绝；frozen file/page也只消费artifact内部字节，不允许live补救。 |
 
-关联：[接受的 scope 到认证工件](README.md#graph-certified-capture-freeze) · [不可变落盘与租约消费](README.md#graph-certified-durable-consumption)
+关联：[什么时候能冻结输入](README.md#graph-certified-capture-freeze) · [保存与消费是两次操作](README.md#graph-certified-durable-consumption)
 
-返回业务旅程：[从源码读取到关系证据与认证工件 · 认证路径：scope、矩阵与输入围栏共同冻结](../../journeys/j02.md#J02-06) · [从源码读取到关系证据与认证工件 · 显式保存并按 artifact 与认证绑定重开](../../journeys/j02.md#J02-07)
+返回业务旅程：[怎样查到一行代码的来历？ · 认证路径：scope、矩阵与输入围栏共同冻结](../../journeys/j02.md#J02-06) · [怎样查到一行代码的来历？ · 显式保存并按 artifact 与认证绑定重开](../../journeys/j02.md#J02-07)
 
 <a id="m-M08-05" class="stable-anchor"></a>
 <a id="filestore-putopen内容寻址与认证附属文件" class="stable-anchor"></a>
@@ -973,9 +975,9 @@ ConsumerPort取得lease之后才open和project，adapter异常不会回退成liv
 | 状态与副作用 | 临时写/fsync/hardlink无覆盖/目录fsync/readback；同字节重试可补齐中断链 |
 | 能力边界 | artifact身份与certificationBinding分离；同artifact不同认证需独立认证记录；已有不同字节绝不覆盖。 |
 
-关联：[不可变落盘与租约消费](README.md#graph-certified-durable-consumption) · [F08-readiness-rejected · 请求超时/取消/失败等形成failed readiness](README.md#f-F08-readiness-rejected) · [F08-immutable-publish-crash · 临时文件fsync后或最终hardlink发布后、回执未完成时进程/注入故障](README.md#f-F08-immutable-publish-crash) · [F08-immutable-collision · 内容地址路径已有不同字节，包括伪造partial final](README.md#f-F08-immutable-collision) · 包入口 [@alembic/core/project-context-foundation](../../data/public-api.json)
+关联：[保存与消费是两次操作](README.md#graph-certified-durable-consumption) · [F08-readiness-rejected · 请求超时/取消/失败等形成failed readiness](README.md#f-F08-readiness-rejected) · [F08-immutable-publish-crash · 临时文件fsync后或最终hardlink发布后、回执未完成时进程/注入故障](README.md#f-F08-immutable-publish-crash) · [F08-immutable-collision · 内容地址路径已有不同字节，包括伪造partial final](README.md#f-F08-immutable-collision) · 包入口 [@alembic/core/project-context-foundation](../../data/public-api.json)
 
-返回业务旅程：[从源码读取到关系证据与认证工件 · 显式保存并按 artifact 与认证绑定重开](../../journeys/j02.md#J02-07)
+返回业务旅程：[怎样查到一行代码的来历？ · 显式保存并按 artifact 与认证绑定重开](../../journeys/j02.md#J02-07)
 
 <a id="m-M08-06" class="stable-anchor"></a>
 <a id="preparation与run-lease不等于artifact全局锁" class="stable-anchor"></a>
@@ -992,9 +994,9 @@ ConsumerPort取得lease之后才open和project，adapter异常不会回退成liv
 | 状态与副作用 | 一份preparation的lease文件绑定一个run，完成文件以rename替换 |
 | 能力边界 | 同artifact可以有不同preparation；已有preparation不自动换run/换binding，completed仍返回completed而非重新激活。 |
 
-关联：[不可变落盘与租约消费](README.md#graph-certified-durable-consumption) · [Preparation租约状态与显式中断重放](README.md#graph-foundation-lease-state-and-replay) · [F08-run-conflict · 同preparation已有不同run或expectedCertificationBindingHash改变](README.md#f-F08-run-conflict) · [F08-lease-completion-crash · active lease已发布，或complete的rename后中断](README.md#f-F08-lease-completion-crash) · 包入口 [@alembic/core/project-context-foundation](../../data/public-api.json)
+关联：[保存与消费是两次操作](README.md#graph-certified-durable-consumption) · [谁可以在中断后接手](README.md#graph-foundation-lease-state-and-replay) · [F08-run-conflict · 同preparation已有不同run或expectedCertificationBindingHash改变](README.md#f-F08-run-conflict) · [F08-lease-completion-crash · active lease已发布，或complete的rename后中断](README.md#f-F08-lease-completion-crash) · 包入口 [@alembic/core/project-context-foundation](../../data/public-api.json)
 
-返回业务旅程：[从源码读取到关系证据与认证工件 · 创建 preparation、租约消费并显式完成](../../journeys/j02.md#J02-08)
+返回业务旅程：[怎样查到一行代码的来历？ · 创建 preparation、租约消费并显式完成](../../journeys/j02.md#J02-08)
 
 <a id="m-M08-07" class="stable-anchor"></a>
 <a id="consumerportadapter隔离与单向消费" class="stable-anchor"></a>
@@ -1011,9 +1013,9 @@ ConsumerPort取得lease之后才open和project，adapter异常不会回退成liv
 | 状态与副作用 | 读取durable store；adapter自身效果由宿主负责；port不回扫live源码 |
 | 能力边界 | adapter抛错或改冻结对象则没有成功receipt；port不自动complete lease，宿主必须显式完成或决定重试。 |
 
-关联：[不可变落盘与租约消费](README.md#graph-certified-durable-consumption) · [Preparation租约状态与显式中断重放](README.md#graph-foundation-lease-state-and-replay) · [完整严格计划：校验、完整分母与上限拒绝](../09-planning-host-workflows/README.md#graph-strict-plan-compilation) · [F08-adapter-mutation · adapter.project尝试修改deepFreeze后的基础artifact或自行抛错](README.md#f-F08-adapter-mutation) · 包入口 [@alembic/core/project-context-foundation](../../data/public-api.json)
+关联：[保存与消费是两次操作](README.md#graph-certified-durable-consumption) · [谁可以在中断后接手](README.md#graph-foundation-lease-state-and-replay) · [严格计划为什么会被拒绝](../09-planning-host-workflows/README.md#graph-strict-plan-compilation) · [F08-adapter-mutation · adapter.project尝试修改deepFreeze后的基础artifact或自行抛错](README.md#f-F08-adapter-mutation) · 包入口 [@alembic/core/project-context-foundation](../../data/public-api.json)
 
-返回业务旅程：[从源码读取到关系证据与认证工件 · 创建 preparation、租约消费并显式完成](../../journeys/j02.md#J02-08) · [从认证规划输入到事实、机制与归纳反证回执 · 选择认证规划投影与已接受配置](../../journeys/j03.md#J03-S01)
+返回业务旅程：[怎样查到一行代码的来历？ · 创建 preparation、租约消费并显式完成](../../journeys/j02.md#J02-08) · [怎样确认分析没有漏掉关键代码？ · 选择认证规划投影与已接受配置](../../journeys/j03.md#J03-S01)
 
 
 ## 生成的图与逐边依据
@@ -1022,25 +1024,25 @@ ConsumerPort取得lease之后才open和project，adapter异常不会回退成liv
 
 <a id="graph-certified-capture-freeze"></a>
 
-### 接受的 scope 到认证工件
+### 什么时候能冻结输入
 
-图 ID：`certified-capture-freeze` · V0 · capture 先完成输入与终态校验再生成身份；漂移拒绝本轮工件。
+图 ID：`certified-capture-freeze` · V0 · 捕获前核对允许读取的范围，结束时再检查源码有没有变化。中途发生漂移就停止本次捕获，避免把两版文件拼成一次结果。
 
 ```mermaid
 flowchart TD
-accTitle: 接受的 scope 到认证工件
-accDescr: capture 先完成输入与终态校验再生成身份；漂移拒绝本轮工件。
-n0["已接受 scope + requestMatrix"]
-n1["captureCertifiedProjectFactsV2"]
-n2["冻结 recording 输入闭包"]
-n3["重新核对源码终态"]
-n4["readiness + manifest + artifactId"]
-n5["漂移拒绝 / 可重试"]
-n0 e0@-->|"校验独立 scope 绑定"| n1
-n1 e1@-->|"冻结记录输入与输出身份"| n2
-n1 e2@-->|"捕获结束重新观察源码"| n3
-n3 e3@-->|"通过后构建并验证工件"| n4
-n1 e4@-->|"支持输入改变则拒绝"| n5
+accTitle: 什么时候能冻结输入
+accDescr: 捕获前核对允许读取的范围，结束时再检查源码有没有变化。中途发生漂移就停止本次捕获，避免把两版文件拼成一次结果。
+n0["确认输入范围"]
+n1["捕获项目事实"]
+n2["固定输入与输出"]
+n3["再次核对源码"]
+n4["生成认证工件"]
+n5["拒绝当前捕获"]
+n0 e0@-->|"验证绑定"| n1
+n1 e1@-->|"保存读取身份"| n2
+n1 e2@-->|"结束前复查"| n3
+n3 e3@-->|"校验一致"| n4
+n1 e4@-->|"输入发生变化"| n5
 classDef entry fill:#e1f1ed,stroke:#44796b,color:#173d33
 classDef host fill:#eef0f8,stroke:#7a85a3,color:#303c5c
 classDef store fill:#e5eff7,stroke:#7596b2,color:#243e54
@@ -1050,22 +1052,22 @@ class n0 host
 
 | 边 ID | 关系 | 源码定位 | 断言关系 | case / 缺口 | 相关旅程步骤 |
 | --- | --- | --- | --- | --- | --- |
-| <a id="e-certified-capture-freeze--scope-v2-capture"></a>scope-v2-capture | 校验独立 scope 绑定 | `src/service/project-context/foundation/capture.ts#captureCertifiedProjectFactsV2` | direct | derives strict capture from an independently sealed project scope receipt | [J02 · 按读取目标选择路径和身份](../../journeys/j02.md#J02-01) · [J02 · 认证路径：scope、矩阵与输入围栏共同冻结](../../journeys/j02.md#J02-06) |
-| <a id="e-certified-capture-freeze--capture-freeze-closure"></a>capture-freeze-closure | 冻结记录输入与输出身份 | `src/service/project-context/foundation/capture.ts#captureCertifiedProjectFactsInternal` | indirect | replays every certified request from serialized inputs after removing the source tree | [J02 · 认证路径：scope、矩阵与输入围栏共同冻结](../../journeys/j02.md#J02-06) |
-| <a id="e-certified-capture-freeze--capture-source-fence"></a>capture-source-fence | 捕获结束重新观察源码 | `src/service/project-context/foundation/capture.ts#captureCertifiedProjectFactsInternal` | indirect | replays every certified request from serialized inputs after removing the source tree | [J02 · 认证路径：scope、矩阵与输入围栏共同冻结](../../journeys/j02.md#J02-06) |
-| <a id="e-certified-capture-freeze--fence-artifact"></a>fence-artifact | 通过后构建并验证工件 | `src/service/project-context/foundation/capture.ts#captureCertifiedProjectFactsInternal` | indirect | replays every certified request from serialized inputs after removing the source tree | [J02 · 认证路径：scope、矩阵与输入围栏共同冻结](../../journeys/j02.md#J02-06) |
-| <a id="e-certified-capture-freeze--capture-drift-reject"></a>capture-drift-reject | 支持输入改变则拒绝 | `src/service/project-context/foundation/capture.ts#captureCertifiedProjectFactsInternal` | direct | rejects supporting-input drift before certifying and retains deduplicated source blobs |  |
+| <a id="e-certified-capture-freeze--scope-v2-capture"></a>scope-v2-capture | 验证绑定 | `src/service/project-context/foundation/capture.ts#captureCertifiedProjectFactsV2` | direct | derives strict capture from an independently sealed project scope receipt | [J02 · 按读取目标选择路径和身份](../../journeys/j02.md#J02-01) · [J02 · 认证路径：scope、矩阵与输入围栏共同冻结](../../journeys/j02.md#J02-06) |
+| <a id="e-certified-capture-freeze--capture-freeze-closure"></a>capture-freeze-closure | 保存读取身份 | `src/service/project-context/foundation/capture.ts#captureCertifiedProjectFactsInternal` | indirect | replays every certified request from serialized inputs after removing the source tree | [J02 · 认证路径：scope、矩阵与输入围栏共同冻结](../../journeys/j02.md#J02-06) |
+| <a id="e-certified-capture-freeze--capture-source-fence"></a>capture-source-fence | 结束前复查 | `src/service/project-context/foundation/capture.ts#captureCertifiedProjectFactsInternal` | indirect | replays every certified request from serialized inputs after removing the source tree | [J02 · 认证路径：scope、矩阵与输入围栏共同冻结](../../journeys/j02.md#J02-06) |
+| <a id="e-certified-capture-freeze--fence-artifact"></a>fence-artifact | 校验一致 | `src/service/project-context/foundation/capture.ts#captureCertifiedProjectFactsInternal` | indirect | replays every certified request from serialized inputs after removing the source tree | [J02 · 认证路径：scope、矩阵与输入围栏共同冻结](../../journeys/j02.md#J02-06) |
+| <a id="e-certified-capture-freeze--capture-drift-reject"></a>capture-drift-reject | 输入发生变化 | `src/service/project-context/foundation/capture.ts#captureCertifiedProjectFactsInternal` | direct | rejects supporting-input drift before certifying and retains deduplicated source blobs |  |
 
 <a id="graph-certified-durable-consumption"></a>
 
-### 不可变落盘与租约消费
+### 保存与消费是两次操作
 
-图 ID：`certified-durable-consumption` · R0 · store 的耐久发布与 consumer adapter 的投影收据是分开的效果；重试仅复用相同字节/相同 run。
+图 ID：`certified-durable-consumption` · R0 · 保存阶段按内容身份写入不可变文件。使用阶段重新打开、核对身份，交给适配器投影并产生本次消费的凭据。
 
 ```mermaid
 flowchart TD
-accTitle: 不可变落盘与租约消费
-accDescr: store 的耐久发布与 consumer adapter 的投影收据是分开的效果；重试仅复用相同字节/相同 run。
+accTitle: 保存与消费是两次操作
+accDescr: 保存阶段按内容身份写入不可变文件。使用阶段重新打开、核对身份，交给适配器投影并产生本次消费的凭据。
 n0["FileCertifiedProjectFactsStore.put"]
 n1["内容寻址不可变文件"]
 n2["CertifiedProjectFactsConsumerPort"]
@@ -1094,14 +1096,14 @@ class n4 host
 
 <a id="graph-foundation-lease-state-and-replay"></a>
 
-### Preparation租约状态与显式中断重放
+### 谁可以在中断后接手
 
-图 ID：`foundation-lease-state-and-replay` · S0 · 同prep/run/binding才能恢复；completed不被重激活。中断后由宿主显式再次调用，不存在后台自动重试。
+图 ID：`foundation-lease-state-and-replay` · S0 · 租约把准备记录与具体运行绑定。同一轮可以识别已有记录，另一轮不能仅凭相同准备编号接手。
 
 ```mermaid
 flowchart TD
-accTitle: Preparation租约状态与显式中断重放
-accDescr: 同prep/run/binding才能恢复；completed不被重激活。中断后由宿主显式再次调用，不存在后台自动重试。
+accTitle: 谁可以在中断后接手
+accDescr: 租约把准备记录与具体运行绑定。同一轮可以识别已有记录，另一轮不能仅凭相同准备编号接手。
 n0["已校验preparation"]
 n1["首次acquire：active/acquired"]
 n2["同身份重试：resumed"]
@@ -1207,9 +1209,9 @@ class n7 store
 throw new ProjectContextSourceStateDriftError('analysis-inputs', error);
 ```
 
-关联：[Capture：输入围栏和事实/认证身份分离](README.md#m-M08-03) · [请求规范化、派发与结果封装](../06-project-context/README.md#graph-pc-request) · [当前正文必须与引用hash一致](../07-source-graph/README.md#graph-sg-evidence) · [接受的 scope 到认证工件](README.md#graph-certified-capture-freeze)
+关联：[Capture：输入围栏和事实/认证身份分离](README.md#m-M08-03) · [请求怎样变成带出处的结果](../06-project-context/README.md#graph-pc-request) · [从引用回到当前正文](../07-source-graph/README.md#graph-sg-evidence) · [什么时候能冻结输入](README.md#graph-certified-capture-freeze)
 
-返回业务旅程：[从源码读取到关系证据与认证工件 · 按读取目标选择路径和身份](../../journeys/j02.md#J02-01) · [从源码读取到关系证据与认证工件 · 认证路径：scope、矩阵与输入围栏共同冻结](../../journeys/j02.md#J02-06) · [从认证规划输入到事实、机制与归纳反证回执 · 显式装配冻结subject、witness和backend](../../journeys/j03.md#J03-S03)
+返回业务旅程：[怎样查到一行代码的来历？ · 按读取目标选择路径和身份](../../journeys/j02.md#J02-01) · [怎样查到一行代码的来历？ · 认证路径：scope、矩阵与输入围栏共同冻结](../../journeys/j02.md#J02-06) · [怎样确认分析没有漏掉关键代码？ · 显式装配冻结subject、witness和backend](../../journeys/j03.md#J03-S03)
 
 断言关系：**direct**。`test/ProjectContextFoundation.test.ts` · `rejects supporting-input drift before certifying and retains deduplicated source blobs`
 
@@ -1241,9 +1243,9 @@ await expect(
 if (artifact.readiness.verdict !== 'passed') {
 ```
 
-关联：[FileStore put/open：内容寻址与认证附属文件](README.md#m-M08-05) · [接受的 scope 到认证工件](README.md#graph-certified-capture-freeze) · [不可变落盘与租约消费](README.md#graph-certified-durable-consumption) · [完整严格计划：校验、完整分母与上限拒绝](../09-planning-host-workflows/README.md#graph-strict-plan-compilation) · 包入口 [@alembic/core/project-context-foundation](../../data/public-api.json)
+关联：[FileStore put/open：内容寻址与认证附属文件](README.md#m-M08-05) · [什么时候能冻结输入](README.md#graph-certified-capture-freeze) · [保存与消费是两次操作](README.md#graph-certified-durable-consumption) · [严格计划为什么会被拒绝](../09-planning-host-workflows/README.md#graph-strict-plan-compilation) · 包入口 [@alembic/core/project-context-foundation](../../data/public-api.json)
 
-返回业务旅程：[从源码读取到关系证据与认证工件 · 认证路径：scope、矩阵与输入围栏共同冻结](../../journeys/j02.md#J02-06) · [从源码读取到关系证据与认证工件 · 显式保存并按 artifact 与认证绑定重开](../../journeys/j02.md#J02-07) · [从认证规划输入到事实、机制与归纳反证回执 · 选择认证规划投影与已接受配置](../../journeys/j03.md#J03-S01)
+返回业务旅程：[怎样查到一行代码的来历？ · 认证路径：scope、矩阵与输入围栏共同冻结](../../journeys/j02.md#J02-06) · [怎样查到一行代码的来历？ · 显式保存并按 artifact 与认证绑定重开](../../journeys/j02.md#J02-07) · [怎样确认分析没有漏掉关键代码？ · 选择认证规划投影与已接受配置](../../journeys/j03.md#J03-S01)
 
 断言关系：**direct**。`test/ProjectContextFoundation.test.ts` · `records cancellation, timeout, and errors honestly and blocks failed readiness storage`
 
@@ -1287,9 +1289,9 @@ await expect(
 await this.#checkpoint(`${operation}-after-publish`, relativeRef);
 ```
 
-关联：[FileStore put/open：内容寻址与认证附属文件](README.md#m-M08-05) · [不可变落盘与租约消费](README.md#graph-certified-durable-consumption) · 包入口 [@alembic/core/project-context-foundation](../../data/public-api.json)
+关联：[FileStore put/open：内容寻址与认证附属文件](README.md#m-M08-05) · [保存与消费是两次操作](README.md#graph-certified-durable-consumption) · 包入口 [@alembic/core/project-context-foundation](../../data/public-api.json)
 
-返回业务旅程：[从源码读取到关系证据与认证工件 · 显式保存并按 artifact 与认证绑定重开](../../journeys/j02.md#J02-07)
+返回业务旅程：[怎样查到一行代码的来历？ · 显式保存并按 artifact 与认证绑定重开](../../journeys/j02.md#J02-07)
 
 断言关系：**direct**。`test/ProjectContextFoundation.test.ts` · `replays an immutable publish interrupted after the atomic publish step`
 
@@ -1318,9 +1320,9 @@ await expect(
 throw new TypeError(`Content-addressed store collision at ${relativeRef}.`);
 ```
 
-关联：[FileStore put/open：内容寻址与认证附属文件](README.md#m-M08-05) · [不可变落盘与租约消费](README.md#graph-certified-durable-consumption) · 包入口 [@alembic/core/project-context-foundation](../../data/public-api.json)
+关联：[FileStore put/open：内容寻址与认证附属文件](README.md#m-M08-05) · [保存与消费是两次操作](README.md#graph-certified-durable-consumption) · 包入口 [@alembic/core/project-context-foundation](../../data/public-api.json)
 
-返回业务旅程：[从源码读取到关系证据与认证工件 · 显式保存并按 artifact 与认证绑定重开](../../journeys/j02.md#J02-07)
+返回业务旅程：[怎样查到一行代码的来历？ · 显式保存并按 artifact 与认证绑定重开](../../journeys/j02.md#J02-07)
 
 断言关系：**direct**。`test/ProjectContextFoundation.test.ts` · `ignores an orphan temp after file fsync and refuses a partial immutable final`
 
@@ -1347,9 +1349,9 @@ await expect(collisionStore.put(artifact)).rejects.toThrow(/collision/);
 existing.runId !== runId
 ```
 
-关联：[Preparation与run lease：不等于artifact全局锁](README.md#m-M08-06) · [不可变落盘与租约消费](README.md#graph-certified-durable-consumption) · [Preparation租约状态与显式中断重放](README.md#graph-foundation-lease-state-and-replay) · 包入口 [@alembic/core/project-context-foundation](../../data/public-api.json)
+关联：[Preparation与run lease：不等于artifact全局锁](README.md#m-M08-06) · [保存与消费是两次操作](README.md#graph-certified-durable-consumption) · [谁可以在中断后接手](README.md#graph-foundation-lease-state-and-replay) · 包入口 [@alembic/core/project-context-foundation](../../data/public-api.json)
 
-返回业务旅程：[从源码读取到关系证据与认证工件 · 创建 preparation、租约消费并显式完成](../../journeys/j02.md#J02-08)
+返回业务旅程：[怎样查到一行代码的来历？ · 创建 preparation、租约消费并显式完成](../../journeys/j02.md#J02-08)
 
 断言关系：**direct**。`test/ProjectContextFoundation.test.ts` · `reopens durable content-addressed artifacts and refuses a second run consumer`
 
@@ -1397,9 +1399,9 @@ await expect(
 await this.#replaceAtomically(current.leaseRef, canonicalJsonStringify(lease));
 ```
 
-关联：[Preparation与run lease：不等于artifact全局锁](README.md#m-M08-06) · [不可变落盘与租约消费](README.md#graph-certified-durable-consumption) · [Preparation租约状态与显式中断重放](README.md#graph-foundation-lease-state-and-replay) · 包入口 [@alembic/core/project-context-foundation](../../data/public-api.json)
+关联：[Preparation与run lease：不等于artifact全局锁](README.md#m-M08-06) · [保存与消费是两次操作](README.md#graph-certified-durable-consumption) · [谁可以在中断后接手](README.md#graph-foundation-lease-state-and-replay) · 包入口 [@alembic/core/project-context-foundation](../../data/public-api.json)
 
-返回业务旅程：[从源码读取到关系证据与认证工件 · 创建 preparation、租约消费并显式完成](../../journeys/j02.md#J02-08)
+返回业务旅程：[怎样查到一行代码的来历？ · 创建 preparation、租约消费并显式完成](../../journeys/j02.md#J02-08)
 
 断言关系：**direct**。`test/ProjectContextFoundation.test.ts` · `replays lease acquisition and completion crashes without exposing partial JSON`
 
@@ -1432,9 +1434,9 @@ await expect(
 const payload = toProjectFactsJson(await input.adapter.project(adapterView));
 ```
 
-关联：[ConsumerPort：adapter隔离与单向消费](README.md#m-M08-07) · [不可变落盘与租约消费](README.md#graph-certified-durable-consumption) · [Preparation租约状态与显式中断重放](README.md#graph-foundation-lease-state-and-replay) · 包入口 [@alembic/core/project-context-foundation](../../data/public-api.json)
+关联：[ConsumerPort：adapter隔离与单向消费](README.md#m-M08-07) · [保存与消费是两次操作](README.md#graph-certified-durable-consumption) · [谁可以在中断后接手](README.md#graph-foundation-lease-state-and-replay) · 包入口 [@alembic/core/project-context-foundation](../../data/public-api.json)
 
-返回业务旅程：[从源码读取到关系证据与认证工件 · 创建 preparation、租约消费并显式完成](../../journeys/j02.md#J02-08)
+返回业务旅程：[怎样查到一行代码的来历？ · 创建 preparation、租约消费并显式完成](../../journeys/j02.md#J02-08)
 
 断言关系：**direct**。`test/ProjectContextFoundation.test.ts` · `seals actual post-open projection receipts without mutating the base certification`
 

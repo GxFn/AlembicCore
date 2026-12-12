@@ -1,7 +1,7 @@
 ---
 topicId: "01"
-title: 总体、公开包与宿主边界
-question: 宿主和 Core 各做哪一步？
+title: 系统边界与公开入口
+question: 一次调用经过谁的手？
 compare:
   - id: case-01-1
     title: 导入知识服务之后，约定保存了吗？
@@ -78,25 +78,25 @@ risks:
   - 公开类型必须以 exports 和编译器导出解析为准；内部同名声明不代表合法公共符号。
 diagrams:
   - id: core-package-facades
-    title: 按职责进入公共门面
+    title: "从包入口找到负责的服务"
     viewType: A0
-    description: 边表示公开暴露关系，不表示执行调用。ProjectContext 的内部 SourceGraph 服务没有被根门面聚合暴露。
+    description: "要读代码，从项目上下文进入。要保存一条约定，使用知识服务。读写前先取得工作区位置。这三条线是不同能力的入口，按需要选择。"
     nodes:
       - id: package
-        label: "@alembic/core 公共包"
+        label: "共享内核"
         role: boundary
       - id: knowledge
-        label: 知识创建与持久化
+        label: "保存知识"
         role: service
         path: src/knowledge.ts
         symbol: KnowledgeService
       - id: project
-        label: 实时源码与关系查询
+        label: "读取项目事实"
         role: service
         path: src/project-context.ts
         symbol: ProjectContext
       - id: workspace
-        label: 源码根与数据根
+        label: "确定工作区"
         role: service
         path: src/workspace.ts
         symbol: WorkspaceResolver
@@ -104,7 +104,7 @@ diagrams:
       - id: package-knowledge
         from: package
         to: knowledge
-        label: ./knowledge 暴露服务
+        label: "知识服务"
         kind: boundary
         source:
           path: src/knowledge.ts
@@ -116,7 +116,7 @@ diagrams:
       - id: package-project
         from: package
         to: project
-        label: ./project-context 暴露查询
+        label: "项目查询"
         kind: boundary
         source:
           path: src/project-context.ts
@@ -137,7 +137,7 @@ diagrams:
       - id: package-workspace
         from: package
         to: workspace
-        label: ./workspace 暴露坐标解析
+        label: "路径解析"
         kind: boundary
         source:
           path: src/workspace.ts
@@ -149,8 +149,8 @@ diagrams:
           relation: none
           reason: 此边只表达导出绑定；工作区模式与坐标行为由专题02的实例测试证明。
   - id: r3-core-recovery-owners
-    title: 不同持久化owner的失败去向
-    description: 三个独立组件并排展示；箭头表达各自实现的失败状态，不表示存在一个自动跨模块恢复器。
+    title: "失败后由谁继续"
+    description: "写文件后的数据库错误、索引取消和工作流结果未保存，留下的东西各不相同。先看最后一次成功的动作，再选择恢复入口。"
     viewType: R0
     nodes:
       - id: knowledge
@@ -549,7 +549,9 @@ failureModes:
       - .
 ---
 
-团队想把“网络请求要设置超时”保存为项目约定。宿主决定检查哪个仓库、怎样提取候选和何时展示结果。Core 提供读取代码、校验知识、写入和查询的公共入口。沿着包名向下读，可以看清哪一步已经发生。
+把“请求要设置超时”留给团队，需要两种判断。宿主决定这条经验是否值得推广，也决定在哪个仓库执行。Core 检查输入、保存状态，返回可以核对的结果。
+
+主应用把仓储、文件写入和事件订阅接在一起。Agent 负责分析代码，插件把宿主请求交给共享接口。只导入包不会扫描仓库，也不会创建知识。
 
 ## 实现与调用边界
 
@@ -678,9 +680,9 @@ file-first协调器也服务remove，但恢复入口因操作而不同。创建/
 | 状态与副作用 | 文件操作先完成；文件与SQLite不组成同一事务 |
 | 能力边界 | 无fileStore走显式日志的DB-only兼容；remove=false仅表示无匹配文件，不能推断普通读取失败。 |
 
-关联：[知识创建的文件优先提交](../10-knowledge-authoring-persistence/README.md#graph-knowledge-create) · [F01-port-missing · 宿主没有注入fileStore](README.md#f-F01-port-missing) · [F01-file-db-divergence · 创建/更新的文件操作已完成，但DB提交或ID读回失败](README.md#f-F01-file-db-divergence)
+关联：[为什么先写文件再建索引](../10-knowledge-authoring-persistence/README.md#graph-knowledge-create) · [F01-port-missing · 宿主没有注入fileStore](README.md#f-F01-port-missing) · [F01-file-db-divergence · 创建/更新的文件操作已完成，但DB提交或ID读回失败](README.md#f-F01-file-db-divergence)
 
-返回业务旅程：[一次知识从提交到可查询 · 先持久化文件，再提交 DB 并核对实体 ID](../../journeys/j01.md#J01-03) · [知识删除与部分完成后的恢复 · 文件先移除，再更新referrer与删除目标事务](../../journeys/j05.md#J05-02)
+返回业务旅程：[一条约定怎样从候选变成搜索结果？ · 先持久化文件，再提交 DB 并核对实体 ID](../../journeys/j01.md#J01-03) · [删除失败后，还能直接重试吗？ · 文件先移除，再更新referrer与删除目标事务](../../journeys/j05.md#J05-02)
 
 <a id="m-M01-06" class="stable-anchor"></a>
 <a id="工作流结果快照报告与检查点清理" class="stable-anchor"></a>
@@ -723,21 +725,21 @@ file-first协调器也服务remove，但恢复入口因操作而不同。创建/
 
 <a id="graph-core-package-facades"></a>
 
-### 按职责进入公共门面
+### 从包入口找到负责的服务
 
-图 ID：`core-package-facades` · A0 · 边表示公开暴露关系，不表示执行调用。ProjectContext 的内部 SourceGraph 服务没有被根门面聚合暴露。
+图 ID：`core-package-facades` · A0 · 要读代码，从项目上下文进入。要保存一条约定，使用知识服务。读写前先取得工作区位置。这三条线是不同能力的入口，按需要选择。
 
 ```mermaid
 flowchart TD
-accTitle: 按职责进入公共门面
-accDescr: 边表示公开暴露关系，不表示执行调用。ProjectContext 的内部 SourceGraph 服务没有被根门面聚合暴露。
-n0["@alembic/core 公共包"]
-n1["知识创建与持久化"]
-n2["实时源码与关系查询"]
-n3["源码根与数据根"]
-n0 e0@-->|"./knowledge 暴露服务"| n1
-n0 e1@-->|"./project-context 暴露查询"| n2
-n0 e2@-->|"./workspace 暴露坐标解析"| n3
+accTitle: 从包入口找到负责的服务
+accDescr: 要读代码，从项目上下文进入。要保存一条约定，使用知识服务。读写前先取得工作区位置。这三条线是不同能力的入口，按需要选择。
+n0["共享内核"]
+n1["保存知识"]
+n2["读取项目事实"]
+n3["确定工作区"]
+n0 e0@-->|"知识服务"| n1
+n0 e1@-->|"项目查询"| n2
+n0 e2@-->|"路径解析"| n3
 classDef entry fill:#e1f1ed,stroke:#44796b,color:#173d33
 classDef host fill:#eef0f8,stroke:#7a85a3,color:#303c5c
 classDef store fill:#e5eff7,stroke:#7596b2,color:#243e54
@@ -747,20 +749,20 @@ class n0 host
 
 | 边 ID | 关系 | 源码定位 | 断言关系 | case / 缺口 | 相关旅程步骤 |
 | --- | --- | --- | --- | --- | --- |
-| <a id="e-core-package-facades--package-knowledge"></a>package-knowledge | ./knowledge 暴露服务 | `src/knowledge.ts#KnowledgeService` | none | 本边为门面暴露关系；本页不把知识服务行为测试当作门面执行证据，完整写链见专题10。 |  |
-| <a id="e-core-package-facades--package-project"></a>package-project | ./project-context 暴露查询 | `src/project-context.ts#ProjectContext` | indirect | routes public project information through ProjectContext instead of root source graph aggregation |  |
-| <a id="e-core-package-facades--package-workspace"></a>package-workspace | ./workspace 暴露坐标解析 | `src/workspace.ts#WorkspaceResolver` | none | 此边只表达导出绑定；工作区模式与坐标行为由专题02的实例测试证明。 |  |
+| <a id="e-core-package-facades--package-knowledge"></a>package-knowledge | 知识服务 | `src/knowledge.ts#KnowledgeService` | none | 本边为门面暴露关系；本页不把知识服务行为测试当作门面执行证据，完整写链见专题10。 |  |
+| <a id="e-core-package-facades--package-project"></a>package-project | 项目查询 | `src/project-context.ts#ProjectContext` | indirect | routes public project information through ProjectContext instead of root source graph aggregation |  |
+| <a id="e-core-package-facades--package-workspace"></a>package-workspace | 路径解析 | `src/workspace.ts#WorkspaceResolver` | none | 此边只表达导出绑定；工作区模式与坐标行为由专题02的实例测试证明。 |  |
 
 <a id="graph-r3-core-recovery-owners"></a>
 
-### 不同持久化owner的失败去向
+### 失败后由谁继续
 
-图 ID：`r3-core-recovery-owners` · R0 · 三个独立组件并排展示；箭头表达各自实现的失败状态，不表示存在一个自动跨模块恢复器。
+图 ID：`r3-core-recovery-owners` · R0 · 写文件后的数据库错误、索引取消和工作流结果未保存，留下的东西各不相同。先看最后一次成功的动作，再选择恢复入口。
 
 ```mermaid
 flowchart TD
-accTitle: 不同持久化owner的失败去向
-accDescr: 三个独立组件并排展示；箭头表达各自实现的失败状态，不表示存在一个自动跨模块恢复器。
+accTitle: 失败后由谁继续
+accDescr: 写文件后的数据库错误、索引取消和工作流结果未保存，留下的东西各不相同。先看最后一次成功的动作，再选择恢复入口。
 n0["知识创建/更新文件已写"]
 n1["create/update分歧：显式sync指引"]
 n2["索引发布前取消"]
@@ -837,9 +839,9 @@ class n3 store
 if (!fileStore) {
 ```
 
-关联：[文件优先知识提交](README.md#m-M01-05) · [知识创建的文件优先提交](../10-knowledge-authoring-persistence/README.md#graph-knowledge-create)
+关联：[文件优先知识提交](README.md#m-M01-05) · [为什么先写文件再建索引](../10-knowledge-authoring-persistence/README.md#graph-knowledge-create)
 
-返回业务旅程：[一次知识从提交到可查询 · 先持久化文件，再提交 DB 并核对实体 ID](../../journeys/j01.md#J01-03)
+返回业务旅程：[一条约定怎样从候选变成搜索结果？ · 先持久化文件，再提交 DB 并核对实体 ID](../../journeys/j01.md#J01-03)
 
 断言关系：**none**。这里锚定兼容分支；未把文件writer正例作为缺端口行为覆盖。
 
@@ -876,9 +878,9 @@ if (!fileStore) {
 throw new DivergenceError(dbFailureMessage, details, { cause: error });
 ```
 
-关联：[文件优先知识提交](README.md#m-M01-05) · [知识创建的文件优先提交](../10-knowledge-authoring-persistence/README.md#graph-knowledge-create) · [文件与数据库分歧的显式恢复](../10-knowledge-authoring-persistence/README.md#graph-knowledge-recovery) · [校验、创建与同步的不同完成边界](../10-knowledge-authoring-persistence/README.md#graph-r3-authoring-and-sync-effects)
+关联：[文件优先知识提交](README.md#m-M01-05) · [为什么先写文件再建索引](../10-knowledge-authoring-persistence/README.md#graph-knowledge-create) · [在哪一步失败，决定怎样恢复](../10-knowledge-authoring-persistence/README.md#graph-knowledge-recovery) · [校验、创建和后续维护各确认什么](../10-knowledge-authoring-persistence/README.md#graph-r3-authoring-and-sync-effects)
 
-返回业务旅程：[一次知识从提交到可查询 · 先持久化文件，再提交 DB 并核对实体 ID](../../journeys/j01.md#J01-03) · [一次知识从提交到可查询 · 需要修复或手改同步时，显式扫描 Markdown](../../journeys/j01.md#J01-05)
+返回业务旅程：[一条约定怎样从候选变成搜索结果？ · 先持久化文件，再提交 DB 并核对实体 ID](../../journeys/j01.md#J01-03) · [一条约定怎样从候选变成搜索结果？ · 需要修复或手改同步时，显式扫描 Markdown](../../journeys/j01.md#J01-05)
 
 断言关系：**indirect**。`test/KnowledgeServicePersistence.test.ts` · `reports %s as divergence and sync can restore the durable file`
 

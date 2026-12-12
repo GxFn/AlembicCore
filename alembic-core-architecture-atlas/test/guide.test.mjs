@@ -83,3 +83,41 @@ test('六态图和参数化测试的合法方向一致，时序图消息保持�
     );
   }
 });
+test('提案页区分补丁成功、跳过、失败与合并拒绝，保留已发布的旧证据定位', () => {
+  const doc = input.documents.find((d) => d.topicId === '14');
+  const first = doc.diagrams.find((g) => g.id === 'proposal-update-and-failure');
+  const edge = (id) => first.edges.find((e) => e.id === id);
+  assert.equal(edge('PR-01').to, edge('PR-02').from);
+  assert.equal(edge('PR-03').to, edge('PR-09').from);
+  assert.equal(edge('PR-09').to, 'done');
+  assert.equal(edge('PR-06').to, 'done');
+  assert.equal(edge('PR-08').to, 'refused');
+  assert.ok(edge('PR-08').test.assertionExcerpt.includes('rejected'));
+  assert.equal(doc.compare.find((c) => c.id === 'case-14-1').choices.length, 4);
+  assert.equal(doc.compare.find((c) => c.id === 'case-14-2').choices.length, 4);
+});
+test('目录层、缩略图统计和图表总数都能回到实际数据', async () => {
+  const { home } = await import('../src/guide.ts');
+  const { bootstrap } = buildBrowserAssets(input);
+  const html = home(bootstrap);
+  const dirs = new Set([...html.matchAll(/href="#files~src\/([^/]+)\/"/g)].map((m) => m[1]));
+  assert.equal(dirs.size, 9);
+  for (const key of dirs)
+    assert.ok(input.inventory.files.some((f) => f.path.startsWith('src/' + key + '/')));
+  assert.equal(
+    bootstrap.topics.reduce((n, t) => n + t.graphCount, 0),
+    input.summary.diagramCount,
+  );
+  assert.equal(
+    bootstrap.topics.reduce((n, t) => n + t.moduleCount, 0),
+    input.summary.moduleCount,
+  );
+  assert.ok(!html.includes('original-unavailable'));
+  assert.ok(!html.includes('历史摘要'));
+});
+test('缺失的执行材料不渲染空卡片，也不会覆盖现存的结构记录', async () => {
+  const { runsPage } = await import('../src/book-content.ts');
+  const runs = [{ id: 'V00', status: 'missing', title: '缺失样本' }];
+  assert.ok(!runsPage({ runs }).includes('缺失样本'));
+  assert.equal(runs.length, 1);
+});

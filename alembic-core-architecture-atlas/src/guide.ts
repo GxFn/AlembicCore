@@ -1,73 +1,74 @@
 import type { TopicCard, AtlasBootstrap } from '../schemas/browser.ts';
-import type { AtlasDocument, Comparison, Graph } from '../schemas/model.ts';
+import type { AtlasDocument, Comparison } from '../schemas/model.ts';
 import type { Journey } from '../schemas/book.ts';
 import { escapeHtml as h, renderMarkdown } from './content.ts';
+import { icon, layerIllustration, topicIcons } from './visuals.ts';
 
-// 连续阅读和独立查询共用稳定路由。引用指向专题正典的证据行，不复制源文件或测试结论。
-const reading = [
-  ['overview', '项目总览', '理解宿主和 Core 的分工'],
-  ['journeys~J01', '业务主线', '跟踪一条约定如何被搜到'],
-  ['objects', '核心对象', '分清条目、索引和凭据'],
-  ['principles', '设计取舍', '从失败现场理解边界'],
-];
-const areas = [
-  ['workflows', '工作流', '规划分析，保存恢复点'],
-  ['service', '业务服务', '校验、检索与规则检查'],
-  ['repository', '仓储', '保存并读回运行记录'],
-  ['infrastructure', '基础设施', '连接数据库和文件系统'],
-  ['core', '代码分析', '语法与跨文件关系'],
-  ['domain', '领域模型', '实体和状态转换'],
-  ['types', '类型', '跨模块传递的数据结构'],
-  ['shared', '共享工具', '路径、错误与输出预算'],
-  ['daemon', '运行契约', '作业状态与展示数据'],
+export const reading = [
+  ['intro', '项目总览', '宿主与内核各做什么'],
+  ['journeys~J01', '业务主线', '约定如何被搜到'],
+  ['objects', '核心对象', '从一条记录追到源码'],
+  ['principles', '设计取舍', '为什么要分开确认'],
 ];
 const groups = [
-  ['01', '03', '系统边界'],
-  ['04', '08', '读懂源码'],
-  ['09', '14', '管理知识'],
+  ['01', '03', '架构基础'],
+  ['04', '08', '源码分析'],
+  ['09', '14', '知识与检索'],
   ['15', '17', '验证与交付'],
 ];
 const n2 = (n: number) => String(n).padStart(2, '0');
-export const mark = `<svg viewBox="0 0 38 40" width="34" height="36" fill="currentColor" aria-hidden="true"><path d="M2 27 19 18l17 9-17 10z" opacity=".42"/><path d="M2 19 19 10l17 9-17 10z" stroke="var(--surface)" stroke-width="1.8"/><path d="M2 11 19 2l17 9-17 10z" fill="#3565ed" stroke="var(--surface)" stroke-width="1.8"/><path d="M11 11 19 7l8 4-8 4z" fill="white"/></svg>`;
 export function trail(at: number) {
-  return `<nav class="trail" aria-label="入门路线">${reading.map(([to, label, description], i) => `<a href="#${to}" ${i === at ? 'aria-current="step"' : ''}><span>${n2(i + 1)}</span><div><b>${label}</b><small>${description}</small></div></a>`).join('')}</nav>`;
+  return `<nav class="reading-path" aria-label="初读路线">${reading.map(([to, label, copy], i) => `<a href="#${to}" ${at === i ? 'aria-current="step"' : ''}><span>${n2(i + 1)}</span><strong>${label}</strong>${at < 0 ? '<small>' + copy + '</small>' : ''}</a>`).join('')}</nav>`;
 }
-// 区域大小、叠放与颜色只用于选择目录，不代表调用方向。每一层都是普通链接。
-function layers() {
-  return `<figure class="layers"><svg viewBox="0 0 356 274" aria-label="九个源码目录，选择任一目录查看文件" role="group">
- <defs><pattern id="micro" width="14" height="14" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r=".8" fill="currentColor" opacity=".23"/></pattern></defs>
- <rect width="356" height="274" fill="url(#micro)"/>
- ${areas
-   .map((_, index) => {
-     const i = areas.length - 1 - index,
-       [path, title, detail] = areas[i],
-       y = 6 + i * 21;
-     const color = [
-       '#2f62e5',
-       '#5c8aff',
-       '#8cb3ff',
-       '#b5ceff',
-       '#42c2bd',
-       '#85dfce',
-       '#ffbc72',
-       '#ff9664',
-       '#f1754a',
-     ][i];
-     return `<a href="#files~src/${path}/" aria-label="${title} · ${path}" transform="translate(0 ${y})"><title>${detail}</title><path d="M16 40 108 0 200 40 108 80Z" fill="${color}" stroke="var(--surface)" stroke-width="1.5"/><path d="m16 40 92 40v7L16 47Z" fill="${color}" /><path d="m108 80 92-40v7l-92 40z" fill="${color}"/><path d="m16 40 92 40v7L16 47Z" fill="#131e4c" opacity=".29"/><path d="m108 80 92-40v7l-92 40z" fill="#14224e" opacity=".15"/><path d="M183 50h28l10 0" stroke="currentColor" stroke-dasharray="2 3"/><circle cx="183" cy="50" r="2.5" fill="currentColor"/><text x="226" y="54" fill="currentColor">${path}</text></a>`;
-   })
-   .join('')}
- </svg><figcaption>选择源码目录查看文件 · 按职责示意</figcaption></figure>`;
-}
-export function home(b: AtlasBootstrap, intro: string) {
+export function home(b: AtlasBootstrap) {
   const s = b.summary;
-  return `<section class="cover"><div><div class="kicker"><i></i> ALEMBIC CORE <span>/</span> 架构图谱</div><h1>从源码到<br/><em>可复用的知识</em></h1><p>${h(intro)}</p>
- <a class="primary" href="#journeys~J01">跟踪一条团队约定 <span>→</span></a> <a class="minor" href="#cases">情境对照 ↗</a></div>${layers()}</section>
- ${trail(0)}
- <section class="topics"><div class="chapter-title"><h2 id="directory">按问题查阅</h2><small>${s.documentCount} 个专题 · ${s.diagramCount} 张图</small><div class="switch"><button data-layout="cards" aria-pressed="true">卡片</button><button data-layout="list" aria-pressed="false">列表</button></div></div>
- <div class="group-tabs" role="group" aria-label="筛选专题">${[['', '', '全部'], ...groups].map(([first, last, label], i) => `<button data-low="${first}" data-high="${last}" aria-pressed="${!i}">${label}</button>`).join('')}</div>
- <div class="catalog">${b.topics.map((t) => `<a class="topic-row" data-number="${t.id}" href="#${t.id}"><span>${t.id}</span><div><h3>${h(t.title)}</h3><p>${h(t.question)}</p></div><b aria-hidden="true">↗</b></a>`).join('')}</div></section>
- <div class="footlinks"><a href="#journeys">${s.journeyCount} 条业务旅程</a><a href="#files">${s.sourceCount} 个源码文件</a><a href="#failures">${s.failureCount} 个恢复情境</a><a href="#history">历史来源与 ${b.review.knownRisks.length} 项已知问题</a></div>`;
+  return `<section class="mast"><div class="mast-copy"><div class="mast-edition"><span class="edition-line"></span>ARCHITECTURE ATLAS<span id="edition-version">v${s.atlasVersion}</span></div>
+ <h1>架构与代码图谱</h1><p id="project-intro">AlembicCore 保存团队的代码经验。跟着一条约定，看它如何被提取、检索并用于检查。</p>
+ <div class="mast-stats"><a href="#topics"><strong>${s.documentCount}</strong>专题</a><a href="#journeys"><strong>${s.journeyCount}</strong>旅程</a><a href="#diagrams"><strong>${s.diagramCount}</strong>图表</a></div>
+ <div class="mast-links"><a class="action-primary" href="#intro">开始阅读 ${icon('arrow')}</a><a class="action-secondary" href="#01">${icon('layers')} 总体架构</a><button id="case-open" data-find="cases">${icon('branch', 16)} 情境对照</button></div></div>
+ <div class="mast-art">${layerIllustration('#files')}</div></section>
+ ${trail(-1)}
+ <section><div class="browse-header"><h2>浏览专题</h2><div class="category-tabs" role="group" aria-label="专题分类">${[['', '', '全部'], ...groups].map(([first, last, label], i) => `<button data-low="${first}" data-high="${last}" aria-pressed="${!i}">${label}</button>`).join('')}</div>
+ <div class="view-switch"><button aria-label="卡片视图" title="卡片视图" data-view="grid" aria-pressed="true">${icon('grid', 16)}</button><button aria-label="列表视图" title="列表视图" data-view="list" aria-pressed="false">${icon('list', 16)}</button></div></div>
+ <div id="topic-grid" data-layout="grid">${b.topics.map((t, i) => `<a class="subject" data-color="${i % 6}" data-number="${t.id}" href="#${t.id}"><span class="topic-icon">${icon(topicIcons[i] ?? 'book', 22)}</span><span class="topic-number">${t.id}</span><h3>${h(t.title)}</h3><p>${h(t.question)}</p><span class="topic-counts">${icon('page', 14)} ${t.moduleCount} 个功能 ${icon('tree', 14)} ${t.graphCount} 图</span><span class="topic-go">${icon('northeast', 17)}</span></a>`).join('')}</div></section>
+ <footer class="atlas-footer"><a href="#api">公共入口</a><a href="#impact">变更影响</a><a href="#runs">运行证据</a><a href="#history">${icon('git', 16)} Core ${s.baselineCommit.slice(0, 7)}</a></footer>`;
 }
+export function directory(topics: TopicCard[]) {
+  return `<h1>专题目录</h1><p>从关心的问题进入。每个专题先解释实际结果，再展开调用过程和对应的源码。</p>${trail(-1)}${groups
+    .map(
+      ([a, b, title]) =>
+        `<h2>${title}</h2><div class="catalog">${topics
+          .filter((t) => t.id >= a && t.id <= b)
+          .map(
+            (t) =>
+              `<a class="topic-row" href="#${t.id}"><span>${t.id}</span><div><b>${h(t.title)}</b><p>${h(t.question)}</p></div>${icon('right', 16)}</a>`,
+          )
+          .join('')}</div>`,
+    )
+    .join('')}`;
+}
+export function guideMarkdown(text: string) {
+  return renderMarkdown(
+    text
+      .replace(
+        /\]\((\d{2})-[^/]+\/README\.md(?:#([\w-]+))?\)/g,
+        (_s, id, anchor) => '](#' + id + (anchor ? '~' + anchor : '') + ')',
+      )
+      .replace(
+        /\]\(\.\.\/(journeys|objects)\/([jo]\d\d)\.md\)/g,
+        (_s, group, id) => '](#' + group + '~' + id.toUpperCase() + ')',
+      )
+      .replaceAll('](00-design-principles.md)', '](#principles)')
+      .replaceAll('](00-core-objects.md)', '](#objects)'),
+  );
+}
+export function objectGuide(copy: string) {
+  return trail(2) + guideMarkdown(copy);
+}
+export function principles(copy: string) {
+  return trail(3) + guideMarkdown(copy) + '<p><a href="#cases">查看全部情境 →</a></p>';
+}
+
 export function caseIndex(topics: TopicCard[]) {
   return `<div class="eyebrow">SCENARIOS / 条件与结果</div><h1>情境对照</h1><p class="lead">选择一个问题，再改变其中的条件。每个结论都能回到具体的源码分支。示例只用于讲解，不执行写入。</p>${groups
     .map(
@@ -84,29 +85,15 @@ export function caseIndex(topics: TopicCard[]) {
     )
     .join('')}`;
 }
-// Git 阅读稿与浏览器共用一份叙述，专题的静态链接在页面内换成稳定锚点。
-export function principles(markdown: string) {
-  const body = markdown.replace(/\]\((\d{2})-[^/]+\/README\.md#([\w-]+)\)/g, '](#$1~$2)');
-  return (
-    trail(3) +
-    '<section class="decision-notes">' +
-    renderMarkdown(body) +
-    '</section><a class="primary" href="#cases">浏览全部情境 →</a>'
-  );
-}
-export function objectGuide() {
-  return (
-    trail(2) +
-    `<div class="object-intro"><b>沿用同一条“网络请求设置超时”的约定</b><p>条目 ID 标识这条知识，Markdown 保存正文，数据库提供可查的记录。源码引用还要说明依据的是哪一版文件。严格评审的凭据另外绑定本轮输入与处置，不能用条目 ID 代替。</p><a href="#objects~O01">查看条目身份</a> · <a href="#10~graph-knowledge-lifecycle">探索六态转换</a> · <a href="#principles">下一章 · 设计取舍 →</a></div>`
-  );
-}
 export function comparisons(d: AtlasDocument) {
   return (d.compare ?? [])
     .map(
       (
         c,
-      ) => `<section class="compare" id="${h(c.id)}"><div class="kicker">情境对照 <span>/</span> 改变条件看结果</div><h2 id="${h(c.id)}-title">${h(c.title)}</h2><div class="options" role="group" aria-labelledby="${h(c.id)}-title">${c.choices.map((v, i) => `<button aria-pressed="${i === 0}" data-option="${i}">${h(v.when)}</button>`).join('')}</div>
- <div aria-live="polite">${c.choices.map((v, i) => choice(d, c, v, i)).join('')}</div></section>`,
+      ) => `<section class="compare case-study" id="${h(c.id)}"><header>${icon('branch', 17)}<strong id="${h(c.id)}-title">${h(c.title)}</strong><button data-table aria-pressed="false">${icon('list', 15)}<span>全部对照</span></button></header>
+ <div class="case-body"><div class="case-options" role="group" aria-labelledby="${h(c.id)}-title">${c.choices.map((v, i) => `<button aria-pressed="${i === 0}" data-option="${i}"><span>${n2(i + 1)}</span>${h(v.when)}${icon('right', 15)}</button>`).join('')}</div>
+ <div aria-live="polite">${c.choices.map((v, i) => choice(d, c, v, i)).join('')}</div></div>
+ <div class="table-wrap" hidden><table><thead><tr><th>条件</th><th>结果</th><th>为什么</th></tr></thead><tbody>${c.choices.map((v) => `<tr><td>${h(v.when)}</td><td>${h(v.result)}</td><td>${h(v.why)}</td></tr>`).join('')}</tbody></table></div></section>`,
     )
     .join('');
 }
@@ -114,8 +101,9 @@ function choice(d: AtlasDocument, c: Comparison, v: Comparison['choices'][number
   const [graph, id] = v.edge.split('/');
   const edge = d.diagrams.find((g) => g.id === graph)?.edges.find((e) => e.id === id);
   if (!edge) throw Error('未解析情境依据 ' + c.id + '/' + v.edge);
-  return `<article ${i ? 'hidden' : ''} data-result="${i}"><strong>${h(v.result)}</strong><p>${h(v.why)}</p><a href="#${d.topicId}~e-${h(graph)}--${h(id)}">查证 ${h(id)} · ${h(edge.source.symbol)} ↗</a><a href="#${d.topicId}~graph-${h(graph)}">在图中查看 →</a></article>`;
+  return `<article class="case-answer" ${i ? 'hidden' : ''} data-result="${i}"><div class="case-result"><small>结果</small><strong>${h(v.result)}</strong></div><div><small>为什么</small>${h(v.why)}</div><div class="case-links"><small>查证</small><a href="#${d.topicId}~e-${h(graph)}--${h(id)}">${h(edge.source.symbol)} ↗</a><a href="#${d.topicId}~graph-${h(graph)}">在图中查看</a></div></article>`;
 }
+
 export function walk(j: Journey) {
   const steps = j.steps;
   if (!steps.every((s) => s.exchange)) return '';
@@ -138,12 +126,13 @@ export function bindGuide(main: HTMLElement) {
   const get = (sel: string) => Array.from(main.querySelectorAll<HTMLButtonElement>(sel));
   const press = (items: HTMLElement[], selected: HTMLElement) =>
     items.forEach((b) => b.setAttribute('aria-pressed', String(b === selected)));
-  const modes = get('[data-layout]'),
+  const modes = get('[data-view]'),
     groups = get('[data-low]');
   for (const b of modes)
     b.onclick = () => {
       press(modes, b);
-      main.querySelector('.catalog')?.classList.toggle('list', b.dataset.layout === 'list');
+      const grid = main.querySelector<HTMLElement>('#topic-grid');
+      if (grid) grid.dataset.layout = b.dataset.view;
     };
   for (const b of groups)
     b.onclick = () => {
@@ -154,6 +143,14 @@ export function bindGuide(main: HTMLElement) {
       });
     };
   for (const card of main.querySelectorAll('.compare')) {
+    const toggle = card.querySelector<HTMLButtonElement>('[data-table]')!;
+    toggle.onclick = () => {
+      const all = toggle.getAttribute('aria-pressed') !== 'true';
+      toggle.setAttribute('aria-pressed', String(all));
+      toggle.querySelector('span')!.textContent = all ? '逐个查看' : '全部对照';
+      card.querySelector<HTMLElement>('.case-body')!.hidden = all;
+      card.querySelector<HTMLElement>('.table-wrap')!.hidden = !all;
+    };
     const options = Array.from(card.querySelectorAll<HTMLButtonElement>('[data-option]'));
     for (const b of options)
       b.onclick = () => {
