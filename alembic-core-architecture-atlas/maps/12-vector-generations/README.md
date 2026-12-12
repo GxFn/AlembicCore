@@ -1,7 +1,23 @@
 ---
 topicId: "12"
 title: 向量与代际
-question: 文件与Recipe region两条索引怎样写入、切换和恢复？
+question: 索引重建中，读者能搜到半成品吗？
+compare:
+  - id: case-12-1
+    title: 新一代向量现在可见吗？
+    choices:
+      - when: 只完成了写入
+        result: 还需核实实际存储
+        why: 同步调用完成后要检查存储内容，不能只看 completed 字段。
+        edge: vector-generation-visibility/VG-04
+      - when: 验证通过并切换成功
+        result: 读者可以使用新一代
+        why: 激活时比较之前的代际身份，让并发任务无法用过时的预期覆盖新入口。
+        edge: vector-generation-visibility/VG-06
+      - when: 构建失败
+        result: 重新读取当前可见代际
+        why: 失败后以路由器实际返回的 active 为准。并发切换可能已经发生。
+        edge: vector-generation-visibility/VG-08
 sourcePaths:
   - src/infrastructure/vector/ASTChunker.ts
   - src/infrastructure/vector/AsyncPersistence.ts
@@ -393,10 +409,10 @@ configPaths:
   - config/layer-contract.json
   - config/public-api-boundary.json
 truthKind: current-code
-baselineCommit: 35302912ac2efaa6a1bc65fdc112a16da75d845f
+baselineCommit: 84fa5b47a656e1fc4b0f93a069fc6ecd964f8cc5
 reviewDepth: L3
-reviewedAt: 2026-10-23T16:05:54.775Z
-reviewOrigin: architecture-atlas/implementation-2026-10-23-v0.3/semantic-review.md
+reviewedAt: 2026-12-12
+reviewOrigin: plans/review-2026-12-12/ledger.md
 dependencySelection:
   - src/service/vector/RecipeVectorGeneration.ts
   - src/service/vector/RecipeRegionVectorIndex.ts
@@ -409,7 +425,7 @@ dependencySelection:
   - src/infrastructure/vector/VectorMetadataFilter.ts
   - src/shared/concurrency.ts
 sourceFingerprint: 3561453418ae0d20ceb56a758d77601c1f70481276df01bdab6a2d43da8ac486
-contextFingerprint: 084eff9db06306a901e9f1c7643e22fa561bbece0e0f01d0f4958f3fd6e6940a
+contextFingerprint: 1fc33bcf92fdc3c7b044408a7d2b41eea07e620e92dcfde023d6d40686b852df
 moduleDetails:
   - name: 文件扫描、hash增量与清理授权
     entry:
@@ -674,6 +690,8 @@ failureModes:
       - ./vector
 ---
 
+新版向量先写进隔离存储。维护流程核实实际内容和健康状况后，才有资格切换读取入口。切换时还要确认原来可见的那一代没有被另一个任务替换。
+
 ## 两条索引与公开端口
 
 `@alembic/core/vector`提供文件分块索引、Recipe region投影、向量存储与代际管理。文件通路由IndexingPipeline扫描、Chunker按AST/section/fixed分块、sourceHash判断增量、BatchEmbedder批处理后写入store。Recipe通路以canonical retrieval document set为身份来源，RecipeRegionVectorIndex产生region chunks和检索元数据。query与document embedding端口区分用途；provider适配层报告对称或非对称能力，Core不负责宿主模型安装或API密钥管理。
@@ -701,6 +719,16 @@ HNSW存原始向量与图，SQ8用于粗排，最终候选仍用原向量余弦�
 文件索引与Recipe代际是两条不同写链。文件链的删除权限来自producer marker、扫描完整性和ENOENT确认，不来自“本次列表里没有”。AST fallback、enrichment失败与embedding失败可能继续产生可用文本，但这些结果不能冒充完整语义向量。HNSW适配器当前先修改内存再append WAL；AsyncPersistence的文件头设计描述不能替代调用顺序。recover逐行CRC检查，仅把有效日志投射回内存并加入pending，真正确认点是onPersist成功之后清理该批WAL；快照进行时新增的操作保留供下一批。后台持久化失败会按间隔重试，显式flush则拒绝并要求调用方处理。坏CRC、无可重放append及进程终止前未确认的内存状态并非自动可恢复。现有EISDIR测试是真实文件系统失败与重开验证，onReplay/onPersist收集fixture则仅证明WAL协议，不混称真实断电/磁盘崩溃证据。
 
 <!-- atlas:generated:start -->
+
+<a id="case-12-1"></a>
+
+## 情境对照 · 新一代向量现在可见吗？
+
+| 条件 | 结果 | 如何理解 | 依据 |
+| --- | --- | --- | --- |
+| 只完成了写入 | 还需核实实际存储 | 同步调用完成后要检查存储内容，不能只看 completed 字段。 | [VG-04](#e-vector-generation-visibility--VG-04) |
+| 验证通过并切换成功 | 读者可以使用新一代 | 激活时比较之前的代际身份，让并发任务无法用过时的预期覆盖新入口。 | [VG-06](#e-vector-generation-visibility--VG-06) |
+| 构建失败 | 重新读取当前可见代际 | 失败后以路由器实际返回的 active 为准。并发切换可能已经发生。 | [VG-08](#e-vector-generation-visibility--VG-08) |
 
 ## 功能单元与调用接缝
 

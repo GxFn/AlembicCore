@@ -1,0 +1,23 @@
+# 专题重审台账
+
+基线 `84fa5b4`。复核的是每页业务问题、相关源码分支、调用与断言，不将原始逐文件阅读提升为本次完整阅读。专题图边的完整定位见各页生成表。
+
+| 专题 | 本轮复核问题 | 关键源码与断言依据 | 调用方 | 初始差异 |
+| --- | --- | --- | --- | --- |
+| [01 总体、公开包与宿主边界](../../maps/01-overall-package-boundaries/README.md) | 宿主和 Core 各做哪一步？ | `knowledge.ts` · `commitKnowledgeWrite.ts` · `KnowledgeServicePersistence.test.ts` · `WorkflowResultPersistence.ts` · `PublicHostAgentWorkflowEntrypoints.test.ts` | Alembic | context-drift → 已复核 |
+| [02 工作区、配置与 IO](../../maps/02-workspace-config-io/README.md) | 代码和知识要写到同一个目录吗？ | `WriteZone.ts` · `WorkspaceResolver.ts` · `ProjectScopeRegistryLoader.test.ts` · `PathGuard.ts` | Alembic | context-drift → 已复核 |
+| [03 数据库与仓储](../../maps/03-database-and-repositories/README.md) | 数据库已经连上，为什么还不能交给仓储？ | `openAlembicDatabase.ts` · `PublicDatabaseRepositoryEntrypoints.test.ts` · `KnowledgeUnitOfWork.ts` · `FailureSemanticsCO3.test.ts` | Alembic | context-drift → 已复核 |
+| [04 语法、文件事实与链接](../../maps/04-syntax-facts-linking/README.md) | 看到了函数，能断定它调用了谁吗？ | `importBindingLinker.ts` · `ImportBindingLinker.test.ts` · `strictAnalysisBackend.ts` · `ProjectContextStrictSession.test.ts` | 本页无直接接线声明 | context-drift → 已复核 |
+| [05 发现、框架与架构信号](../../maps/05-discovery-and-intelligence/README.md) | 一个仓库有多套构建配置，按哪套分析？ | `DiscovererRegistry.ts` · `MultiFileAstAndDiscovery.test.ts` | Alembic | context-drift → 已复核 |
+| [06 项目上下文：从范围导航到冻结读取](../../maps/06-project-context/README.md) | 两次查询读到的是同一版代码吗？ | `ProjectContextService.ts` · `FileAnalysisSession.ts` · `ProjectContextFileFlow.test.ts` · `ProjectContextEndToEnd.test.ts` | Alembic | context-drift → 已复核 |
+| [07 源码图：代际构建、关系查询与新鲜度](../../maps/07-source-graph/README.md) | 文件已经改了，旧关系还能用吗？ | `SourceGraphLifecycle.ts` · `SourceGraphIndexer.test.ts` · `ProjectRelations.test.ts` · `ProjectRelations.ts` | AlembicPlugin | context-drift → 已复核 |
+| [08 认证项目事实](../../maps/08-certified-project-facts/README.md) | 换一个进程，怎样确认看到的是同一批事实？ | `capture.ts` · `ProjectContextFoundation.test.ts` · `store.ts` | Alembic | context-drift → 已复核 |
+| [09 计划、宿主任务与可恢复工作流](../../maps/09-planning-host-workflows/README.md) | 分析结束后，什么时候可以清掉恢复点？ | `WorkflowResultPersistence.ts` · `PublicHostAgentWorkflowEntrypoints.test.ts` | Alembic | context-drift → 已复核 |
+| [10 知识创作与持久化](../../maps/10-knowledge-authoring-persistence/README.md) | 约定已经写进文件，为什么还搜不到？ | `commitKnowledgeWrite.ts` · `KnowledgeServicePersistence.test.ts` · `KnowledgeService.ts` · `persistence-recovery.test.ts` | Alembic | context-drift → 已复核 |
+| [11 检索与RecipeContext](../../maps/11-retrieval-recipe-context/README.md) | 向量命中了，为什么结果里没有这条约定？ | `KnowledgeRetrieval.ts` · `KnowledgeRetrievalPolicy.test.ts` | Alembic | context-drift → 已复核 |
+| [12 向量与代际](../../maps/12-vector-generations/README.md) | 索引重建中，读者能搜到半成品吗？ | `RecipeVectorGeneration.ts` · `RecipeVectorGeneration.test.ts` | Alembic | context-drift → 已复核 |
+| [13 Guard与反馈](../../maps/13-guard-feedback/README.md) | 检查没有报错，代码就符合约定吗？ | `GuardCheckEngine.ts` · `GuardFeedbackLoop.ts` · `GuardImmuneSystem.test.ts` | Alembic | context-drift → 已复核 |
+| [14 维护与提案](../../maps/14-sustain-proposals/README.md) | 暂存期到了，约定就发布了吗？ | `StagingManager.ts` · `StagingManager.test.ts` | Alembic | context-drift → 已复核 |
+| [15 严格生产：事实分母、评审授权与发布恢复](../../maps/15-strict-production-authority/README.md) | 提交后连接中断，再试一次会多出一条吗？ | `RecipeProductionGateway.ts` · `StrictPreparedRecipeGateway.test.ts` · `ProductionPersistenceContracts.ts` · `ProductionPersistenceContracts.test.ts` · `persistence-recovery.test.ts` | Alembic | context-drift → 已复核 |
+| [16 运行时契约与观测](../../maps/16-runtime-events-lifecycle/README.md) | 任务取消了，迟到的成功消息还能改结果吗？ | `JobStore.ts` · `JobStore.test.ts` | Alembic | context-drift → 已复核 |
+| [17 契约、工具与验证](../../maps/17-contracts-tooling-verification/README.md) | 本地能导入，发布后也能用吗？ | `lint-consumer-core-imports.mjs` · `ConsumerImportScannerMultiline.test.ts` · `check-release-readiness.mjs` | AlembicAgent | source-drift → 已复核 |

@@ -1,5 +1,7 @@
 # AlembicCore 架构专题
 
+第一次阅读可沿 [项目总览](00-project-overview.md) → [一条知识的提交与查询](../journeys/j01.md) → [核心对象](00-core-objects.md) → [设计取舍](00-design-principles.md)。
+
 从问题进入，沿图边回到源码与断言。[图与证据规范](00-diagram-standard.md) · [文件库存](01-file-index.md) · [图登记](02-diagram-register.md)。
 
 - [01 总体、公开包与宿主边界](01-overall-package-boundaries/README.md)：Core提供什么，哪些能力由外层拥有？

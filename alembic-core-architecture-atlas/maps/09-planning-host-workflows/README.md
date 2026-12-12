@@ -1,7 +1,19 @@
 ---
 topicId: "09"
 title: 计划、宿主任务与可恢复工作流
-question: Core怎样把项目事实变成宿主可执行任务，并保存会话与恢复点，哪些结果仅是建议？
+question: 分析结束后，什么时候可以清掉恢复点？
+compare:
+  - id: case-09-1
+    title: 已经产生分析结果，可以清理了吗？
+    choices:
+      - when: 快照和报告均已保存
+        result: 清理本会话的检查点
+        why: 确认两份结果后才进入清理分支。其他会话的恢复点仍然保留。
+        edge: hw-checkpoints/hw-c3
+      - when: 任一项失败或跳过
+        result: 保留检查点
+        why: 记录结果尚未完整保存的诊断。下次应先检查两份保存结果。
+        edge: hw-checkpoints/hw-c4
 sourcePaths:
   - src/repository/bootstrap/BootstrapRepository.ts
   - src/repository/bootstrap/GenerateRepository.ts
@@ -211,6 +223,7 @@ diagrams:
           relation: none
           reason: seed专用用例尚未逐断言复核；packet正例不能替代进度合同的全部字段保证。
   - id: hw-session
+    format: sequence
     title: 维度完成到会话恢复
     viewType: S0
     description: 这是单manager正常保存链；R11说明多manager交错写入仍可丢更新。
@@ -801,10 +814,10 @@ configPaths:
   - config/layer-contract.json
   - config/public-api-boundary.json
 truthKind: current-code
-baselineCommit: 35302912ac2efaa6a1bc65fdc112a16da75d845f
+baselineCommit: 84fa5b47a656e1fc4b0f93a069fc6ecd964f8cc5
 reviewDepth: L3
-reviewedAt: 2026-10-23
-reviewOrigin: architecture-atlas/implementation-2026-10-23/semantic-review.md
+reviewedAt: 2026-12-12
+reviewOrigin: plans/review-2026-12-12/ledger.md
 dependencySelection:
   - src/workflows/surfaces/host-agent/briefing/HostAgentAnalysisPacketBuilder.ts
   - src/workflows/surfaces/host-agent/session/GenerateSession.ts
@@ -817,7 +830,7 @@ dependencySelection:
   - src/workflows/surfaces/persistence/DimensionCheckpoint.ts
   - src/workflows/surfaces/host-agent/briefing/analysis-packet/ProjectContextNormalize.ts
 sourceFingerprint: db719b098cca274fecc3f690b6c2ae879ecab1d70659eba098752b29a3893bdb
-contextFingerprint: f94d78ab03b1bde981e939454bce7933a1ae9e860ae8ebd3ec3b5d66e66c300a
+contextFingerprint: 538940d7f036deefb3283bc8e5e28eeb71ee450f5ac8d7ee640af68b746d03ff
 moduleDetails:
   - name: 计划事实采集：scope、partition与独立预算
     entry:
@@ -1211,6 +1224,8 @@ failureModes:
       - ./plans
 ---
 
+Core 把分析范围整理为任务包，宿主执行分析。每完成一个维度都可以保存检查点。结束时还要分别确认结果快照和报告，这样才能判断中断后应从哪里继续。
+
 ## 两条路线与真实边界
 
 本专题连接计划事实、普通host-agent任务和工作流持久化。严格生产的完整分母、独立评审与authority另见专题15；普通维度target、quality score、coverage grade与CompletenessCritic均为建议，不能替代严格生产授权。Core提供可运行的采集、投影、会话、覆盖账本和保存逻辑；模型调用、工具执行、MCP、文件投递与外层调度仍归宿主。
@@ -1254,6 +1269,15 @@ R11仍要求明确：同dataRoot多manager的普通onChange可能覆盖另一wri
 事实义务以 family、capability、canonical subject、analysis scale 和 complete-frozen-subject 去重，共享同一subject的cell不必重复抓取。完整schedule超过factQueryObligationCap时抛MINING_SCALE_UNSUPPORTED；该上限与module/cell wire bound都属于拒绝门，不是第一批N条的截断参数。编译输出仅提供冻结计划，后续冻结字节执行、语义观察与独立评审均是显式下一步。参见业务旅程J03。
 
 <!-- atlas:generated:start -->
+
+<a id="case-09-1"></a>
+
+## 情境对照 · 已经产生分析结果，可以清理了吗？
+
+| 条件 | 结果 | 如何理解 | 依据 |
+| --- | --- | --- | --- |
+| 快照和报告均已保存 | 清理本会话的检查点 | 确认两份结果后才进入清理分支。其他会话的恢复点仍然保留。 | [hw-c3](#e-hw-checkpoints--hw-c3) |
+| 任一项失败或跳过 | 保留检查点 | 记录结果尚未完整保存的诊断。下次应先检查两份保存结果。 | [hw-c4](#e-hw-checkpoints--hw-c4) |
 
 ## 功能单元与调用接缝
 
@@ -1458,22 +1482,18 @@ classDef error fill:#fff0d9,stroke:#b68a3a,color:#634d29
 图 ID：`hw-session` · S0 · 这是单manager正常保存链；R11说明多manager交错写入仍可丢更新。
 
 ```mermaid
-flowchart TD
+sequenceDiagram
 accTitle: 维度完成到会话恢复
 accDescr: 这是单manager正常保存链；R11说明多manager交错写入仍可丢更新。
-n0["GenerateSessionManager"]
-n1["带onChange的session"]
-n2["维度报告与质量"]
-n3["active-sessions.json"]
-n4["新manager恢复"]
-n0 e0@-->|"创建并绑定保存回调"| n1
-n1 e1@-->|"标记完成并记录报告"| n2
-n2 e2@-->|"onChange快照rename"| n3
-n3 e3@-->|"读快照并还原session"| n4
-classDef entry fill:#e1f1ed,stroke:#44796b,color:#173d33
-classDef host fill:#eef0f8,stroke:#7a85a3,color:#303c5c
-classDef store fill:#e5eff7,stroke:#7596b2,color:#243e54
-classDef error fill:#fff0d9,stroke:#b68a3a,color:#634d29
+participant n0 as GenerateSessionManager
+participant n1 as 带onChange的session
+participant n2 as 维度报告与质量
+participant n3 as active-sessions.json
+participant n4 as 新manager恢复
+n0->>n1 : 创建并绑定保存回调
+n1->>n2 : 标记完成并记录报告
+n2->>n3 : onChange快照rename
+n3->>n4 : 读快照并还原session
 ```
 
 | 边 ID | 关系 | 源码定位 | 断言关系 | case / 缺口 | 相关旅程步骤 |

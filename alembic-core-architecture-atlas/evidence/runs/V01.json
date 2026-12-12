@@ -1,16 +1,16 @@
 {
   "schemaVersion": 1,
-  "observationsRef": "architecture-atlas/runs/2026-10-23/v01-2026-10-23T16-41-02-466Z/observations.json",
-  "observationsSha256": "26e4e115c506a8e5acbaac60eac6424c7d1b76ca2cbd853e2acd2a75afbeeea7",
+  "observationsRef": "local-runs/2026-12-12/v01-2026-12-12T12-44-53-369Z/observations.json",
+  "observationsSha256": "d348628c1c55ab7715b3422cb4b7a13ffefa33096921238e8fb3a053bb7cdcc8",
   "id": "V01",
   "title": "知识文件先行：DB分歧、阻断与显式同步",
   "status": "passed",
-  "observedAt": "2026-10-23T16:41:05.961Z",
+  "observedAt": "2026-12-12T12:44:58.032Z",
   "exitCode": 0,
-  "sourceDigest": "703639bb9783aa465b86cfa42f5ae666b0e1efac84c0c37f225f6dcc9a7b9f45",
+  "sourceDigest": "de1c019f0793622d4b7b3e00b83f8b956a510b1231efadbe334bc32f604f471d",
   "sourceScope": "完整Core产品库存，变化时保守要求重验",
   "environment": {
-    "node": "v24.19.0",
+    "node": "v26.13.1",
     "platform": "darwin",
     "arch": "arm64",
     "vitest": "4.1.6"
@@ -18,23 +18,27 @@
   "harnessFiles": [
     {
       "path": "scripts/run-evidence.mjs",
-      "sha256": "dbff637c0c5ce356a04bba532f18925c812a49dfd93ef96278e4bde12553809d"
+      "sha256": "cb10b7de84103aa64103f952cd01b49bc14226ae74eff87686a8cae4de0559e5"
     },
     {
       "path": "scripts/run-contracts.mjs",
-      "sha256": "e31542b4e15277f81cda8b5a835489b8495b2cd04a2570d022f60e2b71e883ec"
+      "sha256": "73098124bdb24666e11858800b23259eebf798c491fa23e7b96aa2ebfacc893b"
     },
     {
       "path": "scripts/run-records.mjs",
-      "sha256": "a0fcddbce1b344b68fcc9f3ec676db40163fd8d525b78c4487f8ec2cbe1b613c"
+      "sha256": "227d99867546faffbd9662273c4e8b8c5edec9437a2b61feab8315cfb29d51b1"
     },
     {
       "path": "scripts/book.mjs",
-      "sha256": "c60c55064caa734245f38ff5614bb8fc9b1191587ebef163d304360579b662f6"
+      "sha256": "44e9a69363c1cbdce438fc829060e93ec95a03c2b73adc59076d5529dc87c43c"
     },
     {
       "path": "scripts/atlas.mjs",
-      "sha256": "6e082755d283db73707167455e47317eab2d8d010c0fba2225f84cc8c710ea27"
+      "sha256": "a16b6b6aeb1ae90770b7142dd6a714c67fa96b062a1edb5abf8fb822b68afb73"
+    },
+    {
+      "path": "scripts/review-archive.mjs",
+      "sha256": "1dcf02d629d396678ef869ae26a7d51300b26711c788063a53cd3e9e55e08845"
     },
     {
       "path": "scripts/contracts.mjs",
@@ -63,136 +67,136 @@
   ],
   "cases": [
     {
-      "title": "KnowledgeService file-first commands create commits durable truth that survives synchronization",
-      "status": "passed",
-      "duration": 93.94241699999998,
-      "testFile": "test/KnowledgeServicePersistence.test.ts"
-    },
-    {
-      "title": "KnowledgeService file-first commands create aborts before DB mutation when the file store rejects the write",
-      "status": "passed",
-      "duration": 16.706457999999884,
-      "testFile": "test/KnowledgeServicePersistence.test.ts"
-    },
-    {
-      "title": "KnowledgeService file-first commands create reports abort as divergence and sync can restore the durable file",
-      "status": "passed",
-      "duration": 27.23675000000003,
-      "testFile": "test/KnowledgeServicePersistence.test.ts"
-    },
-    {
-      "title": "KnowledgeService file-first commands create reports missing-readback as divergence and sync can restore the durable file",
-      "status": "passed",
-      "duration": 25.32616699999994,
-      "testFile": "test/KnowledgeServicePersistence.test.ts"
-    },
-    {
-      "title": "KnowledgeService file-first commands create reports ignored-write as divergence and sync can restore the durable file",
-      "status": "passed",
-      "duration": 21.936541000000034,
-      "testFile": "test/KnowledgeServicePersistence.test.ts"
-    },
-    {
-      "title": "KnowledgeService file-first commands update commits durable truth that survives synchronization",
-      "status": "passed",
-      "duration": 34.443624999999884,
-      "testFile": "test/KnowledgeServicePersistence.test.ts"
-    },
-    {
-      "title": "KnowledgeService file-first commands update aborts before DB mutation when the file store rejects the write",
-      "status": "passed",
-      "duration": 23.64691700000003,
-      "testFile": "test/KnowledgeServicePersistence.test.ts"
-    },
-    {
-      "title": "KnowledgeService file-first commands update reports abort as divergence and sync can restore the durable file",
-      "status": "passed",
-      "duration": 31.191458999999895,
-      "testFile": "test/KnowledgeServicePersistence.test.ts"
-    },
-    {
-      "title": "KnowledgeService file-first commands update reports missing-readback as divergence and sync can restore the durable file",
-      "status": "passed",
-      "duration": 32.8576250000001,
-      "testFile": "test/KnowledgeServicePersistence.test.ts"
-    },
-    {
-      "title": "KnowledgeService file-first commands update reports ignored-write as divergence and sync can restore the durable file",
-      "status": "passed",
-      "duration": 30.169374999999945,
-      "testFile": "test/KnowledgeServicePersistence.test.ts"
-    },
-    {
-      "title": "KnowledgeService file-first commands quality commits durable truth that survives synchronization",
-      "status": "passed",
-      "duration": 30.94899999999984,
-      "testFile": "test/KnowledgeServicePersistence.test.ts"
-    },
-    {
-      "title": "KnowledgeService file-first commands quality aborts before DB mutation when the file store rejects the write",
-      "status": "passed",
-      "duration": 22.572083999999904,
-      "testFile": "test/KnowledgeServicePersistence.test.ts"
-    },
-    {
-      "title": "KnowledgeService file-first commands quality reports abort as divergence and sync can restore the durable file",
-      "status": "passed",
-      "duration": 35.38129200000003,
-      "testFile": "test/KnowledgeServicePersistence.test.ts"
-    },
-    {
-      "title": "KnowledgeService file-first commands quality reports missing-readback as divergence and sync can restore the durable file",
-      "status": "passed",
-      "duration": 33.37066699999991,
-      "testFile": "test/KnowledgeServicePersistence.test.ts"
-    },
-    {
-      "title": "KnowledgeService file-first commands quality reports ignored-write as divergence and sync can restore the durable file",
-      "status": "passed",
-      "duration": 32.64437500000008,
-      "testFile": "test/KnowledgeServicePersistence.test.ts"
-    },
-    {
-      "title": "KnowledgeService file-first commands deprecate commits durable truth that survives synchronization",
-      "status": "passed",
-      "duration": 31.96529099999998,
-      "testFile": "test/KnowledgeServicePersistence.test.ts"
-    },
-    {
-      "title": "KnowledgeService file-first commands deprecate aborts before DB mutation when the file store rejects the write",
-      "status": "passed",
-      "duration": 22.767624999999953,
-      "testFile": "test/KnowledgeServicePersistence.test.ts"
-    },
-    {
-      "title": "KnowledgeService file-first commands deprecate reports abort as divergence and sync can restore the durable file",
-      "status": "passed",
-      "duration": 31.452707999999802,
-      "testFile": "test/KnowledgeServicePersistence.test.ts"
-    },
-    {
-      "title": "KnowledgeService file-first commands deprecate reports missing-readback as divergence and sync can restore the durable file",
-      "status": "passed",
-      "duration": 31.40800000000013,
-      "testFile": "test/KnowledgeServicePersistence.test.ts"
-    },
-    {
-      "title": "KnowledgeService file-first commands deprecate reports ignored-write as divergence and sync can restore the durable file",
-      "status": "passed",
-      "duration": 33.060833,
-      "testFile": "test/KnowledgeServicePersistence.test.ts"
-    },
-    {
       "title": "Atlas Core recovery probe knowledge divergence preserves file hash and explicit sync is idempotent",
       "status": "passed",
-      "duration": 48.404583,
+      "duration": 60.643417,
       "testFile": "alembic-core-architecture-atlas/probes/recovery.test.ts"
     },
     {
       "title": "Atlas Core recovery probe knowledge file rejection leaves no database row",
       "status": "passed",
-      "duration": 15.14470899999992,
+      "duration": 16.314000000000078,
       "testFile": "alembic-core-architecture-atlas/probes/recovery.test.ts"
+    },
+    {
+      "title": "KnowledgeService file-first commands create commits durable truth that survives synchronization",
+      "status": "passed",
+      "duration": 141.801375,
+      "testFile": "test/KnowledgeServicePersistence.test.ts"
+    },
+    {
+      "title": "KnowledgeService file-first commands create aborts before DB mutation when the file store rejects the write",
+      "status": "passed",
+      "duration": 18.882624999999962,
+      "testFile": "test/KnowledgeServicePersistence.test.ts"
+    },
+    {
+      "title": "KnowledgeService file-first commands create reports abort as divergence and sync can restore the durable file",
+      "status": "passed",
+      "duration": 33.334249999999884,
+      "testFile": "test/KnowledgeServicePersistence.test.ts"
+    },
+    {
+      "title": "KnowledgeService file-first commands create reports missing-readback as divergence and sync can restore the durable file",
+      "status": "passed",
+      "duration": 31.444334000000026,
+      "testFile": "test/KnowledgeServicePersistence.test.ts"
+    },
+    {
+      "title": "KnowledgeService file-first commands create reports ignored-write as divergence and sync can restore the durable file",
+      "status": "passed",
+      "duration": 27.203708000000006,
+      "testFile": "test/KnowledgeServicePersistence.test.ts"
+    },
+    {
+      "title": "KnowledgeService file-first commands update commits durable truth that survives synchronization",
+      "status": "passed",
+      "duration": 38.94524999999999,
+      "testFile": "test/KnowledgeServicePersistence.test.ts"
+    },
+    {
+      "title": "KnowledgeService file-first commands update aborts before DB mutation when the file store rejects the write",
+      "status": "passed",
+      "duration": 28.417124999999942,
+      "testFile": "test/KnowledgeServicePersistence.test.ts"
+    },
+    {
+      "title": "KnowledgeService file-first commands update reports abort as divergence and sync can restore the durable file",
+      "status": "passed",
+      "duration": 41.619958,
+      "testFile": "test/KnowledgeServicePersistence.test.ts"
+    },
+    {
+      "title": "KnowledgeService file-first commands update reports missing-readback as divergence and sync can restore the durable file",
+      "status": "passed",
+      "duration": 44.61283299999991,
+      "testFile": "test/KnowledgeServicePersistence.test.ts"
+    },
+    {
+      "title": "KnowledgeService file-first commands update reports ignored-write as divergence and sync can restore the durable file",
+      "status": "passed",
+      "duration": 35.98400000000015,
+      "testFile": "test/KnowledgeServicePersistence.test.ts"
+    },
+    {
+      "title": "KnowledgeService file-first commands quality commits durable truth that survives synchronization",
+      "status": "passed",
+      "duration": 34.7973750000001,
+      "testFile": "test/KnowledgeServicePersistence.test.ts"
+    },
+    {
+      "title": "KnowledgeService file-first commands quality aborts before DB mutation when the file store rejects the write",
+      "status": "passed",
+      "duration": 24.193292000000156,
+      "testFile": "test/KnowledgeServicePersistence.test.ts"
+    },
+    {
+      "title": "KnowledgeService file-first commands quality reports abort as divergence and sync can restore the durable file",
+      "status": "passed",
+      "duration": 37.96541699999989,
+      "testFile": "test/KnowledgeServicePersistence.test.ts"
+    },
+    {
+      "title": "KnowledgeService file-first commands quality reports missing-readback as divergence and sync can restore the durable file",
+      "status": "passed",
+      "duration": 71.71183300000007,
+      "testFile": "test/KnowledgeServicePersistence.test.ts"
+    },
+    {
+      "title": "KnowledgeService file-first commands quality reports ignored-write as divergence and sync can restore the durable file",
+      "status": "passed",
+      "duration": 39.37137500000017,
+      "testFile": "test/KnowledgeServicePersistence.test.ts"
+    },
+    {
+      "title": "KnowledgeService file-first commands deprecate commits durable truth that survives synchronization",
+      "status": "passed",
+      "duration": 45.126916000000165,
+      "testFile": "test/KnowledgeServicePersistence.test.ts"
+    },
+    {
+      "title": "KnowledgeService file-first commands deprecate aborts before DB mutation when the file store rejects the write",
+      "status": "passed",
+      "duration": 27.23725000000013,
+      "testFile": "test/KnowledgeServicePersistence.test.ts"
+    },
+    {
+      "title": "KnowledgeService file-first commands deprecate reports abort as divergence and sync can restore the durable file",
+      "status": "passed",
+      "duration": 50.05924999999979,
+      "testFile": "test/KnowledgeServicePersistence.test.ts"
+    },
+    {
+      "title": "KnowledgeService file-first commands deprecate reports missing-readback as divergence and sync can restore the durable file",
+      "status": "passed",
+      "duration": 54.09966700000041,
+      "testFile": "test/KnowledgeServicePersistence.test.ts"
+    },
+    {
+      "title": "KnowledgeService file-first commands deprecate reports ignored-write as divergence and sync can restore the durable file",
+      "status": "passed",
+      "duration": 41.58324999999968,
+      "testFile": "test/KnowledgeServicePersistence.test.ts"
     }
   ],
   "caseResults": [],
@@ -202,16 +206,16 @@
       "fileCount": 1,
       "beforeDbRows": 0,
       "recoveredDbRows": 1,
-      "fileHash": "1116c205a66cf80f260f97f822ded454f5b08329aaad95783ef4e3a44c1a9c22",
-      "recoveredFileHash": "1116c205a66cf80f260f97f822ded454f5b08329aaad95783ef4e3a44c1a9c22",
+      "fileHash": "30c183f22e138bcfe870699994558836d8b4346e90ebba15fa45603634610b41",
+      "recoveredFileHash": "30c183f22e138bcfe870699994558836d8b4346e90ebba15fa45603634610b41",
       "secondSyncSameHash": true
     }
   ],
   "errors": [],
-  "rawRef": "architecture-atlas/runs/2026-10-23/v01-2026-10-23T16-41-02-466Z/report.json",
-  "rawSha256": "e337528bb5149e2c91e8869d259efc7865015347ab77b74dcf39296854c244f6",
-  "consoleRef": "architecture-atlas/runs/2026-10-23/v01-2026-10-23T16-41-02-466Z/console.txt",
-  "consoleSha256": "1b88394eae2c80cf3fae2ea5967fbe55690185d31796839c270992f057d63a95",
+  "rawRef": "local-runs/2026-12-12/v01-2026-12-12T12-44-53-369Z/report.json",
+  "rawSha256": "005078b126dfd3301333e978cb00bc61c8525ea5f173c37096fbfd5b43b9d1b0",
+  "consoleRef": "local-runs/2026-12-12/v01-2026-12-12T12-44-53-369Z/console.txt",
+  "consoleSha256": "6129a0c89f1cf551190e8d4c4b49c47bef26719d42c997ab0c78c71253f84e81",
   "command": {
     "executable": "node",
     "args": [
@@ -227,6 +231,6 @@
       "--outputFile=<fixed-atlas-build-report>"
     ]
   },
-  "receiptRef": "architecture-atlas/runs/2026-10-23/v01-2026-10-23T16-41-02-466Z/receipt.json",
-  "receiptSha256": "f1064f0d737630deaebf864b64ec9c63721cd2d1589d2dbba1dba995313d848e"
+  "receiptRef": "local-runs/2026-12-12/v01-2026-12-12T12-44-53-369Z/receipt.json",
+  "receiptSha256": "7581716b89391eeab0833a6a4a391cd758900bfa80a2c23902e80b47694ba8a4"
 }

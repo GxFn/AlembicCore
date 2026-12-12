@@ -1,7 +1,19 @@
 ---
 topicId: "16"
 title: 运行时契约与观测
-question: job/resident、事件、信号、日志与资源释放各保证什么？
+question: 任务取消了，迟到的成功消息还能改结果吗？
+compare:
+  - id: case-16-1
+    title: 遇到迟到的结果，哪条记录算数？
+    choices:
+      - when: 已经取消
+        result: 保留原来的终态
+        why: 写入路径发现当前记录已经终结，返回已有结果，不用迟到的完成消息覆盖它。
+        edge: job-terminal-protection/JB-04
+      - when: 重启后仍在排队或执行
+        result: 可标记为中断失败
+        why: 中断处理只选取 queued 和 running。已经完成、失败或取消的作业不在这批更新里。
+        edge: job-terminal-protection/JB-05
 sourcePaths:
   - src/daemon/DaemonState.ts
   - src/daemon/JobDisplaySnapshotContracts.ts
@@ -371,10 +383,10 @@ configPaths:
   - config/layer-contract.json
   - config/public-api-boundary.json
 truthKind: current-code
-baselineCommit: 35302912ac2efaa6a1bc65fdc112a16da75d845f
+baselineCommit: 84fa5b47a656e1fc4b0f93a069fc6ecd964f8cc5
 reviewDepth: L3
-reviewedAt: 2026-10-22
-reviewOrigin: architecture-atlas/reviews/2026-10-22-r3/semantic-review.md
+reviewedAt: 2026-12-12
+reviewOrigin: plans/review-2026-12-12/ledger.md
 dependencySelection:
   - src/daemon/JobStore.ts
   - src/infrastructure/event/EventBus.ts
@@ -387,7 +399,7 @@ dependencySelection:
   - src/infrastructure/signal/SignalAggregator.ts
   - src/shared/shutdown.ts
 sourceFingerprint: e20396cedbf43b2ab7432e659ffe701cdf31192fd4134200208ee955103fec6c
-contextFingerprint: cf21c3cbf9ff2ae69ce9979b9f71435dd3166d4e82ed7ac5b4448c066d9ba488
+contextFingerprint: 1f8609bb7eadb31cec3aae999d52d9917cdff68d1811a3d7b27e7e367cda2748
 moduleDetails:
   - name: 宿主进程关闭协调器
     entry:
@@ -627,6 +639,8 @@ failureModes:
       - ./events
 ---
 
+持久化作业有自己的状态，事件负责通知观察者。一个任务结束后仍可能收到异步完成回调。写入时重新检查终态，避免后到的通知覆盖已经确认的结果。
+
 ## Core保存合同与状态，宿主拥有进程
 
 `@alembic/core/daemon`提供DaemonState、JobStore、resident/runtime capability、job process event/display snapshot等可复用结构。它不启动HTTP服务、MCP窗口或模型调用；Main/Plugin负责实际worker与路由。DaemonState解析workspace数据根及runtime路径，读取时核验state版本/必要字段；resident合同描述owner、capability、unavailable原因和恢复能力，不是一次真实服务健康探测的替代品。process event的developer view按sourceClass/display policy投射公开信息，原始provider、secret与hidden-reasoning分类不会自动进入开发者视图。
@@ -652,6 +666,15 @@ SignalTraceWriter另将信号按类型追加JSONL，拒绝路径型type；写入
 关闭应被理解为宿主建立的资源依赖顺序，而不是一个万能shutdown按钮。LIFO只对已register的hook生效；hook必须自行停止接收工作、等待队列、完成flush，再释放句柄，TimerRegistry.dispose放在最后且不代替排空。单hook失败不阻断后续清理，但最终exit(1)，硬超时则结束进程，未耐久工作只能交各组件自己的恢复协议。EventBus和SignalBus错误语义不同：emitAsync逐个await，首个失败终止后续；SignalBus隔离同步异常但不等待异步Promise。两种总线都不是耐久任务队列，history或JSONL也不能证明所有消费者成功。SignalAggregator.stop与dispose不同，后者解绑并丢弃窗口，若需要最后报告必须先flushNow。该专题未执行任何会退出进程的测试，也没有把内存事件fixture称为持久恢复证明。
 
 <!-- atlas:generated:start -->
+
+<a id="case-16-1"></a>
+
+## 情境对照 · 遇到迟到的结果，哪条记录算数？
+
+| 条件 | 结果 | 如何理解 | 依据 |
+| --- | --- | --- | --- |
+| 已经取消 | 保留原来的终态 | 写入路径发现当前记录已经终结，返回已有结果，不用迟到的完成消息覆盖它。 | [JB-04](#e-job-terminal-protection--JB-04) |
+| 重启后仍在排队或执行 | 可标记为中断失败 | 中断处理只选取 queued 和 running。已经完成、失败或取消的作业不在这批更新里。 | [JB-05](#e-job-terminal-protection--JB-05) |
 
 ## 功能单元与调用接缝
 

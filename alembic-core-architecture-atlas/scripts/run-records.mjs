@@ -87,12 +87,16 @@ export function verifyRunRecord({ atlas, ledger, productDigest, record, spec, en
       throw Error('run-recorded-status-invalid');
     return fail(
       record.status,
-      '快照生成时已核对原始报告、case、实际观察与来源；浏览器不实时访问ledger',
+      record.rawRef.startsWith('local-runs/')
+        ? '已复核本机暂存的报告、用例、观察及来源。原始材料不随静态阅读器分发。'
+        : '快照生成时已核对原始报告、case、实际观察与来源；浏览器不实时访问ledger',
     );
   } catch (error) {
     return fail(
       error.code === 'ENOENT' ? 'missing' : 'unavailable',
-      `原始材料不可核验：${error.message}`,
+      error.code === 'ENOENT'
+        ? '原始材料缺失，无法核验'
+        : `原始材料不可核验：${error.code ?? error.message}`,
     );
   }
 }

@@ -6,13 +6,13 @@
 
 ## V01 · 知识文件先行：DB分歧、阻断与显式同步
 
-状态：passed · 快照生成时已核对原始报告、case、实际观察与来源；浏览器不实时访问ledger
+状态：passed · 已复核本机暂存的报告、用例、观察及来源。原始材料不随静态阅读器分发。
 
-环境：{"node":"v24.19.0","platform":"darwin","arch":"arm64","vitest":"4.1.6"}
+环境：{"node":"v26.13.1","platform":"darwin","arch":"arm64","vitest":"4.1.6"}
 
-实际执行：2026-10-23T16:41:05.961Z；case数：22。
+实际执行：2026-12-12T12:44:58.032Z；case数：22。
 
-原始记录：`architecture-atlas/runs/2026-10-23/v01-2026-10-23T16-41-02-466Z/report.json`
+原始记录：`local-runs/2026-12-12/v01-2026-12-12T12-44-53-369Z/report.json`
 
 - create/update/quality/deprecate共用一套真实文件/DB夹具；不覆盖delete语义。
 - sync helper实际调用KnowledgeSyncService.syncAll(runtime.sqlite)，异常中的reconcileVia字符串仍是KnowledgeSyncService.sync；图谱应区分提示与实际恢复命令。
@@ -26,13 +26,13 @@
 
 ## V02 · 源码索引：内容身份、代际取消与显式追赶
 
-状态：passed · 快照生成时已核对原始报告、case、实际观察与来源；浏览器不实时访问ledger
+状态：passed · 已复核本机暂存的报告、用例、观察及来源。原始材料不随静态阅读器分发。
 
-环境：{"node":"v24.19.0","platform":"darwin","arch":"arm64","vitest":"4.1.6"}
+环境：{"node":"v26.13.1","platform":"darwin","arch":"arm64","vitest":"4.1.6"}
 
-实际执行：2026-10-23T16:41:09.590Z；case数：6。
+实际执行：2026-12-12T12:45:05.486Z；case数：6。
 
-原始记录：`architecture-atlas/runs/2026-10-23/v02-2026-10-23T16-41-05-963Z/report.json`
+原始记录：`local-runs/2026-12-12/v02-2026-12-12T12-44-58-034Z/report.json`
 
 - 这些case不证明外部CodeGraph补边完整，也未修复R06的callSitesComplete传播问题。
 - partial case中parser-timeout由maxParseBytes预算产生，不是实际CPU挂起或系统超时实验。
@@ -46,13 +46,13 @@
 
 ## V03 · 认证工件与租约：中断后同身份重放
 
-状态：passed · 快照生成时已核对原始报告、case、实际观察与来源；浏览器不实时访问ledger
+状态：passed · 已复核本机暂存的报告、用例、观察及来源。原始材料不随静态阅读器分发。
 
-环境：{"node":"v24.19.0","platform":"darwin","arch":"arm64","vitest":"4.1.6"}
+环境：{"node":"v26.13.1","platform":"darwin","arch":"arm64","vitest":"4.1.6"}
 
-实际执行：2026-10-23T16:41:12.844Z；case数：4。
+实际执行：2026-12-12T12:45:10.017Z；case数：4。
 
-原始记录：`architecture-atlas/runs/2026-10-23/v03-2026-10-23T16-41-09-591Z/report.json`
+原始记录：`local-runs/2026-12-12/v03-2026-12-12T12-45-05-487Z/report.json`
 
 - 通过步骤hook模拟中断，不是杀进程、断电或磁盘硬件故障实验。
 - 实测同进程新store实例，不是独立操作系统进程恢复；不得用fresh process描述V03。
@@ -67,13 +67,13 @@
 
 ## V04 · 向量WAL：快照写失败后显式flush与重开
 
-状态：passed · 快照生成时已核对原始报告、case、实际观察与来源；浏览器不实时访问ledger
+状态：passed · 已复核本机暂存的报告、用例、观察及来源。原始材料不随静态阅读器分发。
 
-环境：{"node":"v24.19.0","platform":"darwin","arch":"arm64","vitest":"4.1.6"}
+环境：{"node":"v26.13.1","platform":"darwin","arch":"arm64","vitest":"4.1.6"}
 
-实际执行：2026-10-23T16:41:13.618Z；case数：3。
+实际执行：2026-12-12T12:45:10.880Z；case数：3。
 
-原始记录：`architecture-atlas/runs/2026-10-23/v04-2026-10-23T16-41-12-845Z/report.json`
+原始记录：`local-runs/2026-12-12/v04-2026-12-12T12-45-10-018Z/report.json`
 
 - destroy会同步保存；第三case明确恢复旧快照构造输入，不能称destroy等价进程崩溃。
 - 前两case不是独立进程重启；是新adapter实例重开。
@@ -88,13 +88,13 @@
 
 ## V05 · 严格语义评审离线回执：V4/V5序列化、新进程重验与篡改拒绝
 
-状态：passed · 快照生成时已核对原始报告、case、实际观察与来源；浏览器不实时访问ledger
+状态：passed · 已复核本机暂存的报告、用例、观察及来源。原始材料不随静态阅读器分发。
 
-环境：{"node":"v24.19.0","platform":"darwin","arch":"arm64","vitest":"4.1.6"}
+环境：{"node":"v26.13.1","platform":"darwin","arch":"arm64","vitest":"4.1.6"}
 
-实际执行：2026-10-23T16:41:20.170Z；case数：4。
+实际执行：2026-12-12T12:45:19.389Z；case数：4。
 
-原始记录：`architecture-atlas/runs/2026-10-23/v05-2026-10-23T16-41-13-618Z/report.json`
+原始记录：`local-runs/2026-12-12/v05-2026-12-12T12-45-10-880Z/report.json`
 
 - CLI只能运行SharedHarvestSemanticEvidenceAuthority主文件；DurableSemanticDispositionFreshProcess是嵌套support，单独无env运行会skip，不能算独立通过。
 - 外层Vitest JSON expected4 cases，不应把两个子进程case误计为外层6；父case的stdout断言提供nested通过依据。
@@ -111,13 +111,13 @@
 
 ## V06 · 知识删除：文件、目标事务与后置事件分段恢复
 
-状态：passed · 快照生成时已核对原始报告、case、实际观察与来源；浏览器不实时访问ledger
+状态：passed · 已复核本机暂存的报告、用例、观察及来源。原始材料不随静态阅读器分发。
 
-环境：{"node":"v24.19.0","platform":"darwin","arch":"arm64","vitest":"4.1.6"}
+环境：{"node":"v26.13.1","platform":"darwin","arch":"arm64","vitest":"4.1.6"}
 
-实际执行：2026-10-23T16:41:23.370Z；case数：9。
+实际执行：2026-12-12T12:45:24.175Z；case数：9。
 
-原始记录：`architecture-atlas/runs/2026-10-23/v06-2026-10-23T16-41-20-171Z/report.json`
+原始记录：`local-runs/2026-12-12/v06-2026-12-12T12-45-19-390Z/report.json`
 
 - 同ID重试限于主行仍存在的分歧；主行已无不能靠再次delete重放消费者。
 - 审计失败non-blocking，事件计数不是向量已刷盘证明。
@@ -336,7 +336,7 @@ expect(recovered).toEqual(
     "before": {
       "rows": 1,
       "fileExists": true,
-      "fileHash": "sha256:520a9bb13dde955b9bc705a05c85b1e77aa4746a1c3887dce54e88dd7be0cde8",
+      "fileHash": "sha256:73aea5dbcd988c2131f5df3434e26ae611cf0a476f79755bd0377739df8fe567",
       "events": 0
     },
     "failed": {
@@ -465,13 +465,13 @@ expect(await related()).toEqual([]);
 
 ## V07 · syncAll：后置维护拒绝、真实store恢复与返回状态边界
 
-状态：passed · 快照生成时已核对原始报告、case、实际观察与来源；浏览器不实时访问ledger
+状态：passed · 已复核本机暂存的报告、用例、观察及来源。原始材料不随静态阅读器分发。
 
-环境：{"node":"v24.19.0","platform":"darwin","arch":"arm64","vitest":"4.1.6"}
+环境：{"node":"v26.13.1","platform":"darwin","arch":"arm64","vitest":"4.1.6"}
 
-实际执行：2026-10-23T16:41:26.346Z；case数：4。
+实际执行：2026-12-12T12:45:28.361Z；case数：4。
 
-原始记录：`architecture-atlas/runs/2026-10-23/v07-2026-10-23T16-41-23-371Z/report.json`
+原始记录：`local-runs/2026-12-12/v07-2026-12-12T12-45-24-176Z/report.json`
 
 - completed仅表示端口返回，nested report及store须另查。
 - 没有外部embedding/API，空权威语料的删除恢复不证明生成向量质量。
@@ -733,13 +733,13 @@ expect(recovered).toMatchObject(
       ],
       "lifecycle": "deprecated",
       "fileExists": true,
-      "fileHash": "sha256:67e28143288ff2947d3b0f5b84e8bbfff9ec0f5806f453796f8d7d6b2f2ec2e2"
+      "fileHash": "sha256:4c80232173ad61211fd5b13d8997b90d8c54316af8280a5d5c5b468b96d2a124"
     },
     "recovered": {
       "skipped": 0,
       "orphaned": [],
       "lifecycle": "active",
-      "fileHash": "sha256:67e28143288ff2947d3b0f5b84e8bbfff9ec0f5806f453796f8d7d6b2f2ec2e2"
+      "fileHash": "sha256:4c80232173ad61211fd5b13d8997b90d8c54316af8280a5d5c5b468b96d2a124"
     },
     "absentControl": {
       "fileExists": false,
@@ -808,13 +808,13 @@ expect(settled).toBe(false);
 
 ## V08 · Strict prepared：同身份端口重放与写前拒绝
 
-状态：passed · 快照生成时已核对原始报告、case、实际观察与来源；浏览器不实时访问ledger
+状态：passed · 已复核本机暂存的报告、用例、观察及来源。原始材料不随静态阅读器分发。
 
-环境：{"node":"v24.19.0","platform":"darwin","arch":"arm64","vitest":"4.1.6"}
+环境：{"node":"v26.13.1","platform":"darwin","arch":"arm64","vitest":"4.1.6"}
 
-实际执行：2026-10-23T16:41:28.384Z；case数：7。
+实际执行：2026-12-12T12:45:30.743Z；case数：7。
 
-原始记录：`architecture-atlas/runs/2026-10-23/v08-2026-10-23T16-41-26-347Z/report.json`
+原始记录：`local-runs/2026-12-12/v08-2026-12-12T12-45-28-362Z/report.json`
 
 - crash是create夹具设置stored后抛错，非真实DB/文件/journal/进程中断。
 - dbHash/fileHash是预期值；不因返回recovered推断现场完整hash匹配。
@@ -1044,13 +1044,13 @@ expect(relocated.preparedHash).not.toBe(left.preparedHash);
 
 ## V09 · WAL checkpoint：真实reader阻挡、显式释放与同context重试
 
-状态：passed · 快照生成时已核对原始报告、case、实际观察与来源；浏览器不实时访问ledger
+状态：passed · 已复核本机暂存的报告、用例、观察及来源。原始材料不随静态阅读器分发。
 
-环境：{"node":"v24.19.0","platform":"darwin","arch":"arm64","vitest":"4.1.6"}
+环境：{"node":"v26.13.1","platform":"darwin","arch":"arm64","vitest":"4.1.6"}
 
-实际执行：2026-10-23T16:41:31.561Z；case数：3。
+实际执行：2026-12-12T12:45:34.406Z；case数：3。
 
-原始记录：`architecture-atlas/runs/2026-10-23/v09-2026-10-23T16-41-28-384Z/report.json`
+原始记录：`local-runs/2026-12-12/v09-2026-12-12T12-45-30-745Z/report.json`
 
 - 已提交数据可仍在WAL；拒绝receipt不等于回滚事务。
 - FULL可能部分推进；当前样本不提供断电或全系统并发封存保证。
@@ -1157,9 +1157,9 @@ expect(recovered.databaseHash).toBe(recovered.actualDatabaseHash);
     },
     "before": {
       "writerRows": 1,
-      "databaseHash": "sha256:06756a5b34b7e7f7107b363e3325da85c2ef684960e4a93737e486f90e77c038"
+      "databaseHash": "sha256:c9c74be5908476bc18547edc486224d9d049c8e25eb9976b9351b6acffad1045"
     },
-    "staleHash": "sha256:06756a5b34b7e7f7107b363e3325da85c2ef684960e4a93737e486f90e77c038",
+    "staleHash": "sha256:c9c74be5908476bc18547edc486224d9d049c8e25eb9976b9351b6acffad1045",
     "blocked": {
       "writerRows": 2,
       "readerRows": 1,
@@ -1170,16 +1170,16 @@ expect(recovered.databaseHash).toBe(recovered.actualDatabaseHash);
         "log": 1,
         "checkpointed": 0
       },
-      "databaseHash": "sha256:06756a5b34b7e7f7107b363e3325da85c2ef684960e4a93737e486f90e77c038"
+      "databaseHash": "sha256:c9c74be5908476bc18547edc486224d9d049c8e25eb9976b9351b6acffad1045"
     },
     "recovered": {
       "writerRows": 2,
       "readerRows": 2,
       "readerInTransaction": false,
-      "databaseHash": "sha256:59ef5d93e1ed6811fa094095db74b1e8e36b06e6ead063a67411d99985eff3ce",
-      "actualDatabaseHash": "sha256:59ef5d93e1ed6811fa094095db74b1e8e36b06e6ead063a67411d99985eff3ce",
-      "checkpointHash": "sha256:2e4d95d71f56d3dfe4afeff78fb1eff677e17d1cfa00f5dfc5e8a44d6b00cf59",
-      "initReceiptHash": "sha256:8850b26c178ce8e87b7d8e21313a0ce982f960f55e203e1355cc68db52b9e9a9",
+      "databaseHash": "sha256:e1a92787959897f741372335778e3894f40a366962ca7e127c79b2f8c6fc8e3f",
+      "actualDatabaseHash": "sha256:e1a92787959897f741372335778e3894f40a366962ca7e127c79b2f8c6fc8e3f",
+      "checkpointHash": "sha256:b80311f12f7fd47fb7ad0d292661111d9ab249831d10175852bba167d132f484",
+      "initReceiptHash": "sha256:c2b20cd2d030636c0edfbc51d2b5ef842f4feab0944f992a2ee6f3e135c4ffd4",
       "validationPassed": true,
       "checkpointAfterRetry": {
         "busy": 0,

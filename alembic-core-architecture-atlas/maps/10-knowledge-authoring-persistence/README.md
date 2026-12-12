@@ -1,7 +1,38 @@
 ---
 topicId: "10"
 title: 知识创作与持久化
-question: candidate/recipe、校验、file-first写入和sync如何闭环？
+question: 约定已经写进文件，为什么还搜不到？
+compare:
+  - id: case-10-1
+    title: 创建时，最后成功的是哪一步？
+    choices:
+      - when: 写文件失败
+        result: 数据库尚未提交
+        why: 文件端口拒绝写入时抛出 FileWriteError。先排查文件权限与路径，再决定是否重试。
+        edge: knowledge-recovery/KR-01
+      - when: 文件成功，数据库失败
+        result: 正文保留，索引有分歧
+        why: DivergenceError 带有条目 ID 和恢复入口。核对文件后显式同步，避免再次创建一份候选。
+        edge: knowledge-recovery/KR-02
+      - when: 数据库回读成功
+        result: 确认的是这条记录
+        why: 回读 ID 与待写条目一致，才能继续处理关联和事件。是否已经发布、向量是否可查仍需分别核对。
+        edge: knowledge-create/KW-04
+  - id: case-10-2
+    title: 删除返回错误，应该再删一次吗？
+    choices:
+      - when: 文件拒绝删除
+        result: 数据库步骤尚未开始
+        why: 先解决文件权限或归属问题，再核对该 ID。
+        edge: knowledge-delete-recovery/kd-6
+      - when: 文件已删，主行还在
+        result: 可以按原 ID 显式重试
+        why: 先确认数据库主行仍在。使用同一身份继续清理，避免把删除当成创建分歧去修复。
+        edge: knowledge-delete-recovery/kd-10
+      - when: 主行已无，监听器报错
+        result: 检查后续消费者
+        why: 主行不存在时重试删除会找不到条目。核对审计和事件消费，避免重复产生副作用。
+        edge: knowledge-delete-recovery/kd-11
 sourcePaths:
   - src/domain/dimension/BaseDimensions.ts
   - src/domain/dimension/DimensionCatalogPayload.ts
@@ -80,6 +111,8 @@ sourcePaths:
   - test/support/knowledge-runtime.ts
   - src/infrastructure/vector/HnswVectorAdapter.ts
 testPaths:
+  - test/Lifecycle.test.ts
+  - test/KnowledgeEntry.test.ts
   - test/FailureSemanticsCO3.test.ts
   - test/KnowledgeFileWriter.test.ts
   - test/KnowledgeProductizationLifecycle.test.ts
@@ -98,6 +131,214 @@ risks:
   - 关系、审计、事件、向量与主写入具有先后/异步边界，不是全链原子事务。
   - V07-S3受控短暂读取失败可使仍存在的文件进入orphan并暂时deprecated；风险观察未修改产品。
 diagrams:
+  - id: knowledge-lifecycle
+    format: state
+    title: 一条知识可以转到哪些状态？
+    viewType: S0
+    description: 六个状态、十四种合法转移。箭头只表示允许的方向。具体命令还要核对内容、权限或检索条件。暂存同时属于候选集合与可消费集合。
+    nodes:
+      - id: pending
+        role: state
+        label: 待审核 pending
+      - id: staging
+        role: state
+        label: 暂存 staging
+      - id: active
+        role: state
+        label: 已发布 active
+      - id: evolving
+        role: state
+        label: 演化中 evolving
+      - id: decaying
+        role: state
+        label: 衰退观察 decaying
+      - id: deprecated
+        role: state
+        label: 已弃用 deprecated
+    edges:
+      - id: life-pending-staging
+        from: pending
+        to: staging
+        label: 待审核转暂存
+        kind: transition
+        source:
+          path: src/domain/knowledge/Lifecycle.ts
+          symbol: VALID_TRANSITIONS
+          excerpt: "[Lifecycle.PENDING]: [Lifecycle.STAGING, Lifecycle.ACTIVE, Lifecycle.DEPRECATED],"
+        test:
+          relation: none
+          reason: test/Lifecycle.test.ts 的 validTransitions 数组列有 pending → staging。标题在循环中动态生成，未绑定静态 case。
+      - id: life-pending-active
+        from: pending
+        to: active
+        label: 待审核转已发布
+        kind: transition
+        source:
+          path: src/domain/knowledge/Lifecycle.ts
+          symbol: VALID_TRANSITIONS
+          excerpt: "[Lifecycle.PENDING]: [Lifecycle.STAGING, Lifecycle.ACTIVE, Lifecycle.DEPRECATED],"
+        test:
+          relation: indirect
+          path: test/KnowledgeEntry.test.ts
+          caseTitle: "publish: pending → active"
+          anchorSymbol: publish
+          assertionExcerpt: expect(e.lifecycle).toBe('active');
+          assertedBehavior: 实体方法调用 _transition，经 isValidTransition 检查后进入 active
+          scenarioKind: positive
+      - id: life-pending-deprecated
+        from: pending
+        to: deprecated
+        label: 待审核转已弃用
+        kind: transition
+        source:
+          path: src/domain/knowledge/Lifecycle.ts
+          symbol: VALID_TRANSITIONS
+          excerpt: "[Lifecycle.PENDING]: [Lifecycle.STAGING, Lifecycle.ACTIVE, Lifecycle.DEPRECATED],"
+        test:
+          relation: none
+          reason: test/Lifecycle.test.ts 的 validTransitions 数组列有 pending → deprecated。标题在循环中动态生成，未绑定静态 case。
+      - id: life-staging-active
+        from: staging
+        to: active
+        label: 暂存转已发布
+        kind: transition
+        source:
+          path: src/domain/knowledge/Lifecycle.ts
+          symbol: VALID_TRANSITIONS
+          excerpt: "[Lifecycle.STAGING]: [Lifecycle.ACTIVE, Lifecycle.PENDING],"
+        test:
+          relation: none
+          reason: test/Lifecycle.test.ts 的 validTransitions 数组列有 staging → active。标题在循环中动态生成，未绑定静态 case。
+      - id: life-staging-pending
+        from: staging
+        to: pending
+        label: 暂存转待审核
+        kind: transition
+        source:
+          path: src/domain/knowledge/Lifecycle.ts
+          symbol: VALID_TRANSITIONS
+          excerpt: "[Lifecycle.STAGING]: [Lifecycle.ACTIVE, Lifecycle.PENDING],"
+        test:
+          relation: none
+          reason: test/Lifecycle.test.ts 的 validTransitions 数组列有 staging → pending。标题在循环中动态生成，未绑定静态 case。
+      - id: life-active-evolving
+        from: active
+        to: evolving
+        label: 已发布转演化中
+        kind: transition
+        source:
+          path: src/domain/knowledge/Lifecycle.ts
+          symbol: VALID_TRANSITIONS
+          excerpt: "[Lifecycle.ACTIVE]: [Lifecycle.EVOLVING, Lifecycle.DECAYING, Lifecycle.DEPRECATED],"
+        test:
+          relation: none
+          reason: test/Lifecycle.test.ts 的 validTransitions 数组列有 active → evolving。标题在循环中动态生成，未绑定静态 case。
+      - id: life-active-decaying
+        from: active
+        to: decaying
+        label: 已发布转衰退观察
+        kind: transition
+        source:
+          path: src/domain/knowledge/Lifecycle.ts
+          symbol: VALID_TRANSITIONS
+          excerpt: "[Lifecycle.ACTIVE]: [Lifecycle.EVOLVING, Lifecycle.DECAYING, Lifecycle.DEPRECATED],"
+        test:
+          relation: none
+          reason: test/Lifecycle.test.ts 的 validTransitions 数组列有 active → decaying。标题在循环中动态生成，未绑定静态 case。
+      - id: life-active-deprecated
+        from: active
+        to: deprecated
+        label: 已发布转已弃用
+        kind: transition
+        source:
+          path: src/domain/knowledge/Lifecycle.ts
+          symbol: VALID_TRANSITIONS
+          excerpt: "[Lifecycle.ACTIVE]: [Lifecycle.EVOLVING, Lifecycle.DECAYING, Lifecycle.DEPRECATED],"
+        test:
+          relation: indirect
+          path: test/KnowledgeEntry.test.ts
+          caseTitle: "deprecate: active → deprecated"
+          anchorSymbol: deprecate
+          assertionExcerpt: expect(e.lifecycle).toBe('deprecated');
+          assertedBehavior: 实体方法调用 _transition，经 isValidTransition 检查后进入 deprecated
+          scenarioKind: positive
+      - id: life-evolving-staging
+        from: evolving
+        to: staging
+        label: 演化中转暂存
+        kind: transition
+        source:
+          path: src/domain/knowledge/Lifecycle.ts
+          symbol: VALID_TRANSITIONS
+          excerpt: "[Lifecycle.EVOLVING]: [Lifecycle.STAGING, Lifecycle.ACTIVE, Lifecycle.DECAYING],"
+        test:
+          relation: none
+          reason: test/Lifecycle.test.ts 的 validTransitions 数组列有 evolving → staging。标题在循环中动态生成，未绑定静态 case。
+      - id: life-evolving-active
+        from: evolving
+        to: active
+        label: 演化中转已发布
+        kind: transition
+        source:
+          path: src/domain/knowledge/Lifecycle.ts
+          symbol: VALID_TRANSITIONS
+          excerpt: "[Lifecycle.EVOLVING]: [Lifecycle.STAGING, Lifecycle.ACTIVE, Lifecycle.DECAYING],"
+        test:
+          relation: none
+          reason: test/Lifecycle.test.ts 的 validTransitions 数组列有 evolving → active。标题在循环中动态生成，未绑定静态 case。
+      - id: life-evolving-decaying
+        from: evolving
+        to: decaying
+        label: 演化中转衰退观察
+        kind: transition
+        source:
+          path: src/domain/knowledge/Lifecycle.ts
+          symbol: VALID_TRANSITIONS
+          excerpt: "[Lifecycle.EVOLVING]: [Lifecycle.STAGING, Lifecycle.ACTIVE, Lifecycle.DECAYING],"
+        test:
+          relation: none
+          reason: test/Lifecycle.test.ts 的 validTransitions 数组列有 evolving → decaying。标题在循环中动态生成，未绑定静态 case。
+      - id: life-decaying-active
+        from: decaying
+        to: active
+        label: 衰退观察转已发布
+        kind: transition
+        source:
+          path: src/domain/knowledge/Lifecycle.ts
+          symbol: VALID_TRANSITIONS
+          excerpt: "[Lifecycle.DECAYING]: [Lifecycle.ACTIVE, Lifecycle.DEPRECATED],"
+        test:
+          relation: none
+          reason: test/Lifecycle.test.ts 的 validTransitions 数组列有 decaying → active。标题在循环中动态生成，未绑定静态 case。
+      - id: life-decaying-deprecated
+        from: decaying
+        to: deprecated
+        label: 衰退观察转已弃用
+        kind: transition
+        source:
+          path: src/domain/knowledge/Lifecycle.ts
+          symbol: VALID_TRANSITIONS
+          excerpt: "[Lifecycle.DECAYING]: [Lifecycle.ACTIVE, Lifecycle.DEPRECATED],"
+        test:
+          relation: none
+          reason: test/Lifecycle.test.ts 的 validTransitions 数组列有 decaying → deprecated。标题在循环中动态生成，未绑定静态 case。
+      - id: life-deprecated-pending
+        from: deprecated
+        to: pending
+        label: 已弃用转待审核
+        kind: transition
+        source:
+          path: src/domain/knowledge/Lifecycle.ts
+          symbol: VALID_TRANSITIONS
+          excerpt: "[Lifecycle.DEPRECATED]: [Lifecycle.PENDING],"
+        test:
+          relation: indirect
+          path: test/KnowledgeEntry.test.ts
+          caseTitle: "reactivate: deprecated → pending"
+          anchorSymbol: reactivate
+          assertionExcerpt: expect(e.lifecycle).toBe('pending');
+          assertedBehavior: 实体方法调用 _transition，经 isValidTransition 检查后进入 pending
+          scenarioKind: positive
   - id: knowledge-create
     title: 知识创建的文件优先提交
     viewType: F1
@@ -936,10 +1177,10 @@ configPaths:
   - config/layer-contract.json
   - config/public-api-boundary.json
 truthKind: current-code
-baselineCommit: 35302912ac2efaa6a1bc65fdc112a16da75d845f
+baselineCommit: 84fa5b47a656e1fc4b0f93a069fc6ecd964f8cc5
 reviewDepth: L3
-reviewedAt: 2026-10-23T16:05:54.737Z
-reviewOrigin: architecture-atlas/implementation-2026-10-23-v0.3/semantic-review.md
+reviewedAt: 2026-12-12
+reviewOrigin: plans/review-2026-12-12/ledger.md
 dependencySelection:
   - src/service/knowledge/KnowledgeService.ts
   - src/service/knowledge/commitKnowledgeWrite.ts
@@ -952,7 +1193,7 @@ dependencySelection:
   - src/domain/knowledge/FieldSpec.ts
   - src/domain/knowledge/index.ts
 sourceFingerprint: c6e590df483ed1223bac18b728314f32802cf5642db37f3cb4f203b3528bf4a5
-contextFingerprint: d7550fd3607ddf88e611a6c1d25f939379b10d1adeb276fd9a0195c6fa37d0d4
+contextFingerprint: 93faea79d3e38b0a3e13139cf2ce0939f4b675bcec745211fb90ddcebf9956fe
 moduleDetails:
   - name: 结构、内容、唯一性分层校验
     entry:
@@ -1527,6 +1768,8 @@ failureModes:
       stop: 报告failed/degraded或含未知诊断时停止宣称维护健康。
 ---
 
+以“网络请求设置超时”为例，宿主先提交候选。知识服务检查内容和重复标题，再根据置信度决定初始状态。启用文件存储时，Markdown 保存正文，SQLite 提供查询索引。正式发布和检索可用性还需要分别确认。
+
 ## 入口、输入与责任
 
 公开入口是 `@alembic/core/knowledge`。`RecipeProductionGateway.create` 接收来源、items及策略选项，先做统一结构/唯一性校验，再做去重、相似度与融合；普通 `KnowledgeService.create` 也可直接被消费，不能画成所有创建必经Gateway。服务接收wire实体及userId，检查标题冲突、构造pending实体、运行提交Hook，再由ConfidenceRouter选择staging/pending/deprecated。严格生产的prepared写入与普通创建有不同准入凭据，详见专题15。
@@ -1562,6 +1805,26 @@ DivergenceError中的operation/reconcileVia决定恢复分流。仅当create/upd
 syncAll先改DB，再等待注入维护。completed只表示端口resolve，未知业务report可能失败；reject则没有SyncAllReport而DB效果保留。V07分别给真实HNSW恢复、resolve-failed合同、短暂读取失败与真实缺文件对照。fixture把reconcileIndex.errors转reject的策略有单独说明，不声称当前宿主必然抛错。
 
 <!-- atlas:generated:start -->
+
+<a id="case-10-1"></a>
+
+## 情境对照 · 创建时，最后成功的是哪一步？
+
+| 条件 | 结果 | 如何理解 | 依据 |
+| --- | --- | --- | --- |
+| 写文件失败 | 数据库尚未提交 | 文件端口拒绝写入时抛出 FileWriteError。先排查文件权限与路径，再决定是否重试。 | [KR-01](#e-knowledge-recovery--KR-01) |
+| 文件成功，数据库失败 | 正文保留，索引有分歧 | DivergenceError 带有条目 ID 和恢复入口。核对文件后显式同步，避免再次创建一份候选。 | [KR-02](#e-knowledge-recovery--KR-02) |
+| 数据库回读成功 | 确认的是这条记录 | 回读 ID 与待写条目一致，才能继续处理关联和事件。是否已经发布、向量是否可查仍需分别核对。 | [KW-04](#e-knowledge-create--KW-04) |
+
+<a id="case-10-2"></a>
+
+## 情境对照 · 删除返回错误，应该再删一次吗？
+
+| 条件 | 结果 | 如何理解 | 依据 |
+| --- | --- | --- | --- |
+| 文件拒绝删除 | 数据库步骤尚未开始 | 先解决文件权限或归属问题，再核对该 ID。 | [kd-6](#e-knowledge-delete-recovery--kd-6) |
+| 文件已删，主行还在 | 可以按原 ID 显式重试 | 先确认数据库主行仍在。使用同一身份继续清理，避免把删除当成创建分歧去修复。 | [kd-10](#e-knowledge-delete-recovery--kd-10) |
+| 主行已无，监听器报错 | 检查后续消费者 | 主行不存在时重试删除会找不到条目。核对审计和事件消费，避免重复产生副作用。 | [kd-11](#e-knowledge-delete-recovery--kd-11) |
 
 ## 功能单元与调用接缝
 
@@ -1704,6 +1967,55 @@ syncAll先改DB，再等待注入维护。completed只表示端口resolve，未�
 ## 生成的图与逐边依据
 
 此区域由同页结构化图模型生成；请修改 frontmatter，再显式运行 `npm run inventory:write`，不要单独修改表格或 Mermaid。
+
+<a id="graph-knowledge-lifecycle"></a>
+
+### 一条知识可以转到哪些状态？
+
+图 ID：`knowledge-lifecycle` · S0 · 六个状态、十四种合法转移。箭头只表示允许的方向。具体命令还要核对内容、权限或检索条件。暂存同时属于候选集合与可消费集合。
+
+```mermaid
+stateDiagram-v2
+accTitle: 一条知识可以转到哪些状态？
+accDescr: 六个状态、十四种合法转移。箭头只表示允许的方向。具体命令还要核对内容、权限或检索条件。暂存同时属于候选集合与可消费集合。
+state "待审核 pending" as n0
+state "暂存 staging" as n1
+state "已发布 active" as n2
+state "演化中 evolving" as n3
+state "衰退观察 decaying" as n4
+state "已弃用 deprecated" as n5
+n0 --> n1 : 待审核转暂存
+n0 --> n2 : 待审核转已发布
+n0 --> n5 : 待审核转已弃用
+n1 --> n2 : 暂存转已发布
+n1 --> n0 : 暂存转待审核
+n2 --> n3 : 已发布转演化中
+n2 --> n4 : 已发布转衰退观察
+n2 --> n5 : 已发布转已弃用
+n3 --> n1 : 演化中转暂存
+n3 --> n2 : 演化中转已发布
+n3 --> n4 : 演化中转衰退观察
+n4 --> n2 : 衰退观察转已发布
+n4 --> n5 : 衰退观察转已弃用
+n5 --> n0 : 已弃用转待审核
+```
+
+| 边 ID | 关系 | 源码定位 | 断言关系 | case / 缺口 | 相关旅程步骤 |
+| --- | --- | --- | --- | --- | --- |
+| <a id="e-knowledge-lifecycle--life-pending-staging"></a>life-pending-staging | 待审核转暂存 | `src/domain/knowledge/Lifecycle.ts#VALID_TRANSITIONS` | none | test/Lifecycle.test.ts 的 validTransitions 数组列有 pending → staging。标题在循环中动态生成，未绑定静态 case。 |  |
+| <a id="e-knowledge-lifecycle--life-pending-active"></a>life-pending-active | 待审核转已发布 | `src/domain/knowledge/Lifecycle.ts#VALID_TRANSITIONS` | indirect | publish: pending → active |  |
+| <a id="e-knowledge-lifecycle--life-pending-deprecated"></a>life-pending-deprecated | 待审核转已弃用 | `src/domain/knowledge/Lifecycle.ts#VALID_TRANSITIONS` | none | test/Lifecycle.test.ts 的 validTransitions 数组列有 pending → deprecated。标题在循环中动态生成，未绑定静态 case。 |  |
+| <a id="e-knowledge-lifecycle--life-staging-active"></a>life-staging-active | 暂存转已发布 | `src/domain/knowledge/Lifecycle.ts#VALID_TRANSITIONS` | none | test/Lifecycle.test.ts 的 validTransitions 数组列有 staging → active。标题在循环中动态生成，未绑定静态 case。 |  |
+| <a id="e-knowledge-lifecycle--life-staging-pending"></a>life-staging-pending | 暂存转待审核 | `src/domain/knowledge/Lifecycle.ts#VALID_TRANSITIONS` | none | test/Lifecycle.test.ts 的 validTransitions 数组列有 staging → pending。标题在循环中动态生成，未绑定静态 case。 |  |
+| <a id="e-knowledge-lifecycle--life-active-evolving"></a>life-active-evolving | 已发布转演化中 | `src/domain/knowledge/Lifecycle.ts#VALID_TRANSITIONS` | none | test/Lifecycle.test.ts 的 validTransitions 数组列有 active → evolving。标题在循环中动态生成，未绑定静态 case。 |  |
+| <a id="e-knowledge-lifecycle--life-active-decaying"></a>life-active-decaying | 已发布转衰退观察 | `src/domain/knowledge/Lifecycle.ts#VALID_TRANSITIONS` | none | test/Lifecycle.test.ts 的 validTransitions 数组列有 active → decaying。标题在循环中动态生成，未绑定静态 case。 |  |
+| <a id="e-knowledge-lifecycle--life-active-deprecated"></a>life-active-deprecated | 已发布转已弃用 | `src/domain/knowledge/Lifecycle.ts#VALID_TRANSITIONS` | indirect | deprecate: active → deprecated |  |
+| <a id="e-knowledge-lifecycle--life-evolving-staging"></a>life-evolving-staging | 演化中转暂存 | `src/domain/knowledge/Lifecycle.ts#VALID_TRANSITIONS` | none | test/Lifecycle.test.ts 的 validTransitions 数组列有 evolving → staging。标题在循环中动态生成，未绑定静态 case。 |  |
+| <a id="e-knowledge-lifecycle--life-evolving-active"></a>life-evolving-active | 演化中转已发布 | `src/domain/knowledge/Lifecycle.ts#VALID_TRANSITIONS` | none | test/Lifecycle.test.ts 的 validTransitions 数组列有 evolving → active。标题在循环中动态生成，未绑定静态 case。 |  |
+| <a id="e-knowledge-lifecycle--life-evolving-decaying"></a>life-evolving-decaying | 演化中转衰退观察 | `src/domain/knowledge/Lifecycle.ts#VALID_TRANSITIONS` | none | test/Lifecycle.test.ts 的 validTransitions 数组列有 evolving → decaying。标题在循环中动态生成，未绑定静态 case。 |  |
+| <a id="e-knowledge-lifecycle--life-decaying-active"></a>life-decaying-active | 衰退观察转已发布 | `src/domain/knowledge/Lifecycle.ts#VALID_TRANSITIONS` | none | test/Lifecycle.test.ts 的 validTransitions 数组列有 decaying → active。标题在循环中动态生成，未绑定静态 case。 |  |
+| <a id="e-knowledge-lifecycle--life-decaying-deprecated"></a>life-decaying-deprecated | 衰退观察转已弃用 | `src/domain/knowledge/Lifecycle.ts#VALID_TRANSITIONS` | none | test/Lifecycle.test.ts 的 validTransitions 数组列有 decaying → deprecated。标题在循环中动态生成，未绑定静态 case。 |  |
+| <a id="e-knowledge-lifecycle--life-deprecated-pending"></a>life-deprecated-pending | 已弃用转待审核 | `src/domain/knowledge/Lifecycle.ts#VALID_TRANSITIONS` | indirect | reactivate: deprecated → pending |  |
 
 <a id="graph-knowledge-create"></a>
 

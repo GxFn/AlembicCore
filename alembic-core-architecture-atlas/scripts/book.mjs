@@ -61,7 +61,10 @@ export function runRecords(productDigest) {
         ...spec,
         ...verifyRunRecord({
           atlas,
-          ledger: resolve(core, '../wakeflow-ledger/AlembicCore'),
+          // 仅根据签发时明确的命名空间定位原材料，绝不把缺失的旧报告替换成本地结果。
+          ledger: record.rawRef?.startsWith('local-runs/')
+            ? resolve(atlas, '.build')
+            : resolve(core, '../wakeflow-ledger/AlembicCore'),
           productDigest,
           record,
           spec,
@@ -209,7 +212,7 @@ export function readingProjection(entity, book, documents) {
       entity.steps
         .map(
           (s) =>
-            `<a id="${s.id}"></a>\n\n### ${s.id} · ${s.title}\n\n关系类型：${s.relation}\n\n| 项目 | 内容 |\n| --- | --- |\n| 输入 | ${mdCell(s.input)} |\n| 输出 | ${mdCell(s.output)} |\n| 状态 | ${mdCell(s.state)} |\n| 动作与停止 | ${mdCell(s.action)} |\n\n功能：${refs(s.moduleRefs, 'module')}\n\n对象：${refs(s.objectRefs ?? [], 'object')}\n\n图边：${refs(s.edgeRefs, 'edge')}\n\n失败：${refs(s.failureRefs, 'failure')}\n\n源码：\`${s.source.path}#${s.source.symbol}\`\n\n${codeBlock(s.source.excerpt)}${caseLinksMarkdown(caseEvidenceLinks(book, s.id, 'stepRefs').map((l) => ({ ...l, href: n.convert(l.href) })))}`,
+            `<a id="${s.id}"></a>\n\n### ${s.id} · ${s.title}\n\n${s.exchange ? '**' + s.exchange.from + ' → ' + s.exchange.to + ' · ' + s.exchange.message + '**\n\n' + s.exchange.meaning + '\n\n' : ''}关系类型：${s.relation}\n\n| 项目 | 内容 |\n| --- | --- |\n| 输入 | ${mdCell(s.input)} |\n| 输出 | ${mdCell(s.output)} |\n| 状态 | ${mdCell(s.state)} |\n| 动作与停止 | ${mdCell(s.action)} |\n\n功能：${refs(s.moduleRefs, 'module')}\n\n对象：${refs(s.objectRefs ?? [], 'object')}\n\n图边：${refs(s.edgeRefs, 'edge')}\n\n失败：${refs(s.failureRefs, 'failure')}\n\n源码：\`${s.source.path}#${s.source.symbol}\`\n\n${codeBlock(s.source.excerpt)}${caseLinksMarkdown(caseEvidenceLinks(book, s.id, 'stepRefs').map((l) => ({ ...l, href: n.convert(l.href) })))}`,
         )
         .join('\n\n') +
       `\n\n## 核心对象与运行范围\n\n对象：${refs(entity.objectRefs, 'object')}\n\n运行：${refs(entity.runRefs, 'run')}\n\n运行只覆盖各样本声明范围，不等于整条旅程通过。\n\n公开入口规则：${entity.entryApis.map((a) => `[${a}](${n.convert('#api~' + encodeURIComponent(a))})`).join(' · ')}`;

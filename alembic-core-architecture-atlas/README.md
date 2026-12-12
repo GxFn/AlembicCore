@@ -10,7 +10,30 @@ npm ci
 npm run dev
 ```
 
-浏览 `http://127.0.0.1:4173/`。工具链使用 Node >=24.19 <25；Core 原有 Node >=22 契约不变。站点仅本地预览，不包含发布或远程服务配置。
+浏览 `http://127.0.0.1:4173/`。Core 要求 Node.js ≥ 26.13.1。Atlas 保留 Node 24.19 以上的 24.x 静态阅读环境。本轮用 Node 24.22.3 安装 Atlas 依赖，使用 Node 26.13.1 执行场景并构建。站点仅本地预览。
+
+## 0.4 从一条团队约定读懂 Core
+
+当前工作树：`84fa5b4`。图谱版本 0.4.0，产品包版本 0.3.0。17 个专题，75 张图（58 张业务图和 17 张静态依赖图），121 个功能单元，124 个失败情形，9 个核心对象。
+
+1. [项目总览](maps/00-project-overview.md)说明宿主和共享内核如何分工。首页选择任一源码区域，可直接查文件。
+2. [业务主线](journeys/j01.md)跟踪“网络请求设置超时”的示例约定。五条旅程共 36 个步骤，选择消息或用左右方向键逐步阅读。
+3. [核心对象](maps/00-core-objects.md)区分知识、索引与评审凭据。[六态图](maps/10-knowledge-authoring-persistence/README.md#graph-knowledge-lifecycle)可查 14 种合法转换。
+4. [设计取舍](maps/00-design-principles.md)从六个具体问题解释边界。阅读器的 `#cases` 提供 19 组情境、53 个条件。每个答案都可回到图和源码依据。
+
+按 `⌘ K`、`Ctrl K` 或 `/` 搜索，按 `Esc` 清空。收藏和明暗设置只保存在当前浏览器。专注模式隐藏侧栏，手机可打开目录或从逐条阅读切换到完整图形。
+
+**证据范围** 本次核对了 17 个专题的代码、测试、工具链与已声明的外层引用。旧工作区的 11 份审阅原件未取得，历史摘要标为原件未核验。九个场景重新执行，原始报告仅暂存于 `.build/local-runs/`，静态站点携带有范围的派生摘要。FigJam 仍是旧快照。详见 [交付说明](plans/review-2026-12-12/handoff.md)、[台账](plans/review-2026-12-12/ledger.md)和[逐边证据](plans/review-2026-12-12/validation-provenance.md)。
+
+```sh
+# 只在当前工作区具备 Core 依赖且需要重建本机证据时执行
+npm run evidence:run -- all --local
+npm run inventory:write
+npm run check:current
+npm run check:evidence
+```
+
+新执行会改变回执身份，提交前要重新验收阅读器。日常阅读请直接用 `npm run dev`。
 
 ## 阅读路线
 
@@ -35,7 +58,7 @@ npm run dev
 | `check:isolation` | 检查产品包、脚本、依赖和构建边界未引入 Atlas |
 | `check` | helper测试、类型、结构、来源、回执、隔离和独立构建 |
 
-`render:verify` 地址是 `http://127.0.0.1:4174/?verify=1`。回执写入 `.build/render-receipt.json` 与有界派生 `data/render-receipt.json`；原始副本和人工交互记录归 ledger。阅读器响应式验收覆盖 1440×900、1024×768、390×844。更改代码后，维护者要用真实浏览器重验，再以 `readerIdentity()` 绑定当前 UI/内容摘要保存记录，不能手工造 pass。
+`render:verify` 地址是 `http://127.0.0.1:4174/?verify=1`。回执写入 `.build/render-receipt.json` 与有界派生 `data/render-receipt.json`；原始副本和人工交互记录默认归 ledger。本次暂存于 Atlas 的 .build 目录。阅读器响应式验收覆盖 1440×900、1024×768、390×844。更改代码后，维护者要用真实浏览器重验，再以 `readerIdentity()` 绑定当前 UI/内容摘要保存记录，不能手工造 pass。
 
 ## 证据边界
 
@@ -43,7 +66,11 @@ npm run dev
 
 每页指纹采用版本化长度定界路径+原始字节 SHA-256。消费者按仓库名与相对路径绑定。便携站点显示核验时刻的摘要，不读取实时工作树，也不能重新访问原 ledger；本地 `check:provenance` 才核验原始记录。
 
-## 第二轮阅读与维护
+## 历史版本记录
+
+下文保留当时的规模、环境和验收范围，当前基线以 0.4 说明为准。
+
+### 第二轮阅读与维护
 
 首屏只携带专题导航和来源摘要；正文、文件索引、公共API、搜索与变更影响从按内容摘要命名的资源读取。Mermaid在进入专题时加载，Cytoscape/ELK在点击交互图时加载。每份资源校验字节数、SHA-256、用途与身份，失败保留明确错误并允许重试；旧请求不会覆盖新选择。
 
@@ -55,7 +82,7 @@ npm run dev
 
 输出在 ignored `.build/site/`。Core发布白名单不包含本目录；不修改Core运行时、包入口、依赖或发布流程。未来 Agent 复用属于独立阶段。
 
-## 第三轮模块与恢复深化
+### 第三轮模块与恢复深化
 
 2026-10-22第三轮的17个专题包含110个功能单元、103项失败/降级/停止情形，以及67张图（本轮新增17张）。每页按“功能单元 → 调用图 → 失败后的状态与恢复责任”展开；功能表说明入口、输入输出、调用、副作用和边界，恢复表说明已经留下什么、Core自动做什么、谁显式恢复、何时必须停止。
 
@@ -69,7 +96,7 @@ npm run dev
 
 新增内容仍为L3源码/断言复核，没有重跑或修复产品。功能与恢复字段由同一个投影生成Git Markdown和阅读器正文；`check:structure`同时检查字段完整性、真实owner内摘录及case内断言，`inventory:write`不代替人工语义复核。
 
-## 0.2：业务旅程、精确定位与运行证据
+### 0.2：业务旅程、精确定位与运行证据
 
 0.2交付的详情层为119个功能单元、116项失败情形和70张图。该阶段新增的四条旅程使用同一正典中的模块、图边和失败引用：
 
@@ -99,9 +126,9 @@ npm run review:append -- .build/review-drafts/review.json  # 先实际复审，�
 
 便携使用可直接构建/浏览已保存派生快照；缺少原ledger或消费者仓库时不能在新位置签发来源/运行通过。工作区`check`需要这些材料，静态build与普通页面不读取产品运行数据。版本0.2与内容摘要标识Atlas；SOURCE hash标识所依据的Core源码，二者不是同一种版本。
 
-## 0.3：四条恢复链与逐case证据
+### 0.3：四条恢复链与逐case证据
 
-当前详情层为121功能单元、124失败情形、74图；5条旅程36步骤、9个核心对象。17专题保持L3，运行证据按所列case单独解释。
+0.3 版本详情层为121功能单元、124失败情形、74图；5条旅程36步骤、9个核心对象。17专题保持L3，运行证据按所列case单独解释。
 
 - [知识删除](journeys/j05.md)：文件拒绝、文件已删而DB拒绝、后置listener失败分别检查；只有主行仍在的分歧才按同ID delete重试。
 - [syncAll后置维护](maps/10-knowledge-authoring-persistence/README.md#graph-knowledge-sync-post-maintenance)：DB效果、调用completed、嵌套业务报告与真实store分开。V07包含真实HNSW恢复，以及短暂读取失败与真实缺文件的对照。

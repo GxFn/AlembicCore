@@ -1,16 +1,16 @@
 {
   "schemaVersion": 1,
-  "observationsRef": "architecture-atlas/runs/2026-10-23/v06-2026-10-23T16-41-20-171Z/observations.json",
-  "observationsSha256": "3f6f5b73a9dbff97125580b00c67b3e742920bf2935d127e555911605f3f61e8",
+  "observationsRef": "local-runs/2026-12-12/v06-2026-12-12T12-45-19-390Z/observations.json",
+  "observationsSha256": "fd4d23011d79a68e8d18209511a1ae1f0feb853ff4f2ad404f4deaeb6cb432af",
   "id": "V06",
   "title": "知识删除：文件、目标事务与后置事件分段恢复",
   "status": "passed",
-  "observedAt": "2026-10-23T16:41:23.370Z",
+  "observedAt": "2026-12-12T12:45:24.175Z",
   "exitCode": 0,
-  "sourceDigest": "703639bb9783aa465b86cfa42f5ae666b0e1efac84c0c37f225f6dcc9a7b9f45",
+  "sourceDigest": "de1c019f0793622d4b7b3e00b83f8b956a510b1231efadbe334bc32f604f471d",
   "sourceScope": "完整Core产品库存，变化时保守要求重验",
   "environment": {
-    "node": "v24.19.0",
+    "node": "v26.13.1",
     "platform": "darwin",
     "arch": "arm64",
     "vitest": "4.1.6"
@@ -18,23 +18,27 @@
   "harnessFiles": [
     {
       "path": "scripts/run-evidence.mjs",
-      "sha256": "dbff637c0c5ce356a04bba532f18925c812a49dfd93ef96278e4bde12553809d"
+      "sha256": "cb10b7de84103aa64103f952cd01b49bc14226ae74eff87686a8cae4de0559e5"
     },
     {
       "path": "scripts/run-contracts.mjs",
-      "sha256": "e31542b4e15277f81cda8b5a835489b8495b2cd04a2570d022f60e2b71e883ec"
+      "sha256": "73098124bdb24666e11858800b23259eebf798c491fa23e7b96aa2ebfacc893b"
     },
     {
       "path": "scripts/run-records.mjs",
-      "sha256": "a0fcddbce1b344b68fcc9f3ec676db40163fd8d525b78c4487f8ec2cbe1b613c"
+      "sha256": "227d99867546faffbd9662273c4e8b8c5edec9437a2b61feab8315cfb29d51b1"
     },
     {
       "path": "scripts/book.mjs",
-      "sha256": "c60c55064caa734245f38ff5614bb8fc9b1191587ebef163d304360579b662f6"
+      "sha256": "44e9a69363c1cbdce438fc829060e93ec95a03c2b73adc59076d5529dc87c43c"
     },
     {
       "path": "scripts/atlas.mjs",
-      "sha256": "6e082755d283db73707167455e47317eab2d8d010c0fba2225f84cc8c710ea27"
+      "sha256": "a16b6b6aeb1ae90770b7142dd6a714c67fa96b062a1edb5abf8fb822b68afb73"
+    },
+    {
+      "path": "scripts/review-archive.mjs",
+      "sha256": "1dcf02d629d396678ef869ae26a7d51300b26711c788063a53cd3e9e55e08845"
     },
     {
       "path": "scripts/contracts.mjs",
@@ -65,55 +69,55 @@
     {
       "title": "KnowledgeService file-first commands keeps reverse-reference cleanup durable after deleting its target",
       "status": "passed",
-      "duration": 120.90124999999989,
+      "duration": 142.01508400000012,
       "testFile": "test/KnowledgeServicePersistence.test.ts"
     },
     {
       "title": "KnowledgeService file-first commands delete preserves DB truth on unlink failure",
       "status": "passed",
-      "duration": 25.707957999999962,
+      "duration": 41.44262499999991,
       "testFile": "test/KnowledgeServicePersistence.test.ts"
     },
     {
       "title": "KnowledgeService file-first commands delete preserves DB truth on ambiguous-owner failure",
       "status": "passed",
-      "duration": 23.780457999999953,
+      "duration": 34.52429099999995,
       "testFile": "test/KnowledgeServicePersistence.test.ts"
     },
     {
       "title": "KnowledgeService file-first commands delete retains deletion of an index row whose file is already absent",
       "status": "passed",
-      "duration": 23.85916599999996,
+      "duration": 34.13545900000008,
       "testFile": "test/KnowledgeServicePersistence.test.ts"
     },
     {
       "title": "KnowledgeService file-first commands delete deletes dependent proposal, warning and lifecycle rows in the repository transaction",
       "status": "passed",
-      "duration": 26.514582999999902,
+      "duration": 34.197582999999895,
       "testFile": "test/KnowledgeServicePersistence.test.ts"
     },
     {
       "title": "KnowledgeService file-first commands delete reports a DB ABORT after file removal and supports retry",
       "status": "passed",
-      "duration": 25.939415999999937,
+      "duration": 30.948167000000012,
       "testFile": "test/KnowledgeServicePersistence.test.ts"
     },
     {
       "title": "KnowledgeService file-first commands delete reports a DB IGNORE after file removal and supports retry",
       "status": "passed",
-      "duration": 24.431083999999828,
+      "duration": 35.937834000000066,
       "testFile": "test/KnowledgeServicePersistence.test.ts"
     },
     {
       "title": "Atlas persistence recovery deletion DB failure leaves a retryable identity",
       "status": "passed",
-      "duration": 43.972166000000016,
+      "duration": 70.82562499999995,
       "testFile": "alembic-core-architecture-atlas/probes/persistence-recovery.test.ts"
     },
     {
       "title": "Atlas persistence recovery deletion listener failure does not restore committed truth",
       "status": "passed",
-      "duration": 25.818917000000056,
+      "duration": 33.80779200000006,
       "testFile": "alembic-core-architecture-atlas/probes/persistence-recovery.test.ts"
     }
   ],
@@ -171,7 +175,7 @@
       "before": {
         "rows": 1,
         "fileExists": true,
-        "fileHash": "sha256:520a9bb13dde955b9bc705a05c85b1e77aa4746a1c3887dce54e88dd7be0cde8",
+        "fileHash": "sha256:73aea5dbcd988c2131f5df3434e26ae611cf0a476f79755bd0377739df8fe567",
         "events": 0
       },
       "failed": {
@@ -203,10 +207,10 @@
     }
   ],
   "errors": [],
-  "rawRef": "architecture-atlas/runs/2026-10-23/v06-2026-10-23T16-41-20-171Z/report.json",
-  "rawSha256": "1694004a8ad6b6ca7c9113be98fa9c60ad71c6577b6187120c37f4e838f8fd69",
-  "consoleRef": "architecture-atlas/runs/2026-10-23/v06-2026-10-23T16-41-20-171Z/console.txt",
-  "consoleSha256": "a7c772ca495117d0c597a985e98f0e9da2f251cff8a699954ae5581c1ab24e6a",
+  "rawRef": "local-runs/2026-12-12/v06-2026-12-12T12-45-19-390Z/report.json",
+  "rawSha256": "0f513c49414f8ff848015cdc3cfd4c513f62b533c0f5fb17e411d71830c977ed",
+  "consoleRef": "local-runs/2026-12-12/v06-2026-12-12T12-45-19-390Z/console.txt",
+  "consoleSha256": "9e77d7dbca87a079c73d6e4bfddb63c58605f741797e5d7914f80d191e944375",
   "command": {
     "executable": "node",
     "args": [
@@ -222,6 +226,6 @@
       "--outputFile=<fixed-atlas-build-report>"
     ]
   },
-  "receiptRef": "architecture-atlas/runs/2026-10-23/v06-2026-10-23T16-41-20-171Z/receipt.json",
-  "receiptSha256": "37ad0e053090c7aa41bc3969076a980f83b845ef18ca7ea42ee33017f3a9f20c"
+  "receiptRef": "local-runs/2026-12-12/v06-2026-12-12T12-45-19-390Z/receipt.json",
+  "receiptSha256": "1c7713fd17d28797bc8529dbc9949e257e5ea6da45309e8b7790f2f2c183ad43"
 }

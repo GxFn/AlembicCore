@@ -79,27 +79,102 @@ export async function mountDiagram(
   };
   const fit = () => {
     if (cy) cy.fit(undefined, 32);
-    else setZoom(Math.min(1, (stage.clientWidth - 32) / observation.width));
+    else {
+      setZoom(
+        Math.min(
+          1,
+          (stage.clientWidth - 42) / observation.width,
+          (stage.clientHeight - 42) / observation.height,
+        ),
+      );
+      stage.scrollTo(0, 0);
+    }
   };
+  // 阅读模式优先避免横裁，同时保留可读字号。全图才允许缩到完整画布。
   const read = () => {
     if (cy) {
       cy.zoom(1);
       cy.center();
-    } else setZoom(1);
+    } else setZoom(Math.min(1, Math.max(0.82, (stage.clientWidth - 42) / observation.width)));
   };
+  // 原生全屏需浏览器授权。拒绝时改用同一文档的模态层，保留图形、缩放和焦点。
+  const card = host.closest<HTMLElement>('.graph-card') ?? host;
+  const modal = document.createElement('dialog');
+  modal.className = 'expanded-graph';
+  modal.setAttribute('aria-label', graph.title);
+  const restore = () => {
+    if (modal.contains(card)) modal.before(card);
+    modal.remove();
+    fullscreen.textContent = '全屏';
+  };
+  const closeModal = () => {
+    if (modal.open) {
+      modal.close();
+      restore();
+    }
+  };
+  const fullscreen = button('全屏', async () => {
+    if (modal.open) {
+      closeModal();
+      fullscreen.focus();
+      return;
+    }
+    if (document.fullscreenElement) {
+      await document.exitFullscreen();
+      return;
+    }
+    try {
+      await card.requestFullscreen();
+    } catch {
+      if (!alive || !card.isConnected || modal.open) return;
+      console.info('图谱全屏请求未获许可，改用页内全屏，可按 Escape 退出。', graph.id);
+      card.before(modal);
+      modal.append(card);
+      modal.showModal();
+      fullscreen.textContent = '退出全屏';
+      fullscreen.focus();
+    }
+  });
+  modal.addEventListener(
+    'close',
+    () => {
+      if (!modal.open) restore();
+    },
+    { signal: abort.signal },
+  );
+  document.addEventListener(
+    'fullscreenchange',
+    () => {
+      if (!modal.open)
+        fullscreen.textContent = document.fullscreenElement === card ? '退出全屏' : '全屏';
+    },
+    { signal: abort.signal },
+  );
+  // 点击同一页面的证据时不会卸载专题；要先退回文档流，才能正确滚动到锚点。
+  window.addEventListener('hashchange', closeModal, { signal: abort.signal });
+  modal.addEventListener(
+    'click',
+    (e) => {
+      if (
+        (e.target as Element).closest(
+          'a,[data-edge],.node-detail button:not(:last-child),.mobile-relations button,[aria-label^="证据 ·"]',
+        )
+      )
+        closeModal();
+    },
+    { signal: abort.signal },
+  );
   toolbar.append(
     button('阅读', read),
     button('全图', fit),
     button('−', () => setZoom((cy?.zoom() ?? zoom) / 1.2)),
     button('＋', () => setZoom((cy?.zoom() ?? zoom) * 1.2)),
     button('1:1', () => setZoom(1)),
-    button('全屏', () => {
-      if (document.fullscreenElement) void document.exitFullscreen();
-      else void (host.closest('.graph-card') ?? host).requestFullscreen();
-    }),
+    fullscreen,
   );
   if (graph.viewType === 'F0') {
     const toggle = button('交互依赖图', async () => {
+      if (stage.hidden) toggleList.click();
       if (mode === 'interactive') {
         cy?.destroy();
         cy = undefined;
@@ -119,7 +194,7 @@ export async function mountDiagram(
         target = document.createElement('div');
         target.className = 'cy-canvas';
         stage.append(target);
-        cy = createInteractive(graph, target, onEvidence);
+        cy = createInteractive(graph, target, onEvidence, showNode);
         if (cy.nodes().length !== graph.nodes.length || cy.edges().length !== graph.edges.length)
           throw Error('projection-mismatch');
         target.dataset.nodeCount = String(cy.nodes().length);
@@ -147,29 +222,121 @@ export async function mountDiagram(
   counts.className = 'graph-count';
   counts.textContent = `${graph.viewType} · ${graph.nodes.length} 节点 / ${graph.edges.length} 边`;
   toolbar.append(counts);
-  graph.edges.forEach((e, i) => {
-    const path = canvas.querySelector(`[id$="-e${i}"]`);
-    if (path) {
-      path.setAttribute('tabindex', '0');
-      path.setAttribute('role', 'button');
-      path.setAttribute('aria-label', `证据：${e.label}`);
-      path.addEventListener('click', () => onEvidence(e.id), { signal: abort.signal });
-      path.addEventListener(
-        'keydown',
-        (event) => {
-          if ((event as KeyboardEvent).key === 'Enter') onEvidence(e.id);
-        },
-        { signal: abort.signal },
+
+  const detail = document.createElement('div');
+  detail.className = 'node-detail';
+  detail.hidden = true;
+  detail.setAttribute('aria-live', 'polite');
+  toolbar.after(detail);
+  const showNode = (nodeId: string) => {
+    const node = graph.nodes.find((n) => n.id === nodeId);
+    if (!node) return;
+    detail.hidden = false;
+    const title = document.createElement('strong');
+    title.textContent = node.label;
+    detail.replaceChildren(title);
+    if (node.path) {
+      const link = document.createElement('a');
+      link.href = '#files~' + encodeURIComponent(node.path);
+      link.textContent = node.path + (node.symbol ? '#' + node.symbol : '');
+      link.onclick = () => {
+        if (document.fullscreenElement) void document.exitFullscreen();
+      };
+      detail.append(link);
+    }
+    const related = graph.edges.filter((e) => e.from === node.id || e.to === node.id);
+    for (const e of related) {
+      detail.append(
+        button((e.from === node.id ? '发出 · ' : '接收 · ') + e.label, () => onEvidence(e.id)),
       );
     }
+    detail.append(
+      button('收起', () => {
+        detail.hidden = true;
+      }),
+    );
+  };
+  // Mermaid 的 DOM 顺序可能与正典相反；以图中 n 序号和边 ID 定位，时序消息以唯一文本绑定。
+  const bind = (el: Element | null | undefined, label: string, activate: () => void) => {
+    if (!el) return;
+    el.setAttribute('tabindex', '0');
+    el.setAttribute('role', 'button');
+    el.setAttribute('aria-label', label);
+    el.addEventListener('click', activate, { signal: abort.signal });
+    el.addEventListener(
+      'keydown',
+      (event) => {
+        const key = (event as KeyboardEvent).key;
+        if (key === 'Enter' || key === ' ') {
+          event.preventDefault();
+          activate();
+        }
+      },
+      { signal: abort.signal },
+    );
+  };
+  graph.nodes.forEach((n, i) => {
+    const el =
+      graph.format === 'sequence'
+        ? canvas.querySelector(`rect.actor[name="n${i}"]`)?.parentElement
+        : canvas.querySelector(`.nodes .node[id*="-n${i}-"]`);
+    bind(el, '查看节点 · ' + n.label, () => showNode(n.id));
   });
-  // 普通阅读默认保持字形大小；超宽图可横向拖动，完整fit由读者显式选择。
-  setZoom(1);
+  graph.edges.forEach((e, i) => {
+    const id = graph.format === 'state' ? 'edge' + i : 'e' + i;
+    const message =
+      graph.format === 'sequence'
+        ? [...canvas.querySelectorAll('text.messageText')].find(
+            (m) => m.textContent?.trim() === e.label,
+          )
+        : canvas.querySelector(`.edgeLabels [data-id="${id}"]`);
+    const path = canvas.querySelector(`.edgePaths [data-id="${id}"]`);
+    bind(message ?? path, '证据 · ' + e.label, () => onEvidence(e.id));
+    if (path && message)
+      path.addEventListener('click', () => onEvidence(e.id), { signal: abort.signal });
+  });
+  // 窄屏按正典逐条读，避免把完整依赖图缩成无法辨认的小字。分支不当作连续调用。
+  const list = document.createElement('div');
+  list.className = 'mobile-relations';
+  const names = new Map(graph.nodes.map((n) => [n.id, n.label]));
+  for (const e of graph.edges) {
+    const row = button(e.label, () => onEvidence(e.id));
+    const line = document.createElement('small');
+    line.textContent = names.get(e.from) + ' → ' + names.get(e.to);
+    row.prepend(line);
+    list.append(row);
+  }
+  const toggleList = button('逐条读', () => {
+    list.hidden = !list.hidden;
+    stage.hidden = !list.hidden;
+    for (const control of toolbar.querySelectorAll('button')) {
+      if (
+        control !== toggleList &&
+        control !== fullscreen &&
+        !['交互依赖图', 'Mermaid 文本图'].includes(control.textContent ?? '')
+      )
+        control.hidden = !list.hidden;
+    }
+    toggleList.textContent = list.hidden ? '逐条读' : '查看图形';
+    if (list.hidden) {
+      if (cy) cy.resize();
+      else read();
+    }
+  });
+  toolbar.prepend(toggleList);
+  stage.after(list);
+  list.hidden = true;
+  read();
+  if (matchMedia('(max-width:600px)').matches) toggleList.click();
   let drag: { x: number; y: number; left: number; top: number } | null = null;
   stage.addEventListener(
     'pointerdown',
     (e) => {
-      if (mode === 'interactive' || (e.target as Element).closest('button,[role="button"]')) return;
+      if (
+        mode === 'interactive' ||
+        (e.target as Element).closest('button,[role="button"],[data-edge]')
+      )
+        return;
       drag = { x: e.clientX, y: e.clientY, left: stage.scrollLeft, top: stage.scrollTop };
       stage.setPointerCapture(e.pointerId);
     },
@@ -192,12 +359,21 @@ export async function mountDiagram(
     },
     { signal: abort.signal },
   );
+  const media = matchMedia('(max-width:600px)');
+  media.addEventListener(
+    'change',
+    (e) => {
+      if (e.matches === list.hidden) toggleList.click();
+    },
+    { signal: abort.signal },
+  );
   const resize = new ResizeObserver(() => {
     if (alive) cy?.resize();
   });
   resize.observe(host);
   return () => {
     alive = false;
+    closeModal();
     abort.abort();
     resize.disconnect();
     cy?.destroy();

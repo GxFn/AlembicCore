@@ -1,7 +1,23 @@
 ---
 topicId: "05"
 title: 发现、框架与架构信号
-question: 模块、依赖、框架和架构信号如何产生，可信边界在哪里？
+question: 一个仓库有多套构建配置，按哪套分析？
+compare:
+  - id: case-05-1
+    title: 发现器遇到不同输入时如何选路？
+    choices:
+      - when: 多个发现器命中
+        result: 按置信度选择
+        why: 收集命中结果并排序，使用排在最前面的发现器。
+        edge: discovery-choice/registry-select-best
+      - when: 没有专用发现器命中
+        result: 查找通用实现
+        why: 注册器查找 Generic。这个选择只提供通用结构线索。
+        edge: discovery-choice/registry-generic-fallback
+      - when: 认证读取缺少工厂
+        result: 停止本次认证读取
+        why: 缺少独立实例工厂时，无法保证读取都经过受控输入，严格会话拒绝继续。
+        edge: discoverer-session-reader-and-cancel/DISC-R1
 sourcePaths:
   - src/core/discovery/CustomConfigDiscoverer.ts
   - src/core/discovery/DartDiscoverer.ts
@@ -349,10 +365,10 @@ configPaths:
   - config/layer-contract.json
   - config/public-api-boundary.json
 truthKind: current-code
-baselineCommit: 35302912ac2efaa6a1bc65fdc112a16da75d845f
+baselineCommit: 84fa5b47a656e1fc4b0f93a069fc6ecd964f8cc5
 reviewDepth: L3
-reviewedAt: 2026-10-22
-reviewOrigin: architecture-atlas/reviews/2026-10-22-r3/semantic-review.md
+reviewedAt: 2026-12-12
+reviewOrigin: plans/review-2026-12-12/ledger.md
 dependencySelection:
   - src/core/discovery/DiscovererRegistry.ts
   - src/core/discovery/DiscovererSession.ts
@@ -365,7 +381,7 @@ dependencySelection:
   - src/service/guard/EnhancementGuardRules.ts
   - src/service/project-context/architectureIntelligence/architectureIntelligence.ts
 sourceFingerprint: 33fe146543de5ecbcfe7d8e7db847976807d139a9941238bce9f2d433e434171
-contextFingerprint: b65f1371b8c5c7a3c0d597767c079f782f9449e23553afa2d2239e7afe4edf6a
+contextFingerprint: a379a7de9682a80d18d3089eaadd86c99f28cd86bbb9b58779463f88a621e387
 moduleDetails:
   - name: DiscovererRegistry.withSession：reader绑定与结束时排空
     entry:
@@ -638,6 +654,10 @@ failureModes:
       - ./guard
 ---
 
+不同语言生态的发现器会给出匹配情况和置信度。注册器据此选择发现器，生成模块与依赖线索。框架增强规则另从依赖清单选择，识别到框架也不能证明每个模块都在使用它。
+
+## 实现与调用边界
+
 发现器回答项目采用什么构建和包结构、有哪些 target 与源码文件。DiscovererRegistry 注册各语言生态实现，detect 并行收集结果后按 confidence 选最高匹配，全部未命中才用 Generic；detectAll 还会结合显式用户偏好处理混合项目。会话通过工厂重建有 reader 的实例，旧共享实例串行使用，退出前等待未完成检测并 assertComplete，避免取消或输入缺口被后台任务掩盖。
 
 Node、SPM、Go、JVM、Python、Rust、Dart 和自定义配置发现器静态读取清单，不执行构建系统。其输出是后续 repo/map/module 查询的输入，不是编译器或依赖求解器证明。轻量 DSL/YAML parser 与目录惯例有可见限制，例如动态构建表达式不能靠字符串形状补造目标。Generic 的语言和 target 状态会随 load 重置，跨项目复用不应泄漏上一项目判断。
@@ -663,6 +683,16 @@ R10 已确认：initEnhancementRegistry 首次并发调用没有 in-flight promi
 增强包的部分加载也不形成持久恢复队列。Promise.allSettled仅注册fulfilled项，当前一旦非空registry再次init会返回现有集合；R10的并发重复又是独立限制。项目Guard helper的Map去重只影响返回规则，架构智能的领域/风格/复杂度则继续是输入快照上的启发式证据投影。
 
 <!-- atlas:generated:start -->
+
+<a id="case-05-1"></a>
+
+## 情境对照 · 发现器遇到不同输入时如何选路？
+
+| 条件 | 结果 | 如何理解 | 依据 |
+| --- | --- | --- | --- |
+| 多个发现器命中 | 按置信度选择 | 收集命中结果并排序，使用排在最前面的发现器。 | [registry-select-best](#e-discovery-choice--registry-select-best) |
+| 没有专用发现器命中 | 查找通用实现 | 注册器查找 Generic。这个选择只提供通用结构线索。 | [registry-generic-fallback](#e-discovery-choice--registry-generic-fallback) |
+| 认证读取缺少工厂 | 停止本次认证读取 | 缺少独立实例工厂时，无法保证读取都经过受控输入，严格会话拒绝继续。 | [DISC-R1](#e-discoverer-session-reader-and-cancel--DISC-R1) |
 
 ## 功能单元与调用接缝
 

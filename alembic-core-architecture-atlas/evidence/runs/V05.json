@@ -1,16 +1,16 @@
 {
   "schemaVersion": 1,
-  "observationsRef": "architecture-atlas/runs/2026-10-23/v05-2026-10-23T16-41-13-618Z/observations.json",
+  "observationsRef": "local-runs/2026-12-12/v05-2026-12-12T12-45-10-880Z/observations.json",
   "observationsSha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
   "id": "V05",
   "title": "严格语义评审离线回执：V4/V5序列化、新进程重验与篡改拒绝",
   "status": "passed",
-  "observedAt": "2026-10-23T16:41:20.170Z",
+  "observedAt": "2026-12-12T12:45:19.389Z",
   "exitCode": 0,
-  "sourceDigest": "703639bb9783aa465b86cfa42f5ae666b0e1efac84c0c37f225f6dcc9a7b9f45",
+  "sourceDigest": "de1c019f0793622d4b7b3e00b83f8b956a510b1231efadbe334bc32f604f471d",
   "sourceScope": "完整Core产品库存，变化时保守要求重验",
   "environment": {
-    "node": "v24.19.0",
+    "node": "v26.13.1",
     "platform": "darwin",
     "arch": "arm64",
     "vitest": "4.1.6"
@@ -18,23 +18,27 @@
   "harnessFiles": [
     {
       "path": "scripts/run-evidence.mjs",
-      "sha256": "dbff637c0c5ce356a04bba532f18925c812a49dfd93ef96278e4bde12553809d"
+      "sha256": "cb10b7de84103aa64103f952cd01b49bc14226ae74eff87686a8cae4de0559e5"
     },
     {
       "path": "scripts/run-contracts.mjs",
-      "sha256": "e31542b4e15277f81cda8b5a835489b8495b2cd04a2570d022f60e2b71e883ec"
+      "sha256": "73098124bdb24666e11858800b23259eebf798c491fa23e7b96aa2ebfacc893b"
     },
     {
       "path": "scripts/run-records.mjs",
-      "sha256": "a0fcddbce1b344b68fcc9f3ec676db40163fd8d525b78c4487f8ec2cbe1b613c"
+      "sha256": "227d99867546faffbd9662273c4e8b8c5edec9437a2b61feab8315cfb29d51b1"
     },
     {
       "path": "scripts/book.mjs",
-      "sha256": "c60c55064caa734245f38ff5614bb8fc9b1191587ebef163d304360579b662f6"
+      "sha256": "44e9a69363c1cbdce438fc829060e93ec95a03c2b73adc59076d5529dc87c43c"
     },
     {
       "path": "scripts/atlas.mjs",
-      "sha256": "6e082755d283db73707167455e47317eab2d8d010c0fba2225f84cc8c710ea27"
+      "sha256": "a16b6b6aeb1ae90770b7142dd6a714c67fa96b062a1edb5abf8fb822b68afb73"
+    },
+    {
+      "path": "scripts/review-archive.mjs",
+      "sha256": "1dcf02d629d396678ef869ae26a7d51300b26711c788063a53cd3e9e55e08845"
     },
     {
       "path": "scripts/contracts.mjs",
@@ -65,35 +69,35 @@
     {
       "title": "shared-harvest semantic evidence authority binds one physical evidence root across the complete canonical harvest-group set",
       "status": "passed",
-      "duration": 1948.2820000000002,
+      "duration": 2458.5789579999996,
       "testFile": "test/SharedHarvestSemanticEvidenceAuthority.test.ts"
     },
     {
       "title": "shared-harvest semantic evidence authority binds one authenticated file evidence to the exact two-scale receipt set and re-verifies after restart",
       "status": "passed",
-      "duration": 1804.2328750000001,
+      "duration": 2605.8679169999996,
       "testFile": "test/SharedHarvestSemanticEvidenceAuthority.test.ts"
     },
     {
       "title": "shared-harvest semantic evidence authority rejects incomplete, overlapping, mixed-harvest, rebound, and noncanonical binding sets",
       "status": "passed",
-      "duration": 81.85037499999999,
+      "duration": 126.04062500000055,
       "testFile": "test/SharedHarvestSemanticEvidenceAuthority.test.ts"
     },
     {
       "title": "shared-harvest semantic evidence authority fails closed on cross-harvest group, root, request, load, and attestation tampering",
       "status": "passed",
-      "duration": 74.75608399999965,
+      "duration": 86.43195800000012,
       "testFile": "test/SharedHarvestSemanticEvidenceAuthority.test.ts"
     }
   ],
   "caseResults": [],
   "probeObservations": [],
   "errors": [],
-  "rawRef": "architecture-atlas/runs/2026-10-23/v05-2026-10-23T16-41-13-618Z/report.json",
-  "rawSha256": "0dca43ea10b90500f1ae019687aa05fd3822e073ead214fafe427ffd3ae6ea3e",
-  "consoleRef": "architecture-atlas/runs/2026-10-23/v05-2026-10-23T16-41-13-618Z/console.txt",
-  "consoleSha256": "0494428843c9c4ea82674538394b27b8582a975b9bdcd6174d3bc0393d78acf2",
+  "rawRef": "local-runs/2026-12-12/v05-2026-12-12T12-45-10-880Z/report.json",
+  "rawSha256": "187d041c093336e568f486014700aecda03c53d088865d9b37e28a04aa83480d",
+  "consoleRef": "local-runs/2026-12-12/v05-2026-12-12T12-45-10-880Z/console.txt",
+  "consoleSha256": "15e4de601a7ad165fc976e20a6e79ba7a77b51d01ab0d915ba8624e150c8769a",
   "command": {
     "executable": "node",
     "args": [
@@ -108,6 +112,6 @@
       "--outputFile=<fixed-atlas-build-report>"
     ]
   },
-  "receiptRef": "architecture-atlas/runs/2026-10-23/v05-2026-10-23T16-41-13-618Z/receipt.json",
-  "receiptSha256": "8ca66102046b0e3a48ba38a7b14032df6c02d7b4912d41371e7b1d4e708ef207"
+  "receiptRef": "local-runs/2026-12-12/v05-2026-12-12T12-45-10-880Z/receipt.json",
+  "receiptSha256": "64fce08b6d7dbd696df731c95df3b6a2345dc39b3f270f26048e6af6bc1ff2bd"
 }

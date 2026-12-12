@@ -1,210 +1,166 @@
 {
-  "uiDigest": "9b6058697d1d9d6aa683cb1f2a0fa32ab85c31c4c5a5928d6ea471c0cd764d39",
-  "inputObservationDigest": "9af612a61e675af6b4d2f5b3c091ab13d04c8558ec589547ffcd6c689c8ee069",
-  "contentDigest": "dd2a972bb844ef0461f8138cf17e2d683eda07f257a722e1ac16391993bf1555",
-  "observedAt": "2026-10-23T17:15:41.902Z",
-  "browser": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36",
-  "method": "本轮真实IAB/CUA操作静态preview及独立副本。修复case锚点被顶栏遮挡和手机长诊断字段溢出，重建后复查受影响位置；运行摘要改为case唯一来源后刷新最新证据，再检查三个最终视口、截图和console。未模拟当前来源漂移。",
+  "uiDigest": "ad3ffa199fd3827575dc87fa1c520f599b7b7851fbf6a5cc417d107e3dbe4ceb",
+  "inputObservationDigest": "2e6c9f5dacc8daafb127bf6221692d640151179976868d4e0c36720b31cd4d4c",
+  "contentDigest": "94925aca4e347dc1e58c77886ed8e129303a56494590f0fa4718b2c1f253c3c7",
+  "observedAt": "2026-12-12T13:04:23.764Z",
+  "browser": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+  "method": "使用内嵌浏览器操作本地 Vite 阅读器。逐页检查专题、切换条件与讲解步骤，读取可见结果和链接目标。页面高度、视口、SVG 与交互依赖图另核对浏览器中的实际尺寸和元素。调整全屏降级后重验进入、全图及退出。去掉两份导读末尾空行后重建，在静态预览复查三个视口、19 个情境入口、KR-02 证据、设计页六条链接与手机导航。",
   "samples": [
     {
-      "page": "overview; journeys/J05; 10; runs/V06/V08; failures; api; files; history",
       "viewport": {
         "width": 1440,
         "height": 900
       },
-      "theme": "light/dark",
-      "screenshot": "implementation-2026-10-23-v0.3/validation/journeys-1440-delivery.png",
+      "theme": "light",
+      "page": "overview, 01–17, journeys J01–J05, search, graph evidence",
       "checks": [
         {
           "id": "navigation",
-          "passed": true,
-          "observation": "总览实际显示17专题、121功能、124失败、74图及5条旅程；J05有4个步骤，独立删除语义可读。"
+          "observation": "到达 17 个专题。逐个检查 75 个已挂载 SVG，19 组情境合计 53 个选项逐项点击后有对应结论和同页图、证据目标。",
+          "passed": true
+        },
+        {
+          "id": "guide-steps",
+          "observation": "依次点击五条旅程的 8、8、8、8、4 个步骤，确认每一步选中、说明可见且存在对应正文目标。",
+          "passed": true
         },
         {
           "id": "search-chinese",
-          "passed": true,
-          "observation": "搜索删除出现J05/步骤、M10-06、失败与V06 case等结果；不同语义仍分开列示。"
+          "observation": "输入检查点，找到工作流结果与清理条目和情境。",
+          "passed": true
         },
         {
           "id": "search-path",
-          "passed": true,
-          "observation": "完整KnowledgeService.ts路径返回相关模块/步骤和唯一文件定位。"
+          "observation": "完整 src/service/knowledge/commitKnowledgeWrite.ts 定位专题 10 文件。",
+          "passed": true
         },
         {
           "id": "search-symbol",
-          "passed": true,
-          "observation": "createPrivateCorpusRevisionCheckpointV1返回production/workspace入口、M15-17、O09、checkpoint失败与V09各case。"
-        },
-        {
-          "id": "case-search",
-          "passed": true,
-          "observation": "V09-W3精确case结果在运行场景之前；V08-P3点击后定位唯一case锚点，顶部87.97px。"
-        },
-        {
-          "id": "case-roundtrip",
-          "passed": true,
-          "observation": "J05-02→V06-D7→J05-02→K3-DELETE-DB实际可达；步骤顶部87.84px，失败卡在6张SVG完成后顶部88.11px。"
-        },
-        {
-          "id": "deep-link",
-          "passed": true,
-          "observation": "初测case锚点顶部0.15px、标题10.15px被顶栏遮挡；修复后锚点88.15px、标题98.15px，唯一ID保留。"
-        },
-        {
-          "id": "case-scope",
-          "passed": true,
-          "observation": "V08-P3明确显示内存/注入端口、无真实SQLite/文件/journal/进程恢复与无额外状态快照；V06-D8显示边界观察。"
+          "observation": "buildHostAgentAnalysisPacketFromProjectContext 匹配 src/host-agent-workflows.ts 的公开导出。",
+          "passed": true
         },
         {
           "id": "evidence",
-          "passed": true,
-          "observation": "点击kd-7展开源码与断言依据，进入#10~e-knowledge-delete-recovery--kd-7。"
+          "observation": "从文件成功但数据库失败进入 KR-02，自动展开代码和断言。在状态图点击待审核转已发布，展开 VALID_TRANSITIONS 与 KnowledgeEntry 测试。",
+          "passed": true
         },
         {
           "id": "copy-locator",
-          "passed": true,
-          "observation": "kd-7点击复制定位后实际出现已复制源码定位反馈；没有读取系统剪贴板。"
+          "observation": "在 dep-17-0 的来源条目点击复制定位，收到已复制源码定位提示。未读取用户剪贴板。",
+          "passed": true
         },
         {
           "id": "diagram-read-fit",
-          "passed": true,
-          "observation": "删除图显示10节点11边；全图模式SVG宽731.41px、图卡862px，阅读模式可切换。"
+          "observation": "知识六态图阅读尺寸 745×591，全图 552×438，容器 860×480。阅读按钮恢复原尺寸。",
+          "passed": true
         },
         {
           "id": "fullscreen",
-          "passed": true,
-          "observation": "删除图全屏图卡为1440×900，可滚动阅读，退出后能继续操作图边。"
+          "observation": "本环境原生全屏申请被拒。再次点击后在页内模态框展开至 1425×900，操作全图后按 Escape 关闭且返回原图。",
+          "passed": true
         },
         {
           "id": "cytoscape-counts",
-          "passed": true,
-          "observation": "10专题F0交互图实际data-node-count=9/data-edge-count=9，与显示模型相同，有3个canvas。"
-        },
-        {
-          "id": "theme",
-          "passed": true,
-          "observation": "主题按钮用Enter切至dark，再切回light；最终截图为light。"
-        },
-        {
-          "id": "keyboard",
-          "passed": true,
-          "observation": "Enter可以操作主题按钮；该代表操作不等于完整无障碍审计。"
-        },
-        {
-          "id": "gap-filters",
-          "passed": true,
-          "observation": "全部124、无模块22、无分步清单105、无逐case映射111；筛选K3-SYNC-RESULT得到单项completed/failed边界说明。"
+          "observation": "专题 17 的 F0 从 Mermaid 切到交互依赖图，真实画布报告 2 个节点 1 条边，与工具条一致，并可返回。",
+          "passed": true
         },
         {
           "id": "none-status",
-          "passed": true,
-          "observation": "筛选G3-AST得到一项none，并说明AST规则无有效结论，没有变为运行通过。"
+          "observation": "dep-17-0 展开为 none，附有静态导入不主张执行或测试的说明。",
+          "passed": true
         },
         {
-          "id": "history",
-          "passed": true,
-          "observation": "旧2605 pass/1 skip明确为历史全量基线；保留11项风险与本轮新增README审阅记录。"
-        },
-        {
-          "id": "stale-status",
-          "passed": true,
-          "observation": "历史页源码漂移/上下文漂移/历史快照位于明确状态示例，不冒充当前源码变化。"
-        },
-        {
-          "id": "review-consumption",
-          "passed": true,
-          "observation": "点击历史中的README.md进入单项文件索引，显示full/reviewed及本字节审阅ID和当前SHA。"
+          "id": "keyboard",
+          "observation": "在正文按 / 将焦点交给全局搜索，Escape 清除查询。模态看图可用 Escape 退出。",
+          "passed": true
         },
         {
           "id": "back-forward",
-          "passed": true,
-          "observation": "从#runs~case-V08-P3后退返回#failures，前进恢复同case深链。"
+          "observation": "从 life-pending-active 返回图，后退重新展开本边，前进回到同一图。",
+          "passed": true
         },
         {
-          "id": "api-exact",
-          "passed": true,
-          "observation": "#api~./workspace仅展开@alembic/core/workspace的stable-public规则。"
+          "id": "deep-link",
+          "observation": "进入 #10~e-knowledge-lifecycle--life-pending-active，证据顶部约 90 像素，位于顶栏下方。",
+          "passed": true
         },
         {
-          "id": "responsive",
-          "passed": true,
-          "observation": "最终1440×900旅程页5卡完整；整页无横向溢出，console error为空。"
+          "id": "saved",
+          "observation": "收藏设计取舍，重载后仍在收藏页，随后移除恢复空列表。",
+          "passed": true
         }
       ]
     },
     {
-      "page": "runs~case-V07-S1; journeys; 15~f-stf-wal-not-sealed",
+      "viewport": {
+        "width": 1024,
+        "height": 768
+      },
+      "theme": "light/dark",
+      "page": "history, overview, files",
+      "checks": [
+        {
+          "id": "history",
+          "observation": "历史页显示旧审阅摘要未核验、原件缺失及单列的历史测试范围。",
+          "passed": true
+        },
+        {
+          "id": "stale-status",
+          "observation": "历史页的状态示例分别展示源码漂移和上下文漂移，并标明属于示例。",
+          "passed": true
+        },
+        {
+          "id": "theme",
+          "observation": "明暗切换后查看历史页面和首页，随后恢复浅色。",
+          "passed": true
+        },
+        {
+          "id": "responsive",
+          "observation": "1024 宽的首页保留双栏，管理知识筛选出 6 个专题。列表视图可用。专注模式侧栏宽度降到 0，关闭后恢复。",
+          "passed": true
+        },
+        {
+          "id": "source-index",
+          "observation": "从首页立体图工作流层进入文件索引，筛选项为 src/workflows/。",
+          "passed": true
+        }
+      ]
+    },
+    {
       "viewport": {
         "width": 390,
         "height": 844
       },
       "theme": "light",
-      "screenshot": "implementation-2026-10-23-v0.3/validation/wal-failure-390-delivery.png",
+      "page": "overview, 01–17, journeys J01, 10 lifecycle, 15",
       "checks": [
         {
           "id": "responsive",
-          "passed": true,
-          "observation": "初测普通prose长诊断字段导致20px整页溢出；根因是未断行的文本，增加anywhere换行后最终scrollWidth减viewport=-15。代码/图仍使用自身滚动容器。"
-        },
-        {
-          "id": "deep-link",
-          "passed": true,
-          "observation": "手机冷重载V07-S1锚点88.03px；WAL恢复卡在11张SVG完成后仍为87.81px，完整PRIVATE_CORPUS_REVISION_WAL_CHECKPOINT_INCOMPLETE可见。"
+          "observation": "17 个专题逐页打开，75 张图均生成，正文未超出视口。长页 15 显示 11 张图。手机默认逐条读关系，六态图首组含 14 条转移。",
+          "passed": true
         },
         {
           "id": "mobile-menu",
-          "passed": true,
-          "observation": "目录按钮打开aria-expanded=true；点击业务旅程后false且进入#journeys。"
+          "observation": "顶栏目录展开可进入项目总览、业务旅程，跳转后收起。",
+          "passed": true
         },
         {
-          "id": "actual-observation",
-          "passed": true,
-          "observation": "展开V07-S1真实状态JSON，读取fixture接线策略、deprecated、region残留和实际remove错误；没有整页横向溢出。"
-        },
-        {
-          "id": "browser-errors",
-          "passed": true,
-          "observation": "最终手机console error为空。"
-        }
-      ]
-    },
-    {
-      "page": "detached objects~O09 → journeys~J04-S08 → runs~case-V09-W3",
-      "viewport": {
-        "width": 1024,
-        "height": 768
-      },
-      "theme": "light",
-      "screenshot": "implementation-2026-10-23-v0.3/validation/portable-wal-1024-delivery.png",
-      "checks": [
-        {
-          "id": "portable",
-          "passed": true,
-          "observation": "无Core源/ledger/消费者副本构建后实际读取O09、对应步骤和WAL case；运行页开头明确原材料不能由当前浏览器重验。"
+          "id": "keyboard",
+          "observation": "在旅程 J01 的下一步按钮按右方向键切换到准备实体，出现内部处理说明。",
+          "passed": true
         },
         {
           "id": "deep-link",
-          "passed": true,
-          "observation": "O09回链进入J04-S08顶部88.22px；V09-W3冷深链顶部87.88px。"
-        },
-        {
-          "id": "wal-values",
-          "passed": true,
-          "observation": "展开实际JSON读取writer/旧reader的2/1，释放后2/2，receipt.databaseHash与actualDatabaseHash同值；字段比较与fixture限制可读。"
-        },
-        {
-          "id": "responsive",
-          "passed": true,
-          "observation": "1024×768无整页横向溢出，差值-15；最终console error为空。"
+          "observation": "手机逐条阅读的 pending → active 展开同一断言，顶部约 90 像素。",
+          "passed": true
         }
       ]
     }
   ],
   "limitations": [
-    "复制只验证浏览器成功提示，没有读取系统剪贴板。",
-    "过期UI仅检查明确状态示例；真实过期/坏材料由Atlas测试与维护复验检查。",
-    "独立副本复用已安装依赖，不代表新机器首次安装或离线安装。",
-    "V08是内存/注入端口合同；UI通过不扩大其持久化证明范围。",
-    "本轮产品执行限于62个选定case与24个Core边界case，未执行全量产品测试。"
+    "桌面、平板和手机均为同一内嵌浏览器的视口测试。未在物理手机或其他浏览器验证。",
+    "浏览器原生全屏未获允许，验证的是页内全屏。",
+    "部分页面采用 DOM 尺寸、选中状态和目标存在性核对，未逐图逐像素人工验收。",
+    "历史原始记录缺失。未复原旧台账，未实施真实新读者可用性研究。"
   ]
 }

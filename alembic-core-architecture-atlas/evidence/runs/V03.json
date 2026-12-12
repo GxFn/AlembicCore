@@ -1,16 +1,16 @@
 {
   "schemaVersion": 1,
-  "observationsRef": "architecture-atlas/runs/2026-10-23/v03-2026-10-23T16-41-09-591Z/observations.json",
+  "observationsRef": "local-runs/2026-12-12/v03-2026-12-12T12-45-05-487Z/observations.json",
   "observationsSha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
   "id": "V03",
   "title": "认证工件与租约：中断后同身份重放",
   "status": "passed",
-  "observedAt": "2026-10-23T16:41:12.844Z",
+  "observedAt": "2026-12-12T12:45:10.017Z",
   "exitCode": 0,
-  "sourceDigest": "703639bb9783aa465b86cfa42f5ae666b0e1efac84c0c37f225f6dcc9a7b9f45",
+  "sourceDigest": "de1c019f0793622d4b7b3e00b83f8b956a510b1231efadbe334bc32f604f471d",
   "sourceScope": "完整Core产品库存，变化时保守要求重验",
   "environment": {
-    "node": "v24.19.0",
+    "node": "v26.13.1",
     "platform": "darwin",
     "arch": "arm64",
     "vitest": "4.1.6"
@@ -18,23 +18,27 @@
   "harnessFiles": [
     {
       "path": "scripts/run-evidence.mjs",
-      "sha256": "dbff637c0c5ce356a04bba532f18925c812a49dfd93ef96278e4bde12553809d"
+      "sha256": "cb10b7de84103aa64103f952cd01b49bc14226ae74eff87686a8cae4de0559e5"
     },
     {
       "path": "scripts/run-contracts.mjs",
-      "sha256": "e31542b4e15277f81cda8b5a835489b8495b2cd04a2570d022f60e2b71e883ec"
+      "sha256": "73098124bdb24666e11858800b23259eebf798c491fa23e7b96aa2ebfacc893b"
     },
     {
       "path": "scripts/run-records.mjs",
-      "sha256": "a0fcddbce1b344b68fcc9f3ec676db40163fd8d525b78c4487f8ec2cbe1b613c"
+      "sha256": "227d99867546faffbd9662273c4e8b8c5edec9437a2b61feab8315cfb29d51b1"
     },
     {
       "path": "scripts/book.mjs",
-      "sha256": "c60c55064caa734245f38ff5614bb8fc9b1191587ebef163d304360579b662f6"
+      "sha256": "44e9a69363c1cbdce438fc829060e93ec95a03c2b73adc59076d5529dc87c43c"
     },
     {
       "path": "scripts/atlas.mjs",
-      "sha256": "6e082755d283db73707167455e47317eab2d8d010c0fba2225f84cc8c710ea27"
+      "sha256": "a16b6b6aeb1ae90770b7142dd6a714c67fa96b062a1edb5abf8fb822b68afb73"
+    },
+    {
+      "path": "scripts/review-archive.mjs",
+      "sha256": "1dcf02d629d396678ef869ae26a7d51300b26711c788063a53cd3e9e55e08845"
     },
     {
       "path": "scripts/contracts.mjs",
@@ -65,35 +69,35 @@
     {
       "title": "ProjectContext certified facts foundation reopens durable content-addressed artifacts and refuses a second run consumer",
       "status": "passed",
-      "duration": 325.17625,
+      "duration": 691.3457920000001,
       "testFile": "test/ProjectContextFoundation.test.ts"
     },
     {
       "title": "ProjectContext certified facts foundation replays an immutable publish interrupted after the atomic publish step",
       "status": "passed",
-      "duration": 172.3918749999998,
+      "duration": 223.1499170000002,
       "testFile": "test/ProjectContextFoundation.test.ts"
     },
     {
       "title": "ProjectContext certified facts foundation ignores an orphan temp after file fsync and refuses a partial immutable final",
       "status": "passed",
-      "duration": 207.57875000000013,
+      "duration": 305.2742079999998,
       "testFile": "test/ProjectContextFoundation.test.ts"
     },
     {
       "title": "ProjectContext certified facts foundation replays lease acquisition and completion crashes without exposing partial JSON",
       "status": "passed",
-      "duration": 233.54495799999995,
+      "duration": 344.53475000000026,
       "testFile": "test/ProjectContextFoundation.test.ts"
     }
   ],
   "caseResults": [],
   "probeObservations": [],
   "errors": [],
-  "rawRef": "architecture-atlas/runs/2026-10-23/v03-2026-10-23T16-41-09-591Z/report.json",
-  "rawSha256": "5517b3cd06a22e39906e5e60072d522961cfb8a21dc60e30cb17d5b79092d76d",
-  "consoleRef": "architecture-atlas/runs/2026-10-23/v03-2026-10-23T16-41-09-591Z/console.txt",
-  "consoleSha256": "b13a657384b569b39d2d0bb7f31d8dda6a09ba994375d2e645479d1dedfc4d46",
+  "rawRef": "local-runs/2026-12-12/v03-2026-12-12T12-45-05-487Z/report.json",
+  "rawSha256": "4135aef5223f4cd96ad736c83455db702783cc5839a4f06bdba37a4f10dd7485",
+  "consoleRef": "local-runs/2026-12-12/v03-2026-12-12T12-45-05-487Z/console.txt",
+  "consoleSha256": "d7e52e89d09d54193db2709c572ef3e5594d6376de2d023113ecdbeaa22993d8",
   "command": {
     "executable": "node",
     "args": [
@@ -108,6 +112,6 @@
       "--outputFile=<fixed-atlas-build-report>"
     ]
   },
-  "receiptRef": "architecture-atlas/runs/2026-10-23/v03-2026-10-23T16-41-09-591Z/receipt.json",
-  "receiptSha256": "44a15559e743f4a26839ea56756daf5b1e80e8bfa92c35168052bcd9f6be69b2"
+  "receiptRef": "local-runs/2026-12-12/v03-2026-12-12T12-45-05-487Z/receipt.json",
+  "receiptSha256": "ce65919362c40c0a31df68a0f48fdc07f1fdda2d88a049091eaae235b47fd08c"
 }

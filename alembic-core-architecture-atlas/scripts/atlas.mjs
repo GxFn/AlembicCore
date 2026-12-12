@@ -1,3 +1,4 @@
+import { historicalSnapshot, archivedReview } from './review-archive.mjs';
 import {
   readReviewRecords,
   selectFileReview,
@@ -296,20 +297,31 @@ export function inventory(write = false) {
     ? (readData('review-summary').recordHistory ?? [])
     : [];
   assertAppendOnly(reviewHistory, reviewIndex);
-  const addedReviews = readReviewRecords(ledger, reviewIndex);
+
   const current = existsSync(resolve(atlas, 'data/source-inventory.json'))
     ? readData('source-inventory')
     : null;
   const priorFile = resolve(ledger, origin),
     expectedReviewHash = readData('provenance-inputs').find((p) => p.path === origin)?.sha256;
-  const prior = readPinnedReview(priorFile, expectedReviewHash);
+  const archive = historicalSnapshot(
+    core,
+    ledger,
+    readData('provenance-inputs'),
+    reviewIndex,
+    expectedReviewHash,
+  );
+  const addedReviews = archive ? [] : readReviewRecords(ledger, reviewIndex);
+  const prior = archive?.files ?? readPinnedReview(priorFile, expectedReviewHash);
+  const availability = archive ? 'original-unavailable' : 'matched';
   const priorMap = new Map(prior.map((f) => [f.path, f])),
     owners = new Map(ownership.assignments.map((a) => [a.path, a.topicId]));
   const files = snap.files.map((f) => ({
     ...f,
     category: category(f.path),
     topicId: owners.get(f.path) ?? null,
-    ...projectFileReview(priorMap.get(f.path), f.sha256, f.path, origin, addedReviews),
+    ...(archive
+      ? archivedReview(priorMap.get(f.path), f.sha256)
+      : projectFileReview(priorMap.get(f.path), f.sha256, f.path, origin, addedReviews)),
   }));
   if (!write) {
     if (!current) return { errors: ['missing-inventory'] };
@@ -357,6 +369,11 @@ export function inventory(write = false) {
     const projection = readData('validation-summary');
     if (
       projection.viewDigest !== expectedView ||
+      projection.originalAvailability !== availability ||
+      readData('review-summary').originalAvailability !== availability ||
+      (archive &&
+        JSON.stringify(readData('review-summary').appendedReviews) !==
+          JSON.stringify(archive.appended)) ||
       JSON.stringify(projection.documents) !== JSON.stringify(states) ||
       projection.sourceDigest !== snap.digest ||
       projection.inputObservationDigest !==
@@ -403,18 +420,22 @@ export function inventory(write = false) {
     origin,
     originSha256: expectedReviewHash,
     recordHistory: reviewIndex,
-    appendedReviews: addedReviews.map((r) => ({
-      id: r.id,
-      path: r.path,
-      sourceSha256: r.sourceSha256,
-      scope: r.scope,
-      readLevel: r.readLevel,
-      reviewedAt: r.reviewedAt,
-      method: r.method,
-      rawLedgerRef: r.rawLedgerRef,
-    })),
-    originalAvailability: existsSync(priorFile) ? 'matched' : 'original-unavailable',
-    method: '继承逐文件阅读；本轮逐边复核另见各页。full/partial保持原义，不代表本轮产品测试执行。',
+    appendedReviews:
+      archive?.appended ??
+      addedReviews.map((r) => ({
+        id: r.id,
+        path: r.path,
+        sourceSha256: r.sourceSha256,
+        scope: r.scope,
+        readLevel: r.readLevel,
+        reviewedAt: r.reviewedAt,
+        method: r.method,
+        rawLedgerRef: r.rawLedgerRef,
+      })),
+    originalAvailability: availability,
+    method: archive
+      ? '2026-10 的逐文件记录仅保留历史摘要。原件缺失，未核验。文件字节变化后不沿用原阅读结论。'
+      : '继承逐文件阅读；本轮逐边复核另见各页。full/partial保持原义，不代表本轮产品测试执行。',
     reviewedAt: '2026-10-22',
     counts: files.reduce((a, f) => ((a[f.reviewStatus] = (a[f.reviewStatus] ?? 0) + 1), a), {}),
     productTests: {
@@ -500,7 +521,7 @@ export function inventory(write = false) {
       failureCount: docs.reduce((count, d) => count + (d.failureModes?.length ?? 0), 0),
       diagramCount: allGraphs(docs, analysis.imports).length,
       documents: docs.map((d) => ({ path: d.path, topicId: d.topicId, status: observedDoc(d) })),
-      originalAvailability: existsSync(priorFile) ? 'matched' : 'original-unavailable',
+      originalAvailability: availability,
     }),
   );
   return { errors: [], files: paths.length, documents: docs.length, ownership: owners.size };
@@ -708,6 +729,7 @@ export function current() {
         .filter((d) => !['matched', 'historical', 'target-design'].includes(d.status))
         .map((d) => `${d.path}:${d.status}`),
     ],
+    originalAvailability: readData('review-summary').originalAvailability,
     diff: inv.diff,
     documents: states,
   };

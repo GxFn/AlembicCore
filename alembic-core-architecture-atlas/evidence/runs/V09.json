@@ -1,16 +1,16 @@
 {
   "schemaVersion": 1,
-  "observationsRef": "architecture-atlas/runs/2026-10-23/v09-2026-10-23T16-41-28-384Z/observations.json",
-  "observationsSha256": "3a9d0395d10b3c9ab489728a552f843b7832acf05e178a774c68799088928fdc",
+  "observationsRef": "local-runs/2026-12-12/v09-2026-12-12T12-45-30-745Z/observations.json",
+  "observationsSha256": "1ba143e7119da3226e229d3f68aea77b0372e386d9b480470007aff2a8de1e83",
   "id": "V09",
   "title": "WAL checkpoint：真实reader阻挡、显式释放与同context重试",
   "status": "passed",
-  "observedAt": "2026-10-23T16:41:31.561Z",
+  "observedAt": "2026-12-12T12:45:34.406Z",
   "exitCode": 0,
-  "sourceDigest": "703639bb9783aa465b86cfa42f5ae666b0e1efac84c0c37f225f6dcc9a7b9f45",
+  "sourceDigest": "de1c019f0793622d4b7b3e00b83f8b956a510b1231efadbe334bc32f604f471d",
   "sourceScope": "完整Core产品库存，变化时保守要求重验",
   "environment": {
-    "node": "v24.19.0",
+    "node": "v26.13.1",
     "platform": "darwin",
     "arch": "arm64",
     "vitest": "4.1.6"
@@ -18,23 +18,27 @@
   "harnessFiles": [
     {
       "path": "scripts/run-evidence.mjs",
-      "sha256": "dbff637c0c5ce356a04bba532f18925c812a49dfd93ef96278e4bde12553809d"
+      "sha256": "cb10b7de84103aa64103f952cd01b49bc14226ae74eff87686a8cae4de0559e5"
     },
     {
       "path": "scripts/run-contracts.mjs",
-      "sha256": "e31542b4e15277f81cda8b5a835489b8495b2cd04a2570d022f60e2b71e883ec"
+      "sha256": "73098124bdb24666e11858800b23259eebf798c491fa23e7b96aa2ebfacc893b"
     },
     {
       "path": "scripts/run-records.mjs",
-      "sha256": "a0fcddbce1b344b68fcc9f3ec676db40163fd8d525b78c4487f8ec2cbe1b613c"
+      "sha256": "227d99867546faffbd9662273c4e8b8c5edec9437a2b61feab8315cfb29d51b1"
     },
     {
       "path": "scripts/book.mjs",
-      "sha256": "c60c55064caa734245f38ff5614bb8fc9b1191587ebef163d304360579b662f6"
+      "sha256": "44e9a69363c1cbdce438fc829060e93ec95a03c2b73adc59076d5529dc87c43c"
     },
     {
       "path": "scripts/atlas.mjs",
-      "sha256": "6e082755d283db73707167455e47317eab2d8d010c0fba2225f84cc8c710ea27"
+      "sha256": "a16b6b6aeb1ae90770b7142dd6a714c67fa96b062a1edb5abf8fb822b68afb73"
+    },
+    {
+      "path": "scripts/review-archive.mjs",
+      "sha256": "1dcf02d629d396678ef869ae26a7d51300b26711c788063a53cd3e9e55e08845"
     },
     {
       "path": "scripts/contracts.mjs",
@@ -63,22 +67,22 @@
   ],
   "cases": [
     {
+      "title": "Atlas persistence recovery WAL reader blocking ends only after explicit release and checkpoint retry",
+      "status": "passed",
+      "duration": 85.29254200000014,
+      "testFile": "alembic-core-architecture-atlas/probes/persistence-recovery.test.ts"
+    },
+    {
       "title": "production persistence contracts refuses a checkpoint receipt while a reader prevents committed WAL pages from reaching the database file",
       "status": "passed",
-      "duration": 46.924375,
+      "duration": 51.78920800000003,
       "testFile": "test/ProductionPersistenceContracts.test.ts"
     },
     {
       "title": "production persistence contracts rejects an old revision receipt and checkpoint under a new current context",
       "status": "passed",
-      "duration": 29.861375000000066,
+      "duration": 43.79500000000007,
       "testFile": "test/ProductionPersistenceContracts.test.ts"
-    },
-    {
-      "title": "Atlas persistence recovery WAL reader blocking ends only after explicit release and checkpoint retry",
-      "status": "passed",
-      "duration": 73.5941670000002,
-      "testFile": "alembic-core-architecture-atlas/probes/persistence-recovery.test.ts"
     }
   ],
   "caseResults": [
@@ -110,9 +114,9 @@
       },
       "before": {
         "writerRows": 1,
-        "databaseHash": "sha256:06756a5b34b7e7f7107b363e3325da85c2ef684960e4a93737e486f90e77c038"
+        "databaseHash": "sha256:c9c74be5908476bc18547edc486224d9d049c8e25eb9976b9351b6acffad1045"
       },
-      "staleHash": "sha256:06756a5b34b7e7f7107b363e3325da85c2ef684960e4a93737e486f90e77c038",
+      "staleHash": "sha256:c9c74be5908476bc18547edc486224d9d049c8e25eb9976b9351b6acffad1045",
       "blocked": {
         "writerRows": 2,
         "readerRows": 1,
@@ -123,16 +127,16 @@
           "log": 1,
           "checkpointed": 0
         },
-        "databaseHash": "sha256:06756a5b34b7e7f7107b363e3325da85c2ef684960e4a93737e486f90e77c038"
+        "databaseHash": "sha256:c9c74be5908476bc18547edc486224d9d049c8e25eb9976b9351b6acffad1045"
       },
       "recovered": {
         "writerRows": 2,
         "readerRows": 2,
         "readerInTransaction": false,
-        "databaseHash": "sha256:59ef5d93e1ed6811fa094095db74b1e8e36b06e6ead063a67411d99985eff3ce",
-        "actualDatabaseHash": "sha256:59ef5d93e1ed6811fa094095db74b1e8e36b06e6ead063a67411d99985eff3ce",
-        "checkpointHash": "sha256:2e4d95d71f56d3dfe4afeff78fb1eff677e17d1cfa00f5dfc5e8a44d6b00cf59",
-        "initReceiptHash": "sha256:8850b26c178ce8e87b7d8e21313a0ce982f960f55e203e1355cc68db52b9e9a9",
+        "databaseHash": "sha256:e1a92787959897f741372335778e3894f40a366962ca7e127c79b2f8c6fc8e3f",
+        "actualDatabaseHash": "sha256:e1a92787959897f741372335778e3894f40a366962ca7e127c79b2f8c6fc8e3f",
+        "checkpointHash": "sha256:b80311f12f7fd47fb7ad0d292661111d9ab249831d10175852bba167d132f484",
+        "initReceiptHash": "sha256:c2b20cd2d030636c0edfbc51d2b5ef842f4feab0944f992a2ee6f3e135c4ffd4",
         "validationPassed": true,
         "checkpointAfterRetry": {
           "busy": 0,
@@ -148,10 +152,10 @@
     }
   ],
   "errors": [],
-  "rawRef": "architecture-atlas/runs/2026-10-23/v09-2026-10-23T16-41-28-384Z/report.json",
-  "rawSha256": "3f86465f80c554ee2b0645bb1a6f3f9fa46b46cfde74c67f0514b9c51ac68a65",
-  "consoleRef": "architecture-atlas/runs/2026-10-23/v09-2026-10-23T16-41-28-384Z/console.txt",
-  "consoleSha256": "d373ce8dadbac5a5766b2a7b92b38ec8325090ead4975254fc34540ecab81448",
+  "rawRef": "local-runs/2026-12-12/v09-2026-12-12T12-45-30-745Z/report.json",
+  "rawSha256": "9307d1d2cd34ddd9a6cc404576c6ee11590957105c8952b8dc89b7c1c3727c08",
+  "consoleRef": "local-runs/2026-12-12/v09-2026-12-12T12-45-30-745Z/console.txt",
+  "consoleSha256": "fc51fc73ead87067a699da65ab431dd0ad8cfa742aa4e41f14ca68d613dd5ddd",
   "command": {
     "executable": "node",
     "args": [
@@ -167,6 +171,6 @@
       "--outputFile=<fixed-atlas-build-report>"
     ]
   },
-  "receiptRef": "architecture-atlas/runs/2026-10-23/v09-2026-10-23T16-41-28-384Z/receipt.json",
-  "receiptSha256": "d95d7fe8db2149cf7afcef3ac3bbaafe87c07ff2fea6fe577e026581359a4697"
+  "receiptRef": "local-runs/2026-12-12/v09-2026-12-12T12-45-30-745Z/receipt.json",
+  "receiptSha256": "c96f341f9b316b57dd8efba4ff9ecb0b309279ad90978e8d73b0ccc4f1b110cc"
 }

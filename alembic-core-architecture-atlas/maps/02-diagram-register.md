@@ -41,6 +41,7 @@
 | `hw-plan-modes` | F1：full与rescan共享计划如何选择扫描和清理边界 | [09](09-planning-host-workflows/README.md) | 7 / 7 |
 | `strict-plan-compilation` | F1：完整严格计划：校验、完整分母与上限拒绝 | [09](09-planning-host-workflows/README.md) | 9 / 8 |
 | `dependencies-09` | F0：文件依赖精选 · 静态关系 | [09](09-planning-host-workflows/README.md) | 4 / 2 |
+| `knowledge-lifecycle` | S0：一条知识可以转到哪些状态？ | [10](10-knowledge-authoring-persistence/README.md) | 6 / 14 |
 | `knowledge-create` | F1：知识创建的文件优先提交 | [10](10-knowledge-authoring-persistence/README.md) | 6 / 6 |
 | `knowledge-recovery` | R0：文件与数据库分歧的显式恢复 | [10](10-knowledge-authoring-persistence/README.md) | 7 / 6 |
 | `r3-authoring-and-sync-effects` | A1：校验、创建与同步的不同完成边界 | [10](10-knowledge-authoring-persistence/README.md) | 8 / 6 |

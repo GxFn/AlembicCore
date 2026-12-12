@@ -7,6 +7,7 @@ import type {
 } from './model.ts';
 export type JourneyRelation = 'call' | 'data' | 'binding' | 'host-action' | 'reading-order';
 export interface JourneyStep {
+  exchange?: { from: string; to: string; message: string; meaning: string };
   id: string;
   title: string;
   relation: JourneyRelation;

@@ -1,7 +1,23 @@
 ---
 topicId: "02"
 title: 工作区、配置与 IO
-question: projectRoot、dataRoot、Ghost 和多根工作区怎样决定读写位置？
+question: 代码和知识要写到同一个目录吗？
+compare:
+  - id: case-02-1
+    title: 同一份数据如何确定落盘位置？
+    choices:
+      - when: 普通工作区
+        result: 数据根与项目根重合
+        why: 数据操作相对 dataRoot 解析。即使两个目录相同，写入仍需通过作用域检查。
+        edge: workspace-write-coordinate/coordinates-zone
+      - when: Ghost 工作区
+        result: 数据跟随外置目录
+        why: 源码仍从 projectRoot 读取。已登记的外置 dataRoot 承担数据写入，不会改变仓库身份。
+        edge: workspace-write-coordinate/scope-coordinates
+      - when: 越出允许范围
+        result: 拒绝项目路径
+        why: 路径守卫在写盘前拒绝越界。改为合法的目标路径后，调用方才能重新发起写入。
+        edge: workspace-write-coordinate/guard-rejected
 sourcePaths:
   - src/core/capability/CapabilityProbe.ts
   - src/core/capability/index.ts
@@ -234,10 +250,10 @@ configPaths:
   - config/layer-contract.json
   - config/public-api-boundary.json
 truthKind: current-code
-baselineCommit: 35302912ac2efaa6a1bc65fdc112a16da75d845f
+baselineCommit: 84fa5b47a656e1fc4b0f93a069fc6ecd964f8cc5
 reviewDepth: L3
-reviewedAt: 2026-10-22
-reviewOrigin: architecture-atlas/reviews/2026-10-22-r3/semantic-review.md
+reviewedAt: 2026-12-12
+reviewOrigin: plans/review-2026-12-12/ledger.md
 dependencySelection:
   - src/shared/WorkspaceResolver.ts
   - src/shared/ProjectRegistry.ts
@@ -250,7 +266,7 @@ dependencySelection:
   - src/infrastructure/io/ProjectInputSnapshot.ts
   - src/shared/schemas/config.ts
 sourceFingerprint: 9d915dcf23643aa95a45f6ab0a14d088481b25521950afb5aae3831228f1e600
-contextFingerprint: 45ba1ef13b38594a8dbd41cad5f32862efd1006772da6fe3703bf57df09a2e5c
+contextFingerprint: 5e5113bb55922f79bd5e5e8d2dc62e4e87f4edd44baed82f37cda824a5a5e745
 moduleDetails:
   - name: WorkspaceResolver：读取坐标与存储坐标分离
     entry:
@@ -498,6 +514,10 @@ failureModes:
     apiRefs: []
 ---
 
+分析要能找到仓库里的源码，写知识还需要一个允许保存数据的位置。普通工作区两个根可以重合，Ghost 模式可把数据放到外部目录。判断写入位置时，先分清操作的是项目文件还是运行数据。
+
+## 实现与调用边界
+
 工作区解析先确定源码身份，再决定数据写入位置。projectRoot 始终指向当前源码 folder；普通模式把 dataRoot 设为同一根，Ghost 把运行数据放到登记的外置目录。多根 ProjectScope 额外保留 controlRoot、projectId、projectScopeId 和 folder 身份，当前版本采用 Ghost 存储。控制根不是隐含源码成员，遇到重叠 folder 时按最长前缀选当前成员。
 
 WorkspaceResolver.fromProjectScopeRegistry 是从目录恢复多根语义的入口：读取 registry，获得 ProjectDescriptor，再经 fromProject 创建 resolver；明确 singleRoot 才跳过 scope。ProjectRegistry 负责 realpath 归一化和项目登记，普通 register 不切换既有模式，显式切换与日常恢复是不同动作。runtimeDir、databasePath、knowledgeDir 都从 resolver 的 dataRoot 和 folder names 推导，宿主不能拿源码根替代数据根。
@@ -523,6 +543,16 @@ WriteZone 按 Project、Data、Global 产生 ZonedPath，并在真正写入时�
 WriteZone.rename把EXDEV转换为复制后删除，这确实是自动动作，但并不具备跨文件系统事务。它没有旧字节快照，失败后由调用者检查实际状态；R02又使词法通过与真实文件目标包含关系分离。图谱应让读者看见“有自动fallback”和“已证明安全恢复”是不同结论。
 
 <!-- atlas:generated:start -->
+
+<a id="case-02-1"></a>
+
+## 情境对照 · 同一份数据如何确定落盘位置？
+
+| 条件 | 结果 | 如何理解 | 依据 |
+| --- | --- | --- | --- |
+| 普通工作区 | 数据根与项目根重合 | 数据操作相对 dataRoot 解析。即使两个目录相同，写入仍需通过作用域检查。 | [coordinates-zone](#e-workspace-write-coordinate--coordinates-zone) |
+| Ghost 工作区 | 数据跟随外置目录 | 源码仍从 projectRoot 读取。已登记的外置 dataRoot 承担数据写入，不会改变仓库身份。 | [scope-coordinates](#e-workspace-write-coordinate--scope-coordinates) |
+| 越出允许范围 | 拒绝项目路径 | 路径守卫在写盘前拒绝越界。改为合法的目标路径后，调用方才能重新发起写入。 | [guard-rejected](#e-workspace-write-coordinate--guard-rejected) |
 
 ## 功能单元与调用接缝
 

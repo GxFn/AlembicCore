@@ -29,7 +29,13 @@ export interface GraphEdge {
   source: SourceAnchor;
   test: TestEvidence;
 }
+export interface Comparison {
+  id: string;
+  title: string;
+  choices: { when: string; result: string; why: string; edge: string }[];
+}
 export interface Graph {
+  format?: 'state' | 'sequence';
   id: string;
   title: string;
   description: string;
@@ -45,6 +51,7 @@ export interface Consumer {
   sha256?: string;
 }
 export interface AtlasDocument {
+  compare?: Comparison[];
   moduleDetails?: ModuleDetail[];
   failureModes?: FailureMode[];
   path: string;

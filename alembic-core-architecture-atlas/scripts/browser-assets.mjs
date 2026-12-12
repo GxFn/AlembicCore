@@ -82,7 +82,19 @@ export function buildBrowserAssets(input) {
         }
       }
   add('search', 'search', 'search', {
-    entries: input.book?.search ?? [],
+    entries: [
+      ...input.documents.flatMap((d) =>
+        (d.compare ?? []).map((c) => ({
+          id: c.id,
+          kind: '情境',
+          title: c.title,
+          detail: d.title,
+          route: '#' + d.topicId + '~' + c.id,
+          text: JSON.stringify(c).toLowerCase(),
+        })),
+      ),
+      ...(input.book?.search ?? []),
+    ],
     documents: input.documents.map((d) => ({
       topicId: d.topicId,
       title: d.title,
@@ -122,6 +134,9 @@ export function buildBrowserAssets(input) {
     id: t.id,
     title: t.title,
     question: t.question,
+    cases: (input.documents.find((d) => d.topicId === t.id)?.compare ?? []).map(
+      ({ id, title }) => ({ id, title }),
+    ),
     ownedFileCount: t.ownedFileCount,
     path: t.path ?? null,
     reviewDepth: input.documents.find((d) => d.topicId === t.id)?.reviewDepth ?? '未复核',

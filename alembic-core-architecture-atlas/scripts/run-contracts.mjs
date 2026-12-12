@@ -4,6 +4,7 @@ export const requiredHarnessFiles = [
   'scripts/run-records.mjs',
   'scripts/book.mjs',
   'scripts/atlas.mjs',
+  'scripts/review-archive.mjs',
   'scripts/contracts.mjs',
   'probes/vitest.config.ts',
   'probes/recovery.test.ts',

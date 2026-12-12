@@ -1,7 +1,7 @@
 {
   "renderer": "11.17.2",
-  "configDigest": "b403c5af96f6d11e5fc875c5adc4af2643f7396ca61313a374b18fd48c391695",
-  "harnessDigest": "b066c7785efa7561517c70d5bac1e2e2be9568f7c7d296e7372e213402954020",
+  "configDigest": "125714a2d2641d0da2d91b5ef88cc51cca739c7986735a87ce1069a5cc20addd",
+  "harnessDigest": "39324badde70a02361d7b31c61dddd51017f89fa4a105180894b28725bc9485b",
   "diagrams": [
     {
       "id": "certified-capture-freeze",
@@ -129,7 +129,7 @@
     },
     {
       "id": "hw-session",
-      "digest": "f8647b9eab1af84fc0fcbf7412fd1c04f4bb918fb5bfe53d35d01c6c135139b9"
+      "digest": "fe246e2929a5bb464d5c9fe3e47aef3b8b67fd115290b3326c89d0a83679472f"
     },
     {
       "id": "import-binding-resolution",
@@ -146,6 +146,10 @@
     {
       "id": "knowledge-delete-recovery",
       "digest": "8aa133d1d81c9c13bc00ff31c9a7e7b9ca2e65e1c991c0c009ce6bb100cf1b4e"
+    },
+    {
+      "id": "knowledge-lifecycle",
+      "digest": "1da40c5f1296e09f9bab281bcafabf008f66eddbd5aff9c5d1e34b50a023212c"
     },
     {
       "id": "knowledge-recovery",
@@ -169,7 +173,7 @@
     },
     {
       "id": "pc-request",
-      "digest": "4159e21c35c627bf2da1ee14b47bdc7c177a8335e4f4b8800ee387febbcf4cb5"
+      "digest": "889ffe96d5e0c4108e49444e87e2fb11d74f20a4b5813f18c7292a33a5ba5daa"
     },
     {
       "id": "pc-session",
@@ -303,530 +307,537 @@
   "observations": [
     {
       "id": "core-package-facades",
-      "svgBytes": 17962,
+      "svgBytes": 17702,
       "width": 690.03125,
       "height": 187,
       "missingLabels": []
     },
     {
       "id": "r3-core-recovery-owners",
-      "svgBytes": 19186,
+      "svgBytes": 18926,
       "width": 826.47265625,
       "height": 204.60000610351562,
       "missingLabels": []
     },
     {
       "id": "dependencies-01",
-      "svgBytes": 18400,
+      "svgBytes": 18140,
       "width": 553.2578125,
       "height": 326.5999755859375,
       "missingLabels": []
     },
     {
       "id": "workspace-write-coordinate",
-      "svgBytes": 21155,
+      "svgBytes": 20895,
       "width": 394,
       "height": 553,
       "missingLabels": []
     },
     {
       "id": "writezone-cross-device-move",
-      "svgBytes": 19424,
+      "svgBytes": 19164,
       "width": 460.765625,
       "height": 431,
       "missingLabels": []
     },
     {
       "id": "dependencies-02",
-      "svgBytes": 30438,
+      "svgBytes": 30178,
       "width": 998.552734375,
       "height": 710.2000122070312,
       "missingLabels": []
     },
     {
       "id": "database-open-and-bind",
-      "svgBytes": 22044,
+      "svgBytes": 21784,
       "width": 515.26171875,
       "height": 448.6000061035156,
       "missingLabels": []
     },
     {
       "id": "migration-replay-state",
-      "svgBytes": 17679,
+      "svgBytes": 17419,
       "width": 270.3203125,
       "height": 431,
       "missingLabels": []
     },
     {
       "id": "knowledge-uow-partial-compensation",
-      "svgBytes": 21448,
+      "svgBytes": 21188,
       "width": 575.34375,
       "height": 448.6000061035156,
       "missingLabels": []
     },
     {
       "id": "dependencies-03",
-      "svgBytes": 34890,
+      "svgBytes": 34630,
       "width": 1245.7890625,
       "height": 483.79998779296875,
       "missingLabels": []
     },
     {
       "id": "syntax-evidence-and-tree",
-      "svgBytes": 18885,
+      "svgBytes": 18625,
       "width": 248.8828125,
       "height": 448.6000061035156,
       "missingLabels": []
     },
     {
       "id": "import-binding-resolution",
-      "svgBytes": 18447,
+      "svgBytes": 18185,
       "width": 267.3515625,
-      "height": 466.20001220703125,
+      "height": 466.1999816894531,
       "missingLabels": []
     },
     {
       "id": "syntax-partial-propagation",
-      "svgBytes": 22225,
+      "svgBytes": 21965,
       "width": 559.2578125,
       "height": 605.7999877929688,
       "missingLabels": []
     },
     {
       "id": "dependencies-04",
-      "svgBytes": 32071,
+      "svgBytes": 31811,
       "width": 831.57421875,
       "height": 692.5999755859375,
       "missingLabels": []
     },
     {
       "id": "discovery-choice",
-      "svgBytes": 18338,
+      "svgBytes": 18078,
       "width": 479.6953125,
       "height": 309,
       "missingLabels": []
     },
     {
       "id": "framework-to-rules",
-      "svgBytes": 20551,
+      "svgBytes": 20289,
       "width": 777.7109375,
-      "height": 344.20001220703125,
+      "height": 344.1999816894531,
       "missingLabels": []
     },
     {
       "id": "discoverer-session-reader-and-cancel",
-      "svgBytes": 21744,
+      "svgBytes": 21484,
       "width": 519.96484375,
       "height": 588.2000122070312,
       "missingLabels": []
     },
     {
       "id": "dependencies-05",
-      "svgBytes": 22937,
+      "svgBytes": 22679,
       "width": 868.93359375,
-      "height": 361.8000183105469,
+      "height": 361.79998779296875,
       "missingLabels": []
     },
     {
       "id": "pc-request",
-      "svgBytes": 20130,
-      "width": 238.1171875,
-      "height": 553,
+      "svgBytes": 26185,
+      "width": 1072.5,
+      "height": 288,
       "missingLabels": []
     },
     {
       "id": "pc-session",
-      "svgBytes": 26000,
+      "svgBytes": 25740,
       "width": 751.1640625,
       "height": 623.3999633789062,
       "missingLabels": []
     },
     {
       "id": "pc-handler-facts",
-      "svgBytes": 22574,
+      "svgBytes": 22314,
       "width": 846.056640625,
       "height": 326.6000061035156,
       "missingLabels": []
     },
     {
       "id": "dependencies-06",
-      "svgBytes": 33781,
+      "svgBytes": 33521,
       "width": 945.18359375,
       "height": 727.7999877929688,
       "missingLabels": []
     },
     {
       "id": "sg-build",
-      "svgBytes": 20598,
+      "svgBytes": 20338,
       "width": 224.8671875,
       "height": 675,
       "missingLabels": []
     },
     {
       "id": "sg-refresh",
-      "svgBytes": 20326,
+      "svgBytes": 20066,
       "width": 598.6015625,
       "height": 431,
       "missingLabels": []
     },
     {
       "id": "sg-evidence",
-      "svgBytes": 19532,
+      "svgBytes": 19272,
       "width": 260.7578125,
       "height": 553,
       "missingLabels": []
     },
     {
       "id": "sg-partial-conservation",
-      "svgBytes": 24363,
+      "svgBytes": 24103,
       "width": 768.5234375,
       "height": 588.2000122070312,
       "missingLabels": []
     },
     {
       "id": "dependencies-07",
-      "svgBytes": 37703,
+      "svgBytes": 37443,
       "width": 1220.0390625,
       "height": 780.5999755859375,
       "missingLabels": []
     },
     {
       "id": "certified-capture-freeze",
-      "svgBytes": 22746,
+      "svgBytes": 22488,
       "width": 722.6328125,
-      "height": 483.8000183105469,
+      "height": 483.79998779296875,
       "missingLabels": []
     },
     {
       "id": "certified-durable-consumption",
-      "svgBytes": 23585,
+      "svgBytes": 23325,
       "width": 783.875,
       "height": 379.3999938964844,
       "missingLabels": []
     },
     {
       "id": "foundation-lease-state-and-replay",
-      "svgBytes": 22191,
+      "svgBytes": 21931,
       "width": 778.3515625,
       "height": 467.45001220703125,
       "missingLabels": []
     },
     {
       "id": "dependencies-08",
-      "svgBytes": 30184,
+      "svgBytes": 29924,
       "width": 684.826171875,
       "height": 692.5999755859375,
       "missingLabels": []
     },
     {
       "id": "hw-packet",
-      "svgBytes": 19808,
+      "svgBytes": 19548,
       "width": 240.15625,
       "height": 570.5999755859375,
       "missingLabels": []
     },
     {
       "id": "hw-session",
-      "svgBytes": 19253,
-      "width": 263.078125,
-      "height": 553,
+      "svgBytes": 26256,
+      "width": 1086.5,
+      "height": 280,
       "missingLabels": []
     },
     {
       "id": "hw-checkpoints",
-      "svgBytes": 19450,
+      "svgBytes": 19190,
       "width": 522.6875,
       "height": 431,
       "missingLabels": []
     },
     {
       "id": "hw-plan-modes",
-      "svgBytes": 25479,
+      "svgBytes": 25219,
       "width": 796.09375,
       "height": 501.3999938964844,
       "missingLabels": []
     },
     {
       "id": "strict-plan-compilation",
-      "svgBytes": 27303,
+      "svgBytes": 27043,
       "width": 894.47265625,
       "height": 727.7999877929688,
       "missingLabels": []
     },
     {
       "id": "dependencies-09",
-      "svgBytes": 18430,
+      "svgBytes": 18168,
       "width": 580.23046875,
-      "height": 222.19998168945312,
+      "height": 222.1999969482422,
+      "missingLabels": []
+    },
+    {
+      "id": "knowledge-lifecycle",
+      "svgBytes": 24597,
+      "width": 745.439453125,
+      "height": 591,
       "missingLabels": []
     },
     {
       "id": "knowledge-create",
-      "svgBytes": 23615,
+      "svgBytes": 23383,
       "width": 859.13671875,
-      "height": 397,
+      "height": 396.9999694824219,
       "missingLabels": []
     },
     {
       "id": "knowledge-recovery",
-      "svgBytes": 24536,
+      "svgBytes": 24276,
       "width": 438.65625,
       "height": 780.5999755859375,
       "missingLabels": []
     },
     {
       "id": "r3-authoring-and-sync-effects",
-      "svgBytes": 23029,
+      "svgBytes": 22769,
       "width": 1380.40625,
       "height": 187,
       "missingLabels": []
     },
     {
       "id": "knowledge-delete-recovery",
-      "svgBytes": 31731,
+      "svgBytes": 31471,
       "width": 731.416015625,
       "height": 971.7999877929688,
       "missingLabels": []
     },
     {
       "id": "knowledge-sync-post-maintenance",
-      "svgBytes": 29424,
+      "svgBytes": 29164,
       "width": 769.171875,
       "height": 814.5999755859375,
       "missingLabels": []
     },
     {
       "id": "dependencies-10",
-      "svgBytes": 28961,
+      "svgBytes": 28703,
       "width": 1436.255859375,
-      "height": 361.8000183105469,
+      "height": 361.79998779296875,
       "missingLabels": []
     },
     {
       "id": "retrieval-live-truth",
-      "svgBytes": 23321,
+      "svgBytes": 23063,
       "width": 1146.865234375,
-      "height": 361.8000183105469,
+      "height": 361.79998779296875,
       "missingLabels": []
     },
     {
       "id": "r3-retrieval-stop-and-degrade",
-      "svgBytes": 23072,
+      "svgBytes": 22812,
       "width": 517.076171875,
       "height": 570.5999755859375,
       "missingLabels": []
     },
     {
       "id": "dependencies-11",
-      "svgBytes": 20790,
+      "svgBytes": 20530,
       "width": 621.81640625,
       "height": 344.20001220703125,
       "missingLabels": []
     },
     {
       "id": "vector-generation-visibility",
-      "svgBytes": 26398,
+      "svgBytes": 26138,
       "width": 642.2109375,
       "height": 727.7999877929688,
       "missingLabels": []
     },
     {
       "id": "r3-file-index-and-wal",
-      "svgBytes": 24381,
+      "svgBytes": 24121,
       "width": 685.837890625,
       "height": 570.5999755859375,
       "missingLabels": []
     },
     {
       "id": "dependencies-12",
-      "svgBytes": 39695,
+      "svgBytes": 39435,
       "width": 1702.298828125,
       "height": 605.7999877929688,
       "missingLabels": []
     },
     {
       "id": "guard-audit-feedback",
-      "svgBytes": 23396,
+      "svgBytes": 23136,
       "width": 1074.818359375,
       "height": 344.20001220703125,
       "missingLabels": []
     },
     {
       "id": "r3-guard-uncertainty",
-      "svgBytes": 22404,
+      "svgBytes": 22142,
       "width": 655.4140625,
-      "height": 466.20001220703125,
+      "height": 466.1999816894531,
       "missingLabels": []
     },
     {
       "id": "dependencies-13",
-      "svgBytes": 38111,
+      "svgBytes": 37849,
       "width": 1578.74609375,
-      "height": 466.20001220703125,
+      "height": 466.1999816894531,
       "missingLabels": []
     },
     {
       "id": "proposal-update-and-failure",
-      "svgBytes": 24093,
+      "svgBytes": 23833,
       "width": 548.947265625,
       "height": 641,
       "missingLabels": []
     },
     {
       "id": "r3-staging-two-phase-effects",
-      "svgBytes": 24679,
+      "svgBytes": 24419,
       "width": 699.48046875,
       "height": 588.2000122070312,
       "missingLabels": []
     },
     {
       "id": "dependencies-14",
-      "svgBytes": 37273,
+      "svgBytes": 37015,
       "width": 1788.80859375,
-      "height": 483.8000183105469,
+      "height": 483.79998779296875,
       "missingLabels": []
     },
     {
       "id": "strict-facts",
-      "svgBytes": 21424,
+      "svgBytes": 21164,
       "width": 463.7109375,
       "height": 570.5999755859375,
       "missingLabels": []
     },
     {
       "id": "strict-authority",
-      "svgBytes": 24202,
+      "svgBytes": 23942,
       "width": 483.86328125,
       "height": 710.2000122070312,
       "missingLabels": []
     },
     {
       "id": "strict-recovery",
-      "svgBytes": 23870,
+      "svgBytes": 23610,
       "width": 986.171875,
       "height": 326.6000061035156,
       "missingLabels": []
     },
     {
       "id": "strict-admission-persistence",
-      "svgBytes": 29491,
+      "svgBytes": 29229,
       "width": 571.55078125,
-      "height": 1181.7999267578125,
+      "height": 1181.800048828125,
       "missingLabels": []
     },
     {
       "id": "strict-final-serving",
-      "svgBytes": 25245,
+      "svgBytes": 24985,
       "width": 269.5546875,
       "height": 955.3999633789062,
       "missingLabels": []
     },
     {
       "id": "strict-durable-review",
-      "svgBytes": 26394,
+      "svgBytes": 26134,
       "width": 703.103515625,
       "height": 763,
       "missingLabels": []
     },
     {
       "id": "strict-population-cluster-formation",
-      "svgBytes": 26585,
+      "svgBytes": 26325,
       "width": 488.22265625,
       "height": 920.2000122070312,
       "missingLabels": []
     },
     {
       "id": "strict-induction-falsification-formation",
-      "svgBytes": 30798,
+      "svgBytes": 30538,
       "width": 894.875,
       "height": 798.199951171875,
       "missingLabels": []
     },
     {
       "id": "strict-prepared-replay",
-      "svgBytes": 34640,
+      "svgBytes": 34380,
       "width": 1095.576171875,
       "height": 814.5999755859375,
       "missingLabels": []
     },
     {
       "id": "strict-wal-checkpoint",
-      "svgBytes": 29054,
+      "svgBytes": 28794,
       "width": 726.013671875,
       "height": 710.2000122070312,
       "missingLabels": []
     },
     {
       "id": "dependencies-15",
-      "svgBytes": 40046,
+      "svgBytes": 39786,
       "width": 1268.4921875,
       "height": 798.199951171875,
       "missingLabels": []
     },
     {
       "id": "job-terminal-protection",
-      "svgBytes": 23298,
+      "svgBytes": 23038,
       "width": 664.6640625,
       "height": 571.8499755859375,
       "missingLabels": []
     },
     {
       "id": "events-signals-waiting",
-      "svgBytes": 19944,
+      "svgBytes": 19682,
       "width": 417.5546875,
-      "height": 466.20001220703125,
+      "height": 466.1999816894531,
       "missingLabels": []
     },
     {
       "id": "r3-shutdown-resource-ownership",
-      "svgBytes": 21184,
+      "svgBytes": 20924,
       "width": 531.869140625,
       "height": 431,
       "missingLabels": []
     },
     {
       "id": "dependencies-16",
-      "svgBytes": 24408,
+      "svgBytes": 24148,
       "width": 1144.68359375,
       "height": 326.6000061035156,
       "missingLabels": []
     },
     {
       "id": "verification-authority-inputs",
-      "svgBytes": 22648,
+      "svgBytes": 22388,
       "width": 713.6015625,
-      "height": 448.6000061035156,
+      "height": 448.5999755859375,
       "missingLabels": []
     },
     {
       "id": "consumer-import-verification",
-      "svgBytes": 19305,
+      "svgBytes": 19045,
       "width": 793.5,
       "height": 309,
       "missingLabels": []
     },
     {
       "id": "r3-release-readiness-gates",
-      "svgBytes": 23462,
+      "svgBytes": 23202,
       "width": 623.44921875,
       "height": 588.2000122070312,
       "missingLabels": []
     },
     {
       "id": "dependencies-17",
-      "svgBytes": 15474,
+      "svgBytes": 15214,
       "width": 274.0703125,
       "height": 204.60000610351562,
       "missingLabels": []
     }
   ],
-  "browser": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36",
+  "browser": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
   "viewport": {
-    "width": 1440,
-    "height": 900
+    "width": 1280,
+    "height": 720
   },
   "theme": "light",
-  "observedAt": "2026-10-23T16:24:06.144Z",
+  "observedAt": "2026-12-12T13:00:29.770Z",
   "checks": {
     "htmlSanitization": true
   }

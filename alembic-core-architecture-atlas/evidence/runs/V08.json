@@ -1,16 +1,16 @@
 {
   "schemaVersion": 1,
-  "observationsRef": "architecture-atlas/runs/2026-10-23/v08-2026-10-23T16-41-26-347Z/observations.json",
+  "observationsRef": "local-runs/2026-12-12/v08-2026-12-12T12-45-28-362Z/observations.json",
   "observationsSha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
   "id": "V08",
   "title": "Strict prepared：同身份端口重放与写前拒绝",
   "status": "passed",
-  "observedAt": "2026-10-23T16:41:28.384Z",
+  "observedAt": "2026-12-12T12:45:30.743Z",
   "exitCode": 0,
-  "sourceDigest": "703639bb9783aa465b86cfa42f5ae666b0e1efac84c0c37f225f6dcc9a7b9f45",
+  "sourceDigest": "de1c019f0793622d4b7b3e00b83f8b956a510b1231efadbe334bc32f604f471d",
   "sourceScope": "完整Core产品库存，变化时保守要求重验",
   "environment": {
-    "node": "v24.19.0",
+    "node": "v26.13.1",
     "platform": "darwin",
     "arch": "arm64",
     "vitest": "4.1.6"
@@ -18,23 +18,27 @@
   "harnessFiles": [
     {
       "path": "scripts/run-evidence.mjs",
-      "sha256": "dbff637c0c5ce356a04bba532f18925c812a49dfd93ef96278e4bde12553809d"
+      "sha256": "cb10b7de84103aa64103f952cd01b49bc14226ae74eff87686a8cae4de0559e5"
     },
     {
       "path": "scripts/run-contracts.mjs",
-      "sha256": "e31542b4e15277f81cda8b5a835489b8495b2cd04a2570d022f60e2b71e883ec"
+      "sha256": "73098124bdb24666e11858800b23259eebf798c491fa23e7b96aa2ebfacc893b"
     },
     {
       "path": "scripts/run-records.mjs",
-      "sha256": "a0fcddbce1b344b68fcc9f3ec676db40163fd8d525b78c4487f8ec2cbe1b613c"
+      "sha256": "227d99867546faffbd9662273c4e8b8c5edec9437a2b61feab8315cfb29d51b1"
     },
     {
       "path": "scripts/book.mjs",
-      "sha256": "c60c55064caa734245f38ff5614bb8fc9b1191587ebef163d304360579b662f6"
+      "sha256": "44e9a69363c1cbdce438fc829060e93ec95a03c2b73adc59076d5529dc87c43c"
     },
     {
       "path": "scripts/atlas.mjs",
-      "sha256": "6e082755d283db73707167455e47317eab2d8d010c0fba2225f84cc8c710ea27"
+      "sha256": "a16b6b6aeb1ae90770b7142dd6a714c67fa96b062a1edb5abf8fb822b68afb73"
+    },
+    {
+      "path": "scripts/review-archive.mjs",
+      "sha256": "1dcf02d629d396678ef869ae26a7d51300b26711c788063a53cd3e9e55e08845"
     },
     {
       "path": "scripts/contracts.mjs",
@@ -65,43 +69,43 @@
     {
       "title": "production persistence contracts derives a deterministic prepared Recipe ID from journal-bound identity",
       "status": "passed",
-      "duration": 1.4766669999999067,
+      "duration": 1.8692499999999654,
       "testFile": "test/ProductionPersistenceContracts.test.ts"
     },
     {
       "title": "strict prepared Recipe Gateway path authorizes the internal prepared ID, reads it back, and reports zero UUID allocation",
       "status": "passed",
-      "duration": 2.920749999999998,
+      "duration": 4.875250000000051,
       "testFile": "test/StrictPreparedRecipeGateway.test.ts"
     },
     {
       "title": "strict prepared Recipe Gateway path recovers an exact persist-before-consumed row without creating a duplicate",
       "status": "passed",
-      "duration": 0.8499580000000151,
+      "duration": 2.5593339999999216,
       "testFile": "test/StrictPreparedRecipeGateway.test.ts"
     },
     {
       "title": "strict prepared Recipe Gateway path replays a persist-before-journal-consumed crash without a second Recipe",
       "status": "passed",
-      "duration": 1.7571249999999736,
+      "duration": 5.048000000000002,
       "testFile": "test/StrictPreparedRecipeGateway.test.ts"
     },
     {
       "title": "strict prepared Recipe Gateway path fails closed for unauthorized or mismatched revision readback",
       "status": "passed",
-      "duration": 1.0200419999999895,
+      "duration": 1.339749999999981,
       "testFile": "test/StrictPreparedRecipeGateway.test.ts"
     },
     {
       "title": "strict prepared Recipe Gateway path rejects an item changed after G1 review before journal authorization or write",
       "status": "passed",
-      "duration": 7.189333000000033,
+      "duration": 8.80904200000009,
       "testFile": "test/StrictPreparedRecipeGateway.test.ts"
     },
     {
       "title": "strict prepared Recipe Gateway path rejects a mismatched G1 → Admission → G2 chain before recovery inspection or write",
       "status": "passed",
-      "duration": 0.820459000000028,
+      "duration": 0.9150839999999789,
       "testFile": "test/StrictPreparedRecipeGateway.test.ts"
     }
   ],
@@ -144,10 +148,10 @@
   ],
   "probeObservations": [],
   "errors": [],
-  "rawRef": "architecture-atlas/runs/2026-10-23/v08-2026-10-23T16-41-26-347Z/report.json",
-  "rawSha256": "16a0ffbbd2c0cc6b985ab2e3e72e2ac4dabda6c4c095d01e8ad0eadbee861399",
-  "consoleRef": "architecture-atlas/runs/2026-10-23/v08-2026-10-23T16-41-26-347Z/console.txt",
-  "consoleSha256": "70058c7fcaa7d0a8f9223fc25b2bfac0919350616fadc38c30db063ec91460ef",
+  "rawRef": "local-runs/2026-12-12/v08-2026-12-12T12-45-28-362Z/report.json",
+  "rawSha256": "a73ab2109c01aa06c44d8385823aa7418c77ce552a60cf29fdd9b0c822b952a7",
+  "consoleRef": "local-runs/2026-12-12/v08-2026-12-12T12-45-28-362Z/console.txt",
+  "consoleSha256": "ef178cdbdeded49cd3434e4dba13ef6cbc3bef7cf2c3c2d8ed0b07f3b3e8bbda",
   "command": {
     "executable": "node",
     "args": [
@@ -163,6 +167,6 @@
       "--outputFile=<fixed-atlas-build-report>"
     ]
   },
-  "receiptRef": "architecture-atlas/runs/2026-10-23/v08-2026-10-23T16-41-26-347Z/receipt.json",
-  "receiptSha256": "e7f83fbdae8453e3c82b8ceaede9ef7051ab58cd4dfe58b05d415d78c64226d0"
+  "receiptRef": "local-runs/2026-12-12/v08-2026-12-12T12-45-28-362Z/receipt.json",
+  "receiptSha256": "7baf440d400860719de2eeffcc8f5db8e2a05546f1f33f3664792dd930dd3583"
 }

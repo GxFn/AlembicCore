@@ -1,7 +1,34 @@
 ---
 topicId: "15"
 title: 严格生产：事实分母、评审授权与发布恢复
-question: 完整冻结事实怎样支持生产授权，哪些持久化与恢复证据仍需独立验证？
+question: 提交后连接中断，再试一次会多出一条吗？
+compare:
+  - id: case-15-1
+    title: 在授权通过后，检查目标看到了什么？
+    choices:
+      - when: 记录完全一致
+        result: 复用原有写入
+        why: 已存在的记录与准备内容逐项匹配时，无需再创建一次。
+        edge: strict-prepared-replay/pr-4
+      - when: 记录缺失
+        result: 按固定身份创建
+        why: 授权有效且明确不存在才写入。返回后还须再次检查实际记录。
+        edge: strict-prepared-replay/pr-5
+      - when: 记录内容冲突
+        result: 停止，保留现场
+        why: 相同 ID 无法替代内容与身份核验。出现分歧时不会覆盖已有记录。
+        edge: strict-prepared-replay/pr-10
+  - id: case-15-2
+    title: SQLite 已提交，能签发主文件摘要了吗？
+    choices:
+      - when: 检查点被读取者阻挡
+        result: 暂不能签发
+        why: FULL 返回 busy 或日志帧尚未全部写回时，已提交的数据仍在。由持有者释放读取事务。
+        edge: strict-wal-checkpoint/wc-2
+      - when: 已追赶且校验通过
+        result: 可以绑定主文件摘要
+        why: 使用同一上下文显式重试，核对外键、主文件字节和初始化凭据，再生成检查点回执。
+        edge: strict-wal-checkpoint/wc-8
 sourcePaths:
   - src/service/knowledge/KnowledgeService.ts
   - src/service/knowledge/RecipeProductionGateway.ts
@@ -1915,10 +1942,10 @@ configPaths:
   - config/layer-contract.json
   - config/public-api-boundary.json
 truthKind: current-code
-baselineCommit: 35302912ac2efaa6a1bc65fdc112a16da75d845f
+baselineCommit: 84fa5b47a656e1fc4b0f93a069fc6ecd964f8cc5
 reviewDepth: L3
-reviewedAt: 2026-10-23T16:05:54.815Z
-reviewOrigin: architecture-atlas/implementation-2026-10-23-v0.3/semantic-review.md
+reviewedAt: 2026-12-12
+reviewOrigin: plans/review-2026-12-12/ledger.md
 dependencySelection:
   - src/service/production/StrictProductionAuthority.ts
   - src/service/production/StrictFactExecution.ts
@@ -1931,7 +1958,7 @@ dependencySelection:
   - src/service/knowledge/RecipeProductionGateway.ts
   - src/service/knowledge/KnowledgeService.ts
 sourceFingerprint: dd69171ac7cf27cd3e4ce4308a17dfe57d17993224afb597c333a945f4f72f9b
-contextFingerprint: aa3e593899189f32454bb445ada215ca2b199f05fef4abf1933ae74c0062c063
+contextFingerprint: 9c8b07fcb96f698e5e5261b97f91d21c88e0eb13990de55e32ea26b4034eda4d
 moduleDetails:
   - name: 严格事实执行：完整冻结subject
     entry:
@@ -3029,6 +3056,8 @@ failureModes:
       stop: reader仍阻挡、context错配、integrity/FK失败或hash无法对照时停止；不得删除-wal/-shm、换DB文件或造receipt。
 ---
 
+严格生产先核对事实、独立评审和准入凭据。重试时要带回同一份已准备的身份和内容。拿到授权后先检查目标，再决定能否创建。最后还需单独完成覆盖核验和对外发布。
+
 ## 分母、执行与独立评审
 
 严格计划从认证planning facts、维度和lens catalog及runtime硬预算生成完整义务分母；超cap或缺backend时关闭成功路径，不用first-N裁掉义务。executeStrictFactScheduleV1先校验输入和注册身份，再按义务执行。subject binding来自认证inventory，文件内容来自冻结工件；direct witness需要Evidence Ledger真实code.read内容、行范围、blob与ProjectContext ref共同匹配。
@@ -3098,6 +3127,25 @@ Prepared重放依赖完整item/prepared/authority与注入端口的精确inspect
 WAL checkpoint由调用者在同context中显式请求。V09用真实双连接观察writer已提交而旧reader仍停在旧快照；释放reader后重试并独立读主文件hash。FULL失败可部分推进，validator也不会重读当前磁盘，二者边界分别保存。
 
 <!-- atlas:generated:start -->
+
+<a id="case-15-1"></a>
+
+## 情境对照 · 在授权通过后，检查目标看到了什么？
+
+| 条件 | 结果 | 如何理解 | 依据 |
+| --- | --- | --- | --- |
+| 记录完全一致 | 复用原有写入 | 已存在的记录与准备内容逐项匹配时，无需再创建一次。 | [pr-4](#e-strict-prepared-replay--pr-4) |
+| 记录缺失 | 按固定身份创建 | 授权有效且明确不存在才写入。返回后还须再次检查实际记录。 | [pr-5](#e-strict-prepared-replay--pr-5) |
+| 记录内容冲突 | 停止，保留现场 | 相同 ID 无法替代内容与身份核验。出现分歧时不会覆盖已有记录。 | [pr-10](#e-strict-prepared-replay--pr-10) |
+
+<a id="case-15-2"></a>
+
+## 情境对照 · SQLite 已提交，能签发主文件摘要了吗？
+
+| 条件 | 结果 | 如何理解 | 依据 |
+| --- | --- | --- | --- |
+| 检查点被读取者阻挡 | 暂不能签发 | FULL 返回 busy 或日志帧尚未全部写回时，已提交的数据仍在。由持有者释放读取事务。 | [wc-2](#e-strict-wal-checkpoint--wc-2) |
+| 已追赶且校验通过 | 可以绑定主文件摘要 | 使用同一上下文显式重试，核对外键、主文件字节和初始化凭据，再生成检查点回执。 | [wc-8](#e-strict-wal-checkpoint--wc-8) |
 
 ## 功能单元与调用接缝
 

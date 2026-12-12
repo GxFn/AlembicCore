@@ -10,6 +10,28 @@ const quoted = (s: string) =>
 export function mermaidSource(graph: Graph): string {
   assertGraphIdentity(graph);
   const ids = new Map(graph.nodes.map((n, i) => [n.id, `n${i}`]));
+  // 状态图只表达合法转移。时序图保留手写的参与者和消息顺序，不从任意 DAG 推导时序。
+  if (graph.format) {
+    const state = graph.format === 'state';
+    const rows = [
+      state ? 'stateDiagram-v2' : 'sequenceDiagram',
+      'accTitle: ' + graph.title.replaceAll('\n', ' '),
+      'accDescr: ' + graph.description.replaceAll('\n', ' '),
+    ];
+    for (const n of graph.nodes) {
+      const name = quoted(n.label);
+      rows.push(
+        state
+          ? 'state "' + name + '" as ' + ids.get(n.id)
+          : 'participant ' + ids.get(n.id) + ' as ' + name,
+      );
+    }
+    for (const e of graph.edges)
+      rows.push(
+        ids.get(e.from) + (state ? ' --> ' : '->>') + ids.get(e.to) + ' : ' + quoted(e.label),
+      );
+    return rows.join('\n');
+  }
   const rows = [
     'flowchart TD',
     `accTitle: ${graph.title.replaceAll('\n', ' ')}`,

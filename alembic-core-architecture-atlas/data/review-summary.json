@@ -50,12 +50,13 @@
       "rawLedgerRef": "architecture-atlas/reviews/2026-10-23/files/file-review-20261023-readme-zh.json"
     }
   ],
-  "originalAvailability": "matched",
-  "method": "继承逐文件阅读；本轮逐边复核另见各页。full/partial保持原义，不代表本轮产品测试执行。",
+  "originalAvailability": "original-unavailable",
+  "method": "2026-10 的逐文件记录仅保留历史摘要。原件缺失，未核验。文件字节变化后不沿用原阅读结论。",
   "reviewedAt": "2026-10-22",
   "counts": {
-    "inherited": 941,
-    "reviewed": 3
+    "historical-only": 934,
+    "source-changed": 9,
+    "unreviewed": 1
   },
   "productTests": {
     "status": "inherited-not-rerun",

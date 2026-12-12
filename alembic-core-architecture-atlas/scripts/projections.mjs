@@ -11,6 +11,32 @@ export function graphMarkdown(doc, imports, navigation) {
   return (
     '\n' +
     generatedStart +
+    (doc.compare ?? [])
+      .map(
+        (c) =>
+          '\n\n<a id="' +
+          c.id +
+          '"></a>\n\n## 情境对照 · ' +
+          c.title +
+          '\n\n| 条件 | 结果 | 如何理解 | 依据 |\n| --- | --- | --- | --- |\n' +
+          c.choices
+            .map(
+              (v) =>
+                '| ' +
+                cell(v.when) +
+                ' | ' +
+                cell(v.result) +
+                ' | ' +
+                cell(v.why) +
+                ' | [' +
+                v.edge.split('/')[1] +
+                '](#e-' +
+                v.edge.replace('/', '--') +
+                ') |',
+            )
+            .join('\n'),
+      )
+      .join('') +
     deepContentMarkdown(doc, 'modules', navigation) +
     '\n\n## 生成的图与逐边依据\n\n此区域由同页结构化图模型生成；请修改 frontmatter，再显式运行 `npm run inventory:write`，不要单独修改表格或 Mermaid。\n\n' +
     graphs

@@ -1,7 +1,23 @@
 ---
 topicId: "14"
 title: 维护与提案
-question: drift、decay、consolidation与proposal怎样改变知识？
+question: 暂存期到了，约定就发布了吗？
+compare:
+  - id: case-14-1
+    title: 暂存条目的下一步是什么？
+    choices:
+      - when: 晋级条件未满足
+        result: 继续等待
+        why: 条目留在等待集合，仍需满足对应的时间和检索条件。
+        edge: r3-staging-two-phase-effects/L3-E1
+      - when: 复核失败且已到期
+        result: 尝试回退
+        why: 按明确的复核失败结果走回退流程。要以实际状态转换结果为准。
+        edge: r3-staging-two-phase-effects/L3-E3
+      - when: 发布信息写入失败
+        result: 检查已经保存的状态
+        why: 前一步的状态变更不会随这次失败自动撤回。先读回状态，再处理缺失的发布信息。
+        edge: r3-staging-two-phase-effects/L3-E7
 sourcePaths:
   - src/domain/evolution/EvolutionPolicy.ts
   - src/repository/evolution/GitDiffCheckpointRepository.ts
@@ -307,10 +323,10 @@ configPaths:
   - config/layer-contract.json
   - config/public-api-boundary.json
 truthKind: current-code
-baselineCommit: 35302912ac2efaa6a1bc65fdc112a16da75d845f
+baselineCommit: 84fa5b47a656e1fc4b0f93a069fc6ecd964f8cc5
 reviewDepth: L3
-reviewedAt: 2026-10-22
-reviewOrigin: architecture-atlas/reviews/2026-10-22-r3/semantic-review.md
+reviewedAt: 2026-12-12
+reviewOrigin: plans/review-2026-12-12/ledger.md
 dependencySelection:
   - src/service/sustain/ProposalExecutor.ts
   - src/service/sustain/LifecycleStateMachine.ts
@@ -323,7 +339,7 @@ dependencySelection:
   - src/domain/similarity/RecipeSimilarity.ts
   - src/infrastructure/logging/Logger.ts
 sourceFingerprint: b262c03ab3f50b53fca07f4e5188422fd055031677aebd84e0d5b031af27df0b
-contextFingerprint: 47627ad10ebece812ac71ce873d89b31b1b364878d4b7176b1b9b2f10e487a17
+contextFingerprint: 17466bf0d6ca15c896d61dbc15cb9b1732c58d09021e91e983f54d004d175d58
 moduleDetails:
   - name: 生命周期合法转移与readiness
     entry:
@@ -601,6 +617,8 @@ failureModes:
       - ./sustain
 ---
 
+暂存给复核留出时间。晋级时仍要看复核结论和检索条件。状态与时钟会先持久化，发布人和时间等信息随后写入。排查时要辨认失败发生在哪一次写入。
+
 ## 维护输入与确定性决策
 
 `@alembic/core/sustain`和`@alembic/core/evolution`提供知识维护原语。ConsolidationAdvisor在生产前比较内容、trigger与相似度并给create/merge/reorganize/insufficient建议；普通路径有候选上限，strict accepted-corpus入口使用调用方认证的完整集合，不能沿用普通30条启发式分母。RecipeImpactPlanner把added/modified/deleted diff和source-ref桥投射为受影响Recipe，区分来源全丢、部分丢失与内容漂移。GitDiffCheckpointService只在成功routed/catch-up-routed或显式reset后推进baseline，失败/截断保留旧范围。
@@ -628,6 +646,16 @@ R09仍存在：#tryApplyPatch捕获ContentPatcher异常后返回null，普通非
 维护流程有三种时间：stagingDeadline、生命周期enteredAt/创建时钟、proposal观察窗口，不能把它们混成单一过期任务。StagingManager登记宿主复核，不执行概率性判断；到期autoApprovable才尝试晋级，fail复核成功回滚pending，而pass和缺复核维持兼容晋级。晋级调用状态机先写active，之后另写发布元数据，这个分段意味着第二段异常时不能只重扫staging并期望自动补齐。LifecycleStateMachine将状态写入与审计/信号分开，事件失败只warn，状态不回滚。timeout按扫描行数共享预算，staging由另一路管理，返回checked/timedOut不表示整个队列清空。内容补丁仍受R09吞异常问题影响；本轮深化只陈述现有行为和恢复责任，不修产品。
 
 <!-- atlas:generated:start -->
+
+<a id="case-14-1"></a>
+
+## 情境对照 · 暂存条目的下一步是什么？
+
+| 条件 | 结果 | 如何理解 | 依据 |
+| --- | --- | --- | --- |
+| 晋级条件未满足 | 继续等待 | 条目留在等待集合，仍需满足对应的时间和检索条件。 | [L3-E1](#e-r3-staging-two-phase-effects--L3-E1) |
+| 复核失败且已到期 | 尝试回退 | 按明确的复核失败结果走回退流程。要以实际状态转换结果为准。 | [L3-E3](#e-r3-staging-two-phase-effects--L3-E3) |
+| 发布信息写入失败 | 检查已经保存的状态 | 前一步的状态变更不会随这次失败自动撤回。先读回状态，再处理缺失的发布信息。 | [L3-E7](#e-r3-staging-two-phase-effects--L3-E7) |
 
 ## 功能单元与调用接缝
 

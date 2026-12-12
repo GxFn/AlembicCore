@@ -1,7 +1,23 @@
 ---
 topicId: "06"
 title: 项目上下文：从范围导航到冻结读取
-question: 一次 ProjectContext 查询如何获得有来源的事实，同一批查询怎样固定输入、取消并释放资源？
+question: 两次查询读到的是同一版代码吗？
+compare:
+  - id: case-06-1
+    title: 文件在两次查询之间被修改了怎么办？
+    choices:
+      - when: 两次独立查询
+        result: 后一次能看到新版本
+        why: 每次调用建立自己的分析会话，完成后释放。不能把两次独立结果合称为同一快照。
+        edge: pc-session/pc-s8
+      - when: 同一批查询
+        result: 复用已经读过的文件
+        why: 同一分析会话从已缓存的语法事实投影符号和调用。没有读过的输入仍可能变化。
+        edge: pc-handler-facts/pch-4
+      - when: 退出时还有请求
+        result: 排空已接收的操作
+        why: 会话停止接单，等待已经接收的请求完成，然后释放缓存。
+        edge: pc-session/pc-s2
 sourcePaths:
   - src/core/facts/fileSyntaxEvidence.ts
   - src/domain/project-context/ProjectContextContracts.ts
@@ -100,6 +116,7 @@ risks:
   - 批处理输入固定以实际reader/session合同为界，既有测试断言不等于所有分支覆盖。
 diagrams:
   - id: pc-request
+    format: sequence
     title: 请求规范化、派发与结果封装
     viewType: F1
     description: 只展示接口链路；具体扫描由handler拥有。执行期取消在派发前后检查。
@@ -530,10 +547,10 @@ configPaths:
   - config/layer-contract.json
   - config/public-api-boundary.json
 truthKind: current-code
-baselineCommit: 35302912ac2efaa6a1bc65fdc112a16da75d845f
+baselineCommit: 84fa5b47a656e1fc4b0f93a069fc6ecd964f8cc5
 reviewDepth: L3
-reviewedAt: 2026-10-22
-reviewOrigin: architecture-atlas/reviews/2026-10-22-r3/semantic-review.md
+reviewedAt: 2026-12-12
+reviewOrigin: plans/review-2026-12-12/ledger.md
 dependencySelection:
   - src/service/project-context/ProjectContextService.ts
   - src/service/project-context/interface/projectContext.ts
@@ -546,7 +563,7 @@ dependencySelection:
   - src/service/project-context/interface/response.ts
   - src/core/facts/parserLanguage.ts
 sourceFingerprint: ad2dce61df0ed0569e923d339c9f3321958baaa06bbf3b829f9faf36b954c234
-contextFingerprint: 48c22bf0e2019d1bca41136d7635691211b6c0601a60eabefd104d80c1fde0e3
+contextFingerprint: ff49ed39488258971fd718ae368b70cbac1e6b64ea813732b9ac0700be1401fb
 moduleDetails:
   - name: source-slice：有界正文和版本引用
     entry:
@@ -842,6 +859,8 @@ failureModes:
     apiRefs: []
 ---
 
+查看一个文件的符号后，往往还要追踪它的调用。独立查询会重新读取源码。同一批查询可共享已经读过的内容，减少文件在中途修改造成的矛盾。完整冻结与重放另见专题 08。
+
 ## 入口与责任
 
 宿主通过 `@alembic/core/project-context` 消费 `ProjectContext`、`withProjectContextSession` 和关系查询 factory。`ProjectContextService` 装配 space、repo、map、module、module-layers、file-flow、file-symbols、source-slice、anchor-range 九种 handler。输入是请求 kind、scope 与 payload；执行期 AbortSignal、sourceReader、analysis 在独立 context 中传入，不进入可序列化业务请求。
@@ -881,6 +900,16 @@ failureModes:
 恢复责任归输入或后端owner。Core没有后台重试，也不自动修复非法scope、不重写旧ref、不替调用者重新捕获认证工件。本文测试引用是源代码断言证据，具体新运行结果仍由独立验证回执负责。
 
 <!-- atlas:generated:start -->
+
+<a id="case-06-1"></a>
+
+## 情境对照 · 文件在两次查询之间被修改了怎么办？
+
+| 条件 | 结果 | 如何理解 | 依据 |
+| --- | --- | --- | --- |
+| 两次独立查询 | 后一次能看到新版本 | 每次调用建立自己的分析会话，完成后释放。不能把两次独立结果合称为同一快照。 | [pc-s8](#e-pc-session--pc-s8) |
+| 同一批查询 | 复用已经读过的文件 | 同一分析会话从已缓存的语法事实投影符号和调用。没有读过的输入仍可能变化。 | [pch-4](#e-pc-handler-facts--pch-4) |
+| 退出时还有请求 | 排空已接收的操作 | 会话停止接单，等待已经接收的请求完成，然后释放缓存。 | [pc-s2](#e-pc-session--pc-s2) |
 
 ## 功能单元与调用接缝
 
@@ -1046,23 +1075,18 @@ failureModes:
 图 ID：`pc-request` · F1 · 只展示接口链路；具体扫描由handler拥有。执行期取消在派发前后检查。
 
 ```mermaid
-flowchart TD
+sequenceDiagram
 accTitle: 请求规范化、派发与结果封装
 accDescr: 只展示接口链路；具体扫描由handler拥有。执行期取消在派发前后检查。
-n0["公共 ProjectContext"]
-n1["ProjectContextService"]
-n2["请求规范化"]
-n3["handler 派发"]
-n4["事实与 refs envelope"]
-n0 e0@-->|"绑定内置九类 handler"| n1
-n1 e1@-->|"规范请求与范围"| n2
-n2 e2@-->|"按 kind 调用 handler"| n3
-n3 e3@-->|"封装 data、errors、refs"| n4
-classDef entry fill:#e1f1ed,stroke:#44796b,color:#173d33
-classDef host fill:#eef0f8,stroke:#7a85a3,color:#303c5c
-classDef store fill:#e5eff7,stroke:#7596b2,color:#243e54
-classDef error fill:#fff0d9,stroke:#b68a3a,color:#634d29
-class n0 host
+participant n0 as 公共 ProjectContext
+participant n1 as ProjectContextService
+participant n2 as 请求规范化
+participant n3 as handler 派发
+participant n4 as 事实与 refs envelope
+n0->>n1 : 绑定内置九类 handler
+n1->>n2 : 规范请求与范围
+n2->>n3 : 按 kind 调用 handler
+n3->>n4 : 封装 data、errors、refs
 ```
 
 | 边 ID | 关系 | 源码定位 | 断言关系 | case / 缺口 | 相关旅程步骤 |

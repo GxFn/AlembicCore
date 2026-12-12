@@ -2,7 +2,33 @@
   {
     "topicId": "01",
     "title": "总体、公开包与宿主边界",
-    "question": "Core提供什么，哪些能力由外层拥有？",
+    "question": "宿主和 Core 各做哪一步？",
+    "compare": [
+      {
+        "id": "case-01-1",
+        "title": "导入知识服务之后，约定保存了吗？",
+        "choices": [
+          {
+            "when": "只导入模块",
+            "result": "得到可调用的服务",
+            "why": "导入只让宿主取得 KnowledgeService。还要装配仓储、传入候选并调用创建方法。",
+            "edge": "core-package-facades/package-knowledge"
+          },
+          {
+            "when": "文件写成，建索引失败",
+            "result": "文件存在，索引未确认",
+            "why": "Core 抛出带条目身份的分歧错误。调用方可以据此定位文件，再显式同步。",
+            "edge": "r3-core-recovery-owners/r3-owner-knowledge"
+          },
+          {
+            "when": "工作流只保存了一部分",
+            "result": "保留恢复点",
+            "why": "宿主仍能读到未完整保存的诊断。工作流没有清除用于恢复的检查点。",
+            "edge": "r3-core-recovery-owners/r3-owner-workflow"
+          }
+        ]
+      }
+    ],
     "sourcePaths": [
       "src/capability.ts",
       "src/config.ts",
@@ -267,10 +293,10 @@
       "config/public-api-boundary.json"
     ],
     "truthKind": "current-code",
-    "baselineCommit": "35302912ac2efaa6a1bc65fdc112a16da75d845f",
+    "baselineCommit": "84fa5b47a656e1fc4b0f93a069fc6ecd964f8cc5",
     "reviewDepth": "L3",
-    "reviewedAt": "2026-10-23T16:05:54.700Z",
-    "reviewOrigin": "architecture-atlas/implementation-2026-10-23-v0.3/semantic-review.md",
+    "reviewedAt": "2026-12-12",
+    "reviewOrigin": "plans/review-2026-12-12/ledger.md",
     "dependencySelection": [
       "src/index.ts",
       "src/knowledge.ts",
@@ -284,7 +310,7 @@
       "src/core/ast/extract/CallSiteNoisePolicy.ts"
     ],
     "sourceFingerprint": "c26e60e3d889e25d88194f3f1d86eb44ac01ae8f57357c2a00db3d694a0034b1",
-    "contextFingerprint": "dedb2668adb179ab2e9c10277e954158df9c319a5a54f5cf5d2f8271ed03f255",
+    "contextFingerprint": "d603b1264aafae7e6a77890dcfcfec6acf56cda2186729489b2e7eb14af57652",
     "moduleDetails": [
       {
         "name": "公共门面：解析能力入口",
@@ -662,13 +688,39 @@
       }
     ],
     "path": "maps/01-overall-package-boundaries/README.md",
-    "body": "AlembicCore 是可运行的 Headless 内核库。它拥有配置与路径解析、数据库和仓储、源码分析、知识写入与检索、Guard、工作流及严格生产的确定性规则；宿主负责选择项目、装配依赖、执行模型和工具、CLI/MCP/UI 交互及发布运输。理解入口时先查 package.json 的 exports，再查对应门面的实际导出，不能把磁盘上存在的类视为可供外层直接引用的公共 API。\n\n根入口保留常用共享能力和明确收敛的兼容符号，完整业务能力通过子路径进入。公开 ProjectContext 在 ./project-context，认证持久工件在 ./project-context-foundation；后者实际映射到 projectContextFoundation 门面。./core/analysis 是冻结兼容入口，当前把调用点和导入记录类型转发到语法叶子。没有 ./source-graph 或 ./recipe-context 公共键，关系查询由 ProjectContext 门面提供，RecipeContext 的能力门面是 ./recipe-context-capabilities。\n\n图中的边界关系表示公开门面暴露了某个能力，不表示导入包就执行相应流程。运行调用必须回到专题纵切里的确切方法；例如 Main 的 KnowledgeModule 用公开 ./knowledge 的 KnowledgeService，并注入 repository、fileWriter、eventBus 等真实依赖。Core 支持可选端口和历史兼容路径，宿主装配不同会改变副作用，不能把一个构造器或类型声明当作全部能力已启用。\n\n依赖方向由 config/layer-contract.json 约束，公共面的稳定性和收缩预算由 config/public-api-boundary.json 约束。core 目录是分析叶子，不是凌驾所有层的控制器。type-only 桥与运行依赖必须区分；AstAnalyzer、repository 和 workflow 的存在是完整复用能力的一部分，不能为了看起来分层整齐而删成接口。\n\n边界测试对公开存在与退役符号作断言，但这只证明相应 API 可见性，不证明业务执行成功。维护者新增公共能力时还需要真实消费者、输入输出、持久化与兼容说明。下钻时按用户问题选择知识持久化、项目事实、严格生产等专题，再从生成的文件与 API 索引确认定位。\n\n## 视图与术语\n\n本页手工图描述已核对的关系与关键分叉；F1 也承担所列调用范围的业务纵切（V0）阅读，不能推出未画出的宿主自动调度。F0 文件依赖精选由同页选择集和 TypeScript 导入图生成，不是运行时轨迹。S0/R0 只描述正文指定的 owner、状态和恢复前提。公开 API、全部文件及变更影响见阅读器的对应入口。\n\n`source` 为代码来源，`direct` 为直接绑定调用及断言，`indirect` 为经 helper/fixture 或间接行为的断言，`none` 为明确未覆盖。正文中的“宿主”指真实外层装配，不属于 Core 内部运行时。\n\n## 模块协作与恢复边界深化\n\n阅读Core调用链时先标记四种责任：门面决定可见性，宿主决定依赖装配，领域服务执行用例，持久化owner决定何时可以确认耐久。根入口不是一个自动执行的应用启动器；createAlembicRepositories也只绑定已连接句柄，不替宿主连接、迁移或选择数据根。\n\n失败恢复同样分属各owner。知识创建/更新可能留下文件真相，索引取消应保留旧代，工作流结果部分保存应保留检查点，严格输入闭包失败则不能发布局部结果。下面将这些独立路径并排展示，供宿主选择正确入口；图中没有一个隐藏的Core总恢复调度器。输出预算又是另一层：overflow只描述交付合同，既不保存原内容，也不能证明宿主已经履行归档。\n\n## 删除不能套用创建恢复\n\nfile-first协调器也服务remove，但恢复入口因操作而不同。创建/更新分歧见F01-file-db-divergence；删除的文件/DB/后置事件分流见[知识删除](../10-knowledge-authoring-persistence/README.md#m-M10-06)。",
+    "body": "团队想把“网络请求要设置超时”保存为项目约定。宿主决定检查哪个仓库、怎样提取候选和何时展示结果。Core 提供读取代码、校验知识、写入和查询的公共入口。沿着包名向下读，可以看清哪一步已经发生。\n\n## 实现与调用边界\n\nAlembicCore 是可运行的 Headless 内核库。它拥有配置与路径解析、数据库和仓储、源码分析、知识写入与检索、Guard、工作流及严格生产的确定性规则；宿主负责选择项目、装配依赖、执行模型和工具、CLI/MCP/UI 交互及发布运输。理解入口时先查 package.json 的 exports，再查对应门面的实际导出，不能把磁盘上存在的类视为可供外层直接引用的公共 API。\n\n根入口保留常用共享能力和明确收敛的兼容符号，完整业务能力通过子路径进入。公开 ProjectContext 在 ./project-context，认证持久工件在 ./project-context-foundation；后者实际映射到 projectContextFoundation 门面。./core/analysis 是冻结兼容入口，当前把调用点和导入记录类型转发到语法叶子。没有 ./source-graph 或 ./recipe-context 公共键，关系查询由 ProjectContext 门面提供，RecipeContext 的能力门面是 ./recipe-context-capabilities。\n\n图中的边界关系表示公开门面暴露了某个能力，不表示导入包就执行相应流程。运行调用必须回到专题纵切里的确切方法；例如 Main 的 KnowledgeModule 用公开 ./knowledge 的 KnowledgeService，并注入 repository、fileWriter、eventBus 等真实依赖。Core 支持可选端口和历史兼容路径，宿主装配不同会改变副作用，不能把一个构造器或类型声明当作全部能力已启用。\n\n依赖方向由 config/layer-contract.json 约束，公共面的稳定性和收缩预算由 config/public-api-boundary.json 约束。core 目录是分析叶子，不是凌驾所有层的控制器。type-only 桥与运行依赖必须区分；AstAnalyzer、repository 和 workflow 的存在是完整复用能力的一部分，不能为了看起来分层整齐而删成接口。\n\n边界测试对公开存在与退役符号作断言，但这只证明相应 API 可见性，不证明业务执行成功。维护者新增公共能力时还需要真实消费者、输入输出、持久化与兼容说明。下钻时按用户问题选择知识持久化、项目事实、严格生产等专题，再从生成的文件与 API 索引确认定位。\n\n## 视图与术语\n\n本页手工图描述已核对的关系与关键分叉；F1 也承担所列调用范围的业务纵切（V0）阅读，不能推出未画出的宿主自动调度。F0 文件依赖精选由同页选择集和 TypeScript 导入图生成，不是运行时轨迹。S0/R0 只描述正文指定的 owner、状态和恢复前提。公开 API、全部文件及变更影响见阅读器的对应入口。\n\n`source` 为代码来源，`direct` 为直接绑定调用及断言，`indirect` 为经 helper/fixture 或间接行为的断言，`none` 为明确未覆盖。正文中的“宿主”指真实外层装配，不属于 Core 内部运行时。\n\n## 模块协作与恢复边界深化\n\n阅读Core调用链时先标记四种责任：门面决定可见性，宿主决定依赖装配，领域服务执行用例，持久化owner决定何时可以确认耐久。根入口不是一个自动执行的应用启动器；createAlembicRepositories也只绑定已连接句柄，不替宿主连接、迁移或选择数据根。\n\n失败恢复同样分属各owner。知识创建/更新可能留下文件真相，索引取消应保留旧代，工作流结果部分保存应保留检查点，严格输入闭包失败则不能发布局部结果。下面将这些独立路径并排展示，供宿主选择正确入口；图中没有一个隐藏的Core总恢复调度器。输出预算又是另一层：overflow只描述交付合同，既不保存原内容，也不能证明宿主已经履行归档。\n\n## 删除不能套用创建恢复\n\nfile-first协调器也服务remove，但恢复入口因操作而不同。创建/更新分歧见F01-file-db-divergence；删除的文件/DB/后置事件分流见[知识删除](../10-knowledge-authoring-persistence/README.md#m-M10-06)。",
     "freshness": "matched"
   },
   {
     "topicId": "02",
     "title": "工作区、配置与 IO",
-    "question": "projectRoot、dataRoot、Ghost 和多根工作区怎样决定读写位置？",
+    "question": "代码和知识要写到同一个目录吗？",
+    "compare": [
+      {
+        "id": "case-02-1",
+        "title": "同一份数据如何确定落盘位置？",
+        "choices": [
+          {
+            "when": "普通工作区",
+            "result": "数据根与项目根重合",
+            "why": "数据操作相对 dataRoot 解析。即使两个目录相同，写入仍需通过作用域检查。",
+            "edge": "workspace-write-coordinate/coordinates-zone"
+          },
+          {
+            "when": "Ghost 工作区",
+            "result": "数据跟随外置目录",
+            "why": "源码仍从 projectRoot 读取。已登记的外置 dataRoot 承担数据写入，不会改变仓库身份。",
+            "edge": "workspace-write-coordinate/scope-coordinates"
+          },
+          {
+            "when": "越出允许范围",
+            "result": "拒绝项目路径",
+            "why": "路径守卫在写盘前拒绝越界。改为合法的目标路径后，调用方才能重新发起写入。",
+            "edge": "workspace-write-coordinate/guard-rejected"
+          }
+        ]
+      }
+    ],
     "sourcePaths": [
       "src/core/capability/CapabilityProbe.ts",
       "src/core/capability/index.ts",
@@ -968,10 +1020,10 @@
       "config/public-api-boundary.json"
     ],
     "truthKind": "current-code",
-    "baselineCommit": "35302912ac2efaa6a1bc65fdc112a16da75d845f",
+    "baselineCommit": "84fa5b47a656e1fc4b0f93a069fc6ecd964f8cc5",
     "reviewDepth": "L3",
-    "reviewedAt": "2026-10-22",
-    "reviewOrigin": "architecture-atlas/reviews/2026-10-22-r3/semantic-review.md",
+    "reviewedAt": "2026-12-12",
+    "reviewOrigin": "plans/review-2026-12-12/ledger.md",
     "dependencySelection": [
       "src/shared/WorkspaceResolver.ts",
       "src/shared/ProjectRegistry.ts",
@@ -985,7 +1037,7 @@
       "src/shared/schemas/config.ts"
     ],
     "sourceFingerprint": "9d915dcf23643aa95a45f6ab0a14d088481b25521950afb5aae3831228f1e600",
-    "contextFingerprint": "45ba1ef13b38594a8dbd41cad5f32862efd1006772da6fe3703bf57df09a2e5c",
+    "contextFingerprint": "5e5113bb55922f79bd5e5e8d2dc62e4e87f4edd44baed82f37cda824a5a5e745",
     "moduleDetails": [
       {
         "name": "WorkspaceResolver：读取坐标与存储坐标分离",
@@ -1295,13 +1347,39 @@
       }
     ],
     "path": "maps/02-workspace-config-io/README.md",
-    "body": "工作区解析先确定源码身份，再决定数据写入位置。projectRoot 始终指向当前源码 folder；普通模式把 dataRoot 设为同一根，Ghost 把运行数据放到登记的外置目录。多根 ProjectScope 额外保留 controlRoot、projectId、projectScopeId 和 folder 身份，当前版本采用 Ghost 存储。控制根不是隐含源码成员，遇到重叠 folder 时按最长前缀选当前成员。\n\nWorkspaceResolver.fromProjectScopeRegistry 是从目录恢复多根语义的入口：读取 registry，获得 ProjectDescriptor，再经 fromProject 创建 resolver；明确 singleRoot 才跳过 scope。ProjectRegistry 负责 realpath 归一化和项目登记，普通 register 不切换既有模式，显式切换与日常恢复是不同动作。runtimeDir、databasePath、knowledgeDir 都从 resolver 的 dataRoot 和 folder names 推导，宿主不能拿源码根替代数据根。\n\nWriteZone 按 Project、Data、Global 产生 ZonedPath，并在真正写入时做运行检查。branded type 防止误用区域，但本身不证明文件系统真实目标安全。Project/Data 交给 PathGuard，Global 使用独立前缀检查；写入前准备父目录，rename 在 EXDEV 时执行复制再删除。拒绝时异常回到调用者，Ghost 白名单未装配会给出明确提示；这里没有全局事务或自动回滚保证。\n\n配置也有不同权威：ConfigLoader 合并包配置并给出非阻塞 schema 诊断，WorkspaceSettingsStore 管理工作区设置和掩码显示，在损坏 JSON 上拒绝覆盖。源码读取则通过 ProjectSourceReader、ProjectInputView/Snapshot 记录或回放输入，严格会话要求完整观察，不能把缺失输入当作空文件。\n\n已确认 R02 必须保留：PathGuard 使用 path.resolve 与词法前缀，未逐段核验 symlink 真实目标。项目内 .asd 指向根外时，写操作可能逃出声明根；ZonedPath 和现有路径正例不能反证这个问题。宿主的 WriteZone 真实注入与普通/Ghost/多根坐标测试已定位，但没有据此新增修复或声称所有写入抗软链接逃逸。\n\n## 视图与术语\n\n本页手工图描述已核对的关系与关键分叉；F1 也承担所列调用范围的业务纵切（V0）阅读，不能推出未画出的宿主自动调度。F0 文件依赖精选由同页选择集和 TypeScript 导入图生成，不是运行时轨迹。S0/R0 只描述正文指定的 owner、状态和恢复前提。公开 API、全部文件及变更影响见阅读器的对应入口。\n\n`source` 为代码来源，`direct` 为直接绑定调用及断言，`indirect` 为经 helper/fixture 或间接行为的断言，`none` 为明确未覆盖。正文中的“宿主”指真实外层装配，不属于 Core 内部运行时。\n\n## 模块协作与恢复边界深化\n\n坐标恢复、配置读取和写入授权是三层独立判断。WorkspaceResolver得到一个dataRoot并不表示PathGuard已经接受该根，ProjectScope读成null也不表示宿主同意改单根。排查Ghost错误时应依次核对登记身份、成员scope、resolver数据根和guard白名单，不能从最后一条文件异常直接更换projectRoot。\n\n配置存在两种相反的容错目标：ConfigLoader的schema问题允许继续使用合并值，而WorkspaceSettingsStore在覆盖前必须读懂原settings/secrets。readJsonFile(read)返回空只用于读取可用性；write模式不会把它解释成“原配置为空”。禁止把这些兼容分叉合并画成统一自动修复。\n\nWriteZone.rename把EXDEV转换为复制后删除，这确实是自动动作，但并不具备跨文件系统事务。它没有旧字节快照，失败后由调用者检查实际状态；R02又使词法通过与真实文件目标包含关系分离。图谱应让读者看见“有自动fallback”和“已证明安全恢复”是不同结论。",
+    "body": "分析要能找到仓库里的源码，写知识还需要一个允许保存数据的位置。普通工作区两个根可以重合，Ghost 模式可把数据放到外部目录。判断写入位置时，先分清操作的是项目文件还是运行数据。\n\n## 实现与调用边界\n\n工作区解析先确定源码身份，再决定数据写入位置。projectRoot 始终指向当前源码 folder；普通模式把 dataRoot 设为同一根，Ghost 把运行数据放到登记的外置目录。多根 ProjectScope 额外保留 controlRoot、projectId、projectScopeId 和 folder 身份，当前版本采用 Ghost 存储。控制根不是隐含源码成员，遇到重叠 folder 时按最长前缀选当前成员。\n\nWorkspaceResolver.fromProjectScopeRegistry 是从目录恢复多根语义的入口：读取 registry，获得 ProjectDescriptor，再经 fromProject 创建 resolver；明确 singleRoot 才跳过 scope。ProjectRegistry 负责 realpath 归一化和项目登记，普通 register 不切换既有模式，显式切换与日常恢复是不同动作。runtimeDir、databasePath、knowledgeDir 都从 resolver 的 dataRoot 和 folder names 推导，宿主不能拿源码根替代数据根。\n\nWriteZone 按 Project、Data、Global 产生 ZonedPath，并在真正写入时做运行检查。branded type 防止误用区域，但本身不证明文件系统真实目标安全。Project/Data 交给 PathGuard，Global 使用独立前缀检查；写入前准备父目录，rename 在 EXDEV 时执行复制再删除。拒绝时异常回到调用者，Ghost 白名单未装配会给出明确提示；这里没有全局事务或自动回滚保证。\n\n配置也有不同权威：ConfigLoader 合并包配置并给出非阻塞 schema 诊断，WorkspaceSettingsStore 管理工作区设置和掩码显示，在损坏 JSON 上拒绝覆盖。源码读取则通过 ProjectSourceReader、ProjectInputView/Snapshot 记录或回放输入，严格会话要求完整观察，不能把缺失输入当作空文件。\n\n已确认 R02 必须保留：PathGuard 使用 path.resolve 与词法前缀，未逐段核验 symlink 真实目标。项目内 .asd 指向根外时，写操作可能逃出声明根；ZonedPath 和现有路径正例不能反证这个问题。宿主的 WriteZone 真实注入与普通/Ghost/多根坐标测试已定位，但没有据此新增修复或声称所有写入抗软链接逃逸。\n\n## 视图与术语\n\n本页手工图描述已核对的关系与关键分叉；F1 也承担所列调用范围的业务纵切（V0）阅读，不能推出未画出的宿主自动调度。F0 文件依赖精选由同页选择集和 TypeScript 导入图生成，不是运行时轨迹。S0/R0 只描述正文指定的 owner、状态和恢复前提。公开 API、全部文件及变更影响见阅读器的对应入口。\n\n`source` 为代码来源，`direct` 为直接绑定调用及断言，`indirect` 为经 helper/fixture 或间接行为的断言，`none` 为明确未覆盖。正文中的“宿主”指真实外层装配，不属于 Core 内部运行时。\n\n## 模块协作与恢复边界深化\n\n坐标恢复、配置读取和写入授权是三层独立判断。WorkspaceResolver得到一个dataRoot并不表示PathGuard已经接受该根，ProjectScope读成null也不表示宿主同意改单根。排查Ghost错误时应依次核对登记身份、成员scope、resolver数据根和guard白名单，不能从最后一条文件异常直接更换projectRoot。\n\n配置存在两种相反的容错目标：ConfigLoader的schema问题允许继续使用合并值，而WorkspaceSettingsStore在覆盖前必须读懂原settings/secrets。readJsonFile(read)返回空只用于读取可用性；write模式不会把它解释成“原配置为空”。禁止把这些兼容分叉合并画成统一自动修复。\n\nWriteZone.rename把EXDEV转换为复制后删除，这确实是自动动作，但并不具备跨文件系统事务。它没有旧字节快照，失败后由调用者检查实际状态；R02又使词法通过与真实文件目标包含关系分离。图谱应让读者看见“有自动fallback”和“已证明安全恢复”是不同结论。",
     "freshness": "matched"
   },
   {
     "topicId": "03",
     "title": "数据库与仓储",
-    "question": "连接、迁移和仓储如何装配，失败后保留什么状态？",
+    "question": "数据库已经连上，为什么还不能交给仓储？",
+    "compare": [
+      {
+        "id": "case-03-1",
+        "title": "在哪一步失败，会留下什么？",
+        "choices": [
+          {
+            "when": "默认打开成功",
+            "result": "迁移完成后交出连接",
+            "why": "默认打开流程等待版本迁移。仓储随后可以复用同一个连接，读取已建好的表。",
+            "edge": "database-open-and-bind/open-migrate"
+          },
+          {
+            "when": "打开时迁移失败",
+            "result": "关闭连接并抛出错误",
+            "why": "打开流程负责释放连接。调用方拿不到可用的数据库句柄。",
+            "edge": "database-open-and-bind/migration-close"
+          },
+          {
+            "when": "批次提交失败",
+            "result": "文件可能已经写成",
+            "why": "文件操作先完成，后续 SQLite 事务失败时文件仍在。读取分歧详情，按条目核对索引。",
+            "edge": "knowledge-uow-partial-compensation/UOW-R4"
+          }
+        ]
+      }
+    ],
     "sourcePaths": [
       "src/infrastructure/database/DatabaseConnection.ts",
       "src/infrastructure/database/PreparedStatementCache.ts",
@@ -1752,10 +1830,10 @@
       "config/public-api-boundary.json"
     ],
     "truthKind": "current-code",
-    "baselineCommit": "35302912ac2efaa6a1bc65fdc112a16da75d845f",
+    "baselineCommit": "84fa5b47a656e1fc4b0f93a069fc6ecd964f8cc5",
     "reviewDepth": "L3",
-    "reviewedAt": "2026-10-22",
-    "reviewOrigin": "architecture-atlas/reviews/2026-10-22-r3/semantic-review.md",
+    "reviewedAt": "2026-12-12",
+    "reviewOrigin": "plans/review-2026-12-12/ledger.md",
     "dependencySelection": [
       "src/infrastructure/database/openAlembicDatabase.ts",
       "src/infrastructure/database/DatabaseConnection.ts",
@@ -1769,7 +1847,7 @@
       "src/shared/WorkspaceResolver.ts"
     ],
     "sourceFingerprint": "6e83cbd22c6d89ec6fc4ed4b25c4029f5670fc12decd2f10804e001181fe9f83",
-    "contextFingerprint": "f0a7033bcaf5ee1fc57bd929359fa8db35b50ced976750a39971316fb394b6b7",
+    "contextFingerprint": "90b7817bd6c94ac6fe43497676fd61be99de5f197e4a241eb581e405a6b3f6ba",
     "moduleDetails": [
       {
         "name": "openAlembicDatabase：成功对象与失败清理的边界",
@@ -2128,13 +2206,33 @@
       }
     ],
     "path": "maps/03-database-and-repositories/README.md",
-    "body": "数据库公共入口把原生 SQLite、Drizzle 和生命周期收拢到一个 handle。openAlembicDatabase 创建 DatabaseConnection、await connect，默认跑迁移后返回 connection/sqlite/drizzle/migrated/close；runMigrations=false 是明确绕过迁移的调用选择。连接路径优先采用注入 WorkspaceResolver 的 dataRoot，宿主缺失多根数据根而落到排除项目时拒绝；普通排除项目有带诊断的临时库重定向，不能把所有路径都描述成默认项目数据库。\n\n连接初始化设 WAL、foreign_keys 和 3 秒 busy_timeout。其并发合同是一写多读和有限锁等待，没有应用层重试退避。Drizzle 与 root 登记全部成功才发布对象状态，初始化失败关闭尚未发布的 native handle；已连接实例重复 connect 被拒绝。close 释放缓存、数据库和 root 登记，外层仍负责选择关闭时机。\n\n迁移按现存文件名排序，允许编号空洞，并在 schema_migrations 中按名称登记。每一文件的 SQL/JS 变更与 tracking row 在同一 SQLite transaction，已记录文件跳过；这不是所有迁移的一次整体事务。中途失败会保留之前成功的 migration，修复后重跑依赖各迁移的幂等语义。open 包装层在迁移异常时主动 close 并继续抛错；不自动删库或回退旧 schema。\n\ncreateAlembicRepositories 消费同一 handle，验证 getDb/getDrizzle 后装配仓储束。知识、关系、代码实体、生成快照、Guard、记忆、会话、SourceGraph、proposal、warning、生命周期、checkpoint、coverage 和 sourceRef 各有自己的 owner。Main 的 InfraModule 缓存这个 bundle 并向业务 service 注入具体仓储，避免外层拿 schema 表重装配 Core。\n\n知识内容在配置 fileStore 的路径以 Markdown 为持久真相，SQLite 条目可以通过 sync 重建；但 proposal、coverage、会话与代际等持久数据有独立责任，因此整库不能称为可随时抛弃的缓存。仓储直接 CRUD 也不等价于 KnowledgeService 的 file-first 提交。检查一致性时应进入对应专题，核对输入、状态变化和恢复入口，而不是仅看 SQL 调用成功。\n\n## 视图与术语\n\n本页手工图描述已核对的关系与关键分叉；F1 也承担所列调用范围的业务纵切（V0）阅读，不能推出未画出的宿主自动调度。F0 文件依赖精选由同页选择集和 TypeScript 导入图生成，不是运行时轨迹。S0/R0 只描述正文指定的 owner、状态和恢复前提。公开 API、全部文件及变更影响见阅读器的对应入口。\n\n`source` 为代码来源，`direct` 为直接绑定调用及断言，`indirect` 为经 helper/fixture 或间接行为的断言，`none` 为明确未覆盖。正文中的“宿主”指真实外层装配，不属于 Core 内部运行时。\n\n## 模块协作与恢复边界深化\n\n理解持久化应区分三种提交边界：DatabaseConnection只发布一个初始化完整的handle；migration以每个文件为事务；KnowledgeUnitOfWork以DB批次为事务，却不能让之前文件效果成为同一事务。把它们画成单一“原子保存”会掩盖可恢复状态。\n\nUoW的失败补偿尤其有限：write可能覆盖旧内容且没有字节快照，所以保留；move不反向移动而是告警；delete才尝试通过fileStore.persist恢复。补偿失败被记录但不替代最初FileWriteError。DB阶段抛DivergenceError时，已经完成的文件同样保留，reconcileVia只是供调用者决定显式sync的指引。\n\n数据库重连也不能用new实例或重复connect去隐藏活动句柄。当前实例在close后可重新连接；私有revision还另外拥有root撤销机制。PreparedStatementCache只是按连接对象复用prepare成本，不持有持久真相，不会让已关闭或被撤销的native对象恢复可用。",
+    "body": "连接只说明 SQLite 已打开。默认打开流程还要完成迁移，再把可用的连接交给仓储。仓储工厂复用这个连接，文件写入和 SQL 事务各自有完成条件。\n\n## 实现与调用边界\n\n数据库公共入口把原生 SQLite、Drizzle 和生命周期收拢到一个 handle。openAlembicDatabase 创建 DatabaseConnection、await connect，默认跑迁移后返回 connection/sqlite/drizzle/migrated/close；runMigrations=false 是明确绕过迁移的调用选择。连接路径优先采用注入 WorkspaceResolver 的 dataRoot，宿主缺失多根数据根而落到排除项目时拒绝；普通排除项目有带诊断的临时库重定向，不能把所有路径都描述成默认项目数据库。\n\n连接初始化设 WAL、foreign_keys 和 3 秒 busy_timeout。其并发合同是一写多读和有限锁等待，没有应用层重试退避。Drizzle 与 root 登记全部成功才发布对象状态，初始化失败关闭尚未发布的 native handle；已连接实例重复 connect 被拒绝。close 释放缓存、数据库和 root 登记，外层仍负责选择关闭时机。\n\n迁移按现存文件名排序，允许编号空洞，并在 schema_migrations 中按名称登记。每一文件的 SQL/JS 变更与 tracking row 在同一 SQLite transaction，已记录文件跳过；这不是所有迁移的一次整体事务。中途失败会保留之前成功的 migration，修复后重跑依赖各迁移的幂等语义。open 包装层在迁移异常时主动 close 并继续抛错；不自动删库或回退旧 schema。\n\ncreateAlembicRepositories 消费同一 handle，验证 getDb/getDrizzle 后装配仓储束。知识、关系、代码实体、生成快照、Guard、记忆、会话、SourceGraph、proposal、warning、生命周期、checkpoint、coverage 和 sourceRef 各有自己的 owner。Main 的 InfraModule 缓存这个 bundle 并向业务 service 注入具体仓储，避免外层拿 schema 表重装配 Core。\n\n知识内容在配置 fileStore 的路径以 Markdown 为持久真相，SQLite 条目可以通过 sync 重建；但 proposal、coverage、会话与代际等持久数据有独立责任，因此整库不能称为可随时抛弃的缓存。仓储直接 CRUD 也不等价于 KnowledgeService 的 file-first 提交。检查一致性时应进入对应专题，核对输入、状态变化和恢复入口，而不是仅看 SQL 调用成功。\n\n## 视图与术语\n\n本页手工图描述已核对的关系与关键分叉；F1 也承担所列调用范围的业务纵切（V0）阅读，不能推出未画出的宿主自动调度。F0 文件依赖精选由同页选择集和 TypeScript 导入图生成，不是运行时轨迹。S0/R0 只描述正文指定的 owner、状态和恢复前提。公开 API、全部文件及变更影响见阅读器的对应入口。\n\n`source` 为代码来源，`direct` 为直接绑定调用及断言，`indirect` 为经 helper/fixture 或间接行为的断言，`none` 为明确未覆盖。正文中的“宿主”指真实外层装配，不属于 Core 内部运行时。\n\n## 模块协作与恢复边界深化\n\n理解持久化应区分三种提交边界：DatabaseConnection只发布一个初始化完整的handle；migration以每个文件为事务；KnowledgeUnitOfWork以DB批次为事务，却不能让之前文件效果成为同一事务。把它们画成单一“原子保存”会掩盖可恢复状态。\n\nUoW的失败补偿尤其有限：write可能覆盖旧内容且没有字节快照，所以保留；move不反向移动而是告警；delete才尝试通过fileStore.persist恢复。补偿失败被记录但不替代最初FileWriteError。DB阶段抛DivergenceError时，已经完成的文件同样保留，reconcileVia只是供调用者决定显式sync的指引。\n\n数据库重连也不能用new实例或重复connect去隐藏活动句柄。当前实例在close后可重新连接；私有revision还另外拥有root撤销机制。PreparedStatementCache只是按连接对象复用prepare成本，不持有持久真相，不会让已关闭或被撤销的native对象恢复可用。",
     "freshness": "matched"
   },
   {
     "topicId": "04",
     "title": "语法、文件事实与链接",
-    "question": "解析、单文件证据和跨文件绑定分别能证明什么？",
+    "question": "看到了函数，能断定它调用了谁吗？",
+    "compare": [
+      {
+        "id": "case-04-1",
+        "title": "找不到调用关系，有哪几种解释？",
+        "choices": [
+          {
+            "when": "绑定唯一",
+            "result": "可以继续解析目标",
+            "why": "引用位置能对应唯一绑定时，才沿导出链查找目标声明。",
+            "edge": "import-binding-resolution/link-resolve-site"
+          },
+          {
+            "when": "调用提取不完整",
+            "result": "本次文件流不可用",
+            "why": "文件流检查调用位置的完整性。不能用缺失的调用集合证明这个函数没有调用方。",
+            "edge": "syntax-partial-propagation/PART-4"
+          }
+        ]
+      }
+    ],
     "sourcePaths": [
       "src/core/AstAnalyzer.ts",
       "src/core/analysis/index.ts",
@@ -2560,10 +2658,10 @@
       "config/public-api-boundary.json"
     ],
     "truthKind": "current-code",
-    "baselineCommit": "35302912ac2efaa6a1bc65fdc112a16da75d845f",
+    "baselineCommit": "84fa5b47a656e1fc4b0f93a069fc6ecd964f8cc5",
     "reviewDepth": "L3",
-    "reviewedAt": "2026-10-22",
-    "reviewOrigin": "architecture-atlas/reviews/2026-10-22-r3/semantic-review.md",
+    "reviewedAt": "2026-12-12",
+    "reviewOrigin": "plans/review-2026-12-12/ledger.md",
     "dependencySelection": [
       "src/core/ast/analyzeFile.ts",
       "src/core/ast/languageRegistry.ts",
@@ -2577,7 +2675,7 @@
       "src/core/ast/extract/CallSiteExtractor.ts"
     ],
     "sourceFingerprint": "81d7b6e1a44d5cfbfd8f24a645194e34514580b74509b34adb93c818c378dea5",
-    "contextFingerprint": "6e9abff74f305052ca46acc143ee8684b1df405794f34e198ce1a59a68775a3d",
+    "contextFingerprint": "77a145ee3ed9435fc115719d05ffefcfbaee44eaacf4a627e57ed880338b786d",
     "moduleDetails": [
       {
         "name": "AST插件初始化：in-flight合流与reload代际",
@@ -2919,13 +3017,39 @@
       }
     ],
     "path": "maps/04-syntax-facts-linking/README.md",
-    "body": "语法层负责把源码文本变成结构化观察，事实层把观察投影成消费者可用的 symbols/flow，链接层用明确规则连接声明。readFileSyntaxEvidence 共用一次 readFileAst，避免 symbols 和 calls 来自不同文本版本；includeCalls 控制调用点提取。FileAstFacts 区分 unsupported、runtime-unavailable、empty、failed 与 ready，ready 只说明返回摘要，不代表每一种语义观察都完整。\n\nanalyzeFile 取得语言插件与共享 parser，parse 得到短生命周期 Tree，运行 walker、模块语法、补充声明及可选 call-site pass，再聚合模式和指标，finally 删除 Tree。调用点提取失败允许返回已有摘要，但 complete=false 会交给观察者；没有语言 producer 也不能把空 calls 写成已确认完整。Parser 是每语言共享资源，重新注册会替换并释放旧 parser，已返回 Tree 的拥有者仍负责释放。Tree 与 parser 生命周期不能混为同一缓存。\n\nJS/TS 链接优先词法绑定范围，type-only imports 不是运行时绑定，参数或局部声明遮蔽会使绑定不匹配。linkImportBoundCallSites 通过 ModuleGraphAccess.resolveModule 找目标，再经 resolveExportedDeclaration 跟随显式别名、default 与 star re-export。access 是注入读取端口，链接器自身不读磁盘；深度与 visited 限制终止环，不唯一就保留未解析。按 dist→src 惯例恢复的目标携带 conventional 标记，不能升级为配置已经证明的关系。\n\n已确认 R05 是当前代码和理想规则的差距：localNameFor 找不到本地显式别名时直接返回 exportedName，uniqueTopLevelDeclaration 未要求导出可见性。barrel 内私有同名声明会抢先于合法 export * 被选中，现有正常 barrel 用例不能反证这个缺陷。Atlas 的公共 API 检查应使用 TypeScript checker，而不是把这个产品链接器输出当自证。\n\n不同语言 walker 的支持深度不同，启发式模式不等于编译器类型推理。R06 还说明下游 SourceGraph 对 callSitesComplete=false 的传播有缺口；语法层已保留不完整信息，普通摘要宽容返回不授权索引代际声称完整。查看关系可信度时要继续读 SourceGraph 和严格 ProjectContext 会话。\n\n## 视图与术语\n\n本页手工图描述已核对的关系与关键分叉；F1 也承担所列调用范围的业务纵切（V0）阅读，不能推出未画出的宿主自动调度。F0 文件依赖精选由同页选择集和 TypeScript 导入图生成，不是运行时轨迹。S0/R0 只描述正文指定的 owner、状态和恢复前提。公开 API、全部文件及变更影响见阅读器的对应入口。\n\n`source` 为代码来源，`direct` 为直接绑定调用及断言，`indirect` 为经 helper/fixture 或间接行为的断言，`none` 为明确未覆盖。正文中的“宿主”指真实外层装配，不属于 Core 内部运行时。\n\n## 模块协作与恢复边界深化\n\n新的读取顺序应从“为什么没有关系”反推状态：unsupported表示没有解析语言，runtime-unavailable表示尚无可用运行时，failed表示分析异常，形态预算unavailable表示主动未分析；ready加complete=false则表示声明可用、调用观察不完整。这几种状态需要不同的修复行动，不能共用“没有调用”的标签。\n\nGrammar初始化和增强包初始化不能混淆：前者有loading Promise和reloadRevision合流，部分失败后保持可重试；增强注册器的R10属于另一实现。Parser cache也只发布成功setLanguage的对象，注册替换会释放旧parser；分析tree的finally生命周期则保证单文件资源释放。\n\n完整性在三个消费者处不同：普通file-flow宽容返回legacy摘要，严格backend把不完整flow变成不可用并保留symbols，SourceGraph当前的R06会丢失complete=false这一防线。新图表达已有不一致，不伪画一条所有消费者都拒绝partial的理想链。",
+    "body": "解析器先在单个文件里找声明与调用位置。链接器再沿导入和导出寻找目标。一个名字可能对应多个声明，某个语言插件也可能只完成了一部分提取。读结果时要区分声明、调用位置和已确认的跨文件关系。\n\n## 实现与调用边界\n\n语法层负责把源码文本变成结构化观察，事实层把观察投影成消费者可用的 symbols/flow，链接层用明确规则连接声明。readFileSyntaxEvidence 共用一次 readFileAst，避免 symbols 和 calls 来自不同文本版本；includeCalls 控制调用点提取。FileAstFacts 区分 unsupported、runtime-unavailable、empty、failed 与 ready，ready 只说明返回摘要，不代表每一种语义观察都完整。\n\nanalyzeFile 取得语言插件与共享 parser，parse 得到短生命周期 Tree，运行 walker、模块语法、补充声明及可选 call-site pass，再聚合模式和指标，finally 删除 Tree。调用点提取失败允许返回已有摘要，但 complete=false 会交给观察者；没有语言 producer 也不能把空 calls 写成已确认完整。Parser 是每语言共享资源，重新注册会替换并释放旧 parser，已返回 Tree 的拥有者仍负责释放。Tree 与 parser 生命周期不能混为同一缓存。\n\nJS/TS 链接优先词法绑定范围，type-only imports 不是运行时绑定，参数或局部声明遮蔽会使绑定不匹配。linkImportBoundCallSites 通过 ModuleGraphAccess.resolveModule 找目标，再经 resolveExportedDeclaration 跟随显式别名、default 与 star re-export。access 是注入读取端口，链接器自身不读磁盘；深度与 visited 限制终止环，不唯一就保留未解析。按 dist→src 惯例恢复的目标携带 conventional 标记，不能升级为配置已经证明的关系。\n\n已确认 R05 是当前代码和理想规则的差距：localNameFor 找不到本地显式别名时直接返回 exportedName，uniqueTopLevelDeclaration 未要求导出可见性。barrel 内私有同名声明会抢先于合法 export * 被选中，现有正常 barrel 用例不能反证这个缺陷。Atlas 的公共 API 检查应使用 TypeScript checker，而不是把这个产品链接器输出当自证。\n\n不同语言 walker 的支持深度不同，启发式模式不等于编译器类型推理。R06 还说明下游 SourceGraph 对 callSitesComplete=false 的传播有缺口；语法层已保留不完整信息，普通摘要宽容返回不授权索引代际声称完整。查看关系可信度时要继续读 SourceGraph 和严格 ProjectContext 会话。\n\n## 视图与术语\n\n本页手工图描述已核对的关系与关键分叉；F1 也承担所列调用范围的业务纵切（V0）阅读，不能推出未画出的宿主自动调度。F0 文件依赖精选由同页选择集和 TypeScript 导入图生成，不是运行时轨迹。S0/R0 只描述正文指定的 owner、状态和恢复前提。公开 API、全部文件及变更影响见阅读器的对应入口。\n\n`source` 为代码来源，`direct` 为直接绑定调用及断言，`indirect` 为经 helper/fixture 或间接行为的断言，`none` 为明确未覆盖。正文中的“宿主”指真实外层装配，不属于 Core 内部运行时。\n\n## 模块协作与恢复边界深化\n\n新的读取顺序应从“为什么没有关系”反推状态：unsupported表示没有解析语言，runtime-unavailable表示尚无可用运行时，failed表示分析异常，形态预算unavailable表示主动未分析；ready加complete=false则表示声明可用、调用观察不完整。这几种状态需要不同的修复行动，不能共用“没有调用”的标签。\n\nGrammar初始化和增强包初始化不能混淆：前者有loading Promise和reloadRevision合流，部分失败后保持可重试；增强注册器的R10属于另一实现。Parser cache也只发布成功setLanguage的对象，注册替换会释放旧parser；分析tree的finally生命周期则保证单文件资源释放。\n\n完整性在三个消费者处不同：普通file-flow宽容返回legacy摘要，严格backend把不完整flow变成不可用并保留symbols，SourceGraph当前的R06会丢失complete=false这一防线。新图表达已有不一致，不伪画一条所有消费者都拒绝partial的理想链。",
     "freshness": "matched"
   },
   {
     "topicId": "05",
     "title": "发现、框架与架构信号",
-    "question": "模块、依赖、框架和架构信号如何产生，可信边界在哪里？",
+    "question": "一个仓库有多套构建配置，按哪套分析？",
+    "compare": [
+      {
+        "id": "case-05-1",
+        "title": "发现器遇到不同输入时如何选路？",
+        "choices": [
+          {
+            "when": "多个发现器命中",
+            "result": "按置信度选择",
+            "why": "收集命中结果并排序，使用排在最前面的发现器。",
+            "edge": "discovery-choice/registry-select-best"
+          },
+          {
+            "when": "没有专用发现器命中",
+            "result": "查找通用实现",
+            "why": "注册器查找 Generic。这个选择只提供通用结构线索。",
+            "edge": "discovery-choice/registry-generic-fallback"
+          },
+          {
+            "when": "认证读取缺少工厂",
+            "result": "停止本次认证读取",
+            "why": "缺少独立实例工厂时，无法保证读取都经过受控输入，严格会话拒绝继续。",
+            "edge": "discoverer-session-reader-and-cancel/DISC-R1"
+          }
+        ]
+      }
+    ],
     "sourcePaths": [
       "src/core/discovery/CustomConfigDiscoverer.ts",
       "src/core/discovery/DartDiscoverer.ts",
@@ -3371,10 +3495,10 @@
       "config/public-api-boundary.json"
     ],
     "truthKind": "current-code",
-    "baselineCommit": "35302912ac2efaa6a1bc65fdc112a16da75d845f",
+    "baselineCommit": "84fa5b47a656e1fc4b0f93a069fc6ecd964f8cc5",
     "reviewDepth": "L3",
-    "reviewedAt": "2026-10-22",
-    "reviewOrigin": "architecture-atlas/reviews/2026-10-22-r3/semantic-review.md",
+    "reviewedAt": "2026-12-12",
+    "reviewOrigin": "plans/review-2026-12-12/ledger.md",
     "dependencySelection": [
       "src/core/discovery/DiscovererRegistry.ts",
       "src/core/discovery/DiscovererSession.ts",
@@ -3388,7 +3512,7 @@
       "src/service/project-context/architectureIntelligence/architectureIntelligence.ts"
     ],
     "sourceFingerprint": "33fe146543de5ecbcfe7d8e7db847976807d139a9941238bce9f2d433e434171",
-    "contextFingerprint": "b65f1371b8c5c7a3c0d597767c079f782f9449e23553afa2d2239e7afe4edf6a",
+    "contextFingerprint": "a379a7de9682a80d18d3089eaadd86c99f28cd86bbb9b58779463f88a621e387",
     "moduleDetails": [
       {
         "name": "DiscovererRegistry.withSession：reader绑定与结束时排空",
@@ -3735,13 +3859,39 @@
       }
     ],
     "path": "maps/05-discovery-and-intelligence/README.md",
-    "body": "发现器回答项目采用什么构建和包结构、有哪些 target 与源码文件。DiscovererRegistry 注册各语言生态实现，detect 并行收集结果后按 confidence 选最高匹配，全部未命中才用 Generic；detectAll 还会结合显式用户偏好处理混合项目。会话通过工厂重建有 reader 的实例，旧共享实例串行使用，退出前等待未完成检测并 assertComplete，避免取消或输入缺口被后台任务掩盖。\n\nNode、SPM、Go、JVM、Python、Rust、Dart 和自定义配置发现器静态读取清单，不执行构建系统。其输出是后续 repo/map/module 查询的输入，不是编译器或依赖求解器证明。轻量 DSL/YAML parser 与目录惯例有可见限制，例如动态构建表达式不能靠字符串形状补造目标。Generic 的语言和 target 状态会随 load 重置，跨项目复用不应泄漏上一项目判断。\n\n增强包链是另一条能力：detectProjectFrameworks 从真实依赖清单产出排序去重的 languages/frameworks/manifests；registry.resolve 按语言和框架条件筛选 pack；Guard 的 async 项目 helper 按 pack.id 合并并输出规则及判定依据。单清单缺失、不可读、损坏或超限会保守跳过，检测不到意味着没有当前证据支持对应包，不能推断项目没有该框架。增强包提供维度素材、规则与少量预处理，不执行模型，也不自动生成知识。\n\nR10 已确认：initEnhancementRegistry 首次并发调用没有 in-flight promise 合流，两个初始化可能向共享实例重复注册。同步 all/resolve/规则收集可重复；async resolveEnhancementGuardRulesForProject 的 Map 去重保护了该返回链，不能把影响夸大成所有 Guard 入口重复。Main 真实在 ServiceContainer 初始化增强包，但宿主的调用顺序不能消除库级并发缺口。\n\n架构智能从 ProjectContext presenter 与可选共享图快照组合领域、补充信息、风格和复杂度。analyzeArchitectureIntelligence 依次调用 DomainSignalDetector、ProjectInformationSupplementAnalyzer、ArchitectureStyleClassifier 和 ComplexityAnalyzer，输出带 evidence 的信号而非唯一架构结论。测试要求领域有 ProjectContext/shared-graph 来源，并明确不从语言本身推断领域；这些启发式结果适合导航与规划，不能提升成认证事实或代码合规证明。\n\n## 视图与术语\n\n本页手工图描述已核对的关系与关键分叉；F1 也承担所列调用范围的业务纵切（V0）阅读，不能推出未画出的宿主自动调度。F0 文件依赖精选由同页选择集和 TypeScript 导入图生成，不是运行时轨迹。S0/R0 只描述正文指定的 owner、状态和恢复前提。公开 API、全部文件及变更影响见阅读器的对应入口。\n\n`source` 为代码来源，`direct` 为直接绑定调用及断言，`indirect` 为经 helper/fixture 或间接行为的断言，`none` 为明确未覆盖。正文中的“宿主”指真实外层装配，不属于 Core 内部运行时。\n\n## 模块协作与恢复边界深化\n\n发现器不是一组任意可并发调用的单例。内置工厂实例能绑定本次reader并相互独立；旧第三方注册对象可能在load时写targets和language，所以withDiscovererSession按对象身份串行保护，跨registry也共享同一尾队列。取消排队者不能提前放过后继，取消运行者也必须等忽略signal的旧worker结束，这才守住投影期间的项目身份。\n\n“失败不阻塞所有生态”与“严格会话不允许读未捕获输入”属于不同层。detectWithCancellation对普通候选错误给no-match；strict入口对无reader工厂直接invalidate。Generic的目录fallback、Node的workspace拓扑和framework detector的依赖名匹配各自回答不同问题，不能用一个空结果替代另一层的完整性。\n\n增强包的部分加载也不形成持久恢复队列。Promise.allSettled仅注册fulfilled项，当前一旦非空registry再次init会返回现有集合；R10的并发重复又是独立限制。项目Guard helper的Map去重只影响返回规则，架构智能的领域/风格/复杂度则继续是输入快照上的启发式证据投影。",
+    "body": "不同语言生态的发现器会给出匹配情况和置信度。注册器据此选择发现器，生成模块与依赖线索。框架增强规则另从依赖清单选择，识别到框架也不能证明每个模块都在使用它。\n\n## 实现与调用边界\n\n发现器回答项目采用什么构建和包结构、有哪些 target 与源码文件。DiscovererRegistry 注册各语言生态实现，detect 并行收集结果后按 confidence 选最高匹配，全部未命中才用 Generic；detectAll 还会结合显式用户偏好处理混合项目。会话通过工厂重建有 reader 的实例，旧共享实例串行使用，退出前等待未完成检测并 assertComplete，避免取消或输入缺口被后台任务掩盖。\n\nNode、SPM、Go、JVM、Python、Rust、Dart 和自定义配置发现器静态读取清单，不执行构建系统。其输出是后续 repo/map/module 查询的输入，不是编译器或依赖求解器证明。轻量 DSL/YAML parser 与目录惯例有可见限制，例如动态构建表达式不能靠字符串形状补造目标。Generic 的语言和 target 状态会随 load 重置，跨项目复用不应泄漏上一项目判断。\n\n增强包链是另一条能力：detectProjectFrameworks 从真实依赖清单产出排序去重的 languages/frameworks/manifests；registry.resolve 按语言和框架条件筛选 pack；Guard 的 async 项目 helper 按 pack.id 合并并输出规则及判定依据。单清单缺失、不可读、损坏或超限会保守跳过，检测不到意味着没有当前证据支持对应包，不能推断项目没有该框架。增强包提供维度素材、规则与少量预处理，不执行模型，也不自动生成知识。\n\nR10 已确认：initEnhancementRegistry 首次并发调用没有 in-flight promise 合流，两个初始化可能向共享实例重复注册。同步 all/resolve/规则收集可重复；async resolveEnhancementGuardRulesForProject 的 Map 去重保护了该返回链，不能把影响夸大成所有 Guard 入口重复。Main 真实在 ServiceContainer 初始化增强包，但宿主的调用顺序不能消除库级并发缺口。\n\n架构智能从 ProjectContext presenter 与可选共享图快照组合领域、补充信息、风格和复杂度。analyzeArchitectureIntelligence 依次调用 DomainSignalDetector、ProjectInformationSupplementAnalyzer、ArchitectureStyleClassifier 和 ComplexityAnalyzer，输出带 evidence 的信号而非唯一架构结论。测试要求领域有 ProjectContext/shared-graph 来源，并明确不从语言本身推断领域；这些启发式结果适合导航与规划，不能提升成认证事实或代码合规证明。\n\n## 视图与术语\n\n本页手工图描述已核对的关系与关键分叉；F1 也承担所列调用范围的业务纵切（V0）阅读，不能推出未画出的宿主自动调度。F0 文件依赖精选由同页选择集和 TypeScript 导入图生成，不是运行时轨迹。S0/R0 只描述正文指定的 owner、状态和恢复前提。公开 API、全部文件及变更影响见阅读器的对应入口。\n\n`source` 为代码来源，`direct` 为直接绑定调用及断言，`indirect` 为经 helper/fixture 或间接行为的断言，`none` 为明确未覆盖。正文中的“宿主”指真实外层装配，不属于 Core 内部运行时。\n\n## 模块协作与恢复边界深化\n\n发现器不是一组任意可并发调用的单例。内置工厂实例能绑定本次reader并相互独立；旧第三方注册对象可能在load时写targets和language，所以withDiscovererSession按对象身份串行保护，跨registry也共享同一尾队列。取消排队者不能提前放过后继，取消运行者也必须等忽略signal的旧worker结束，这才守住投影期间的项目身份。\n\n“失败不阻塞所有生态”与“严格会话不允许读未捕获输入”属于不同层。detectWithCancellation对普通候选错误给no-match；strict入口对无reader工厂直接invalidate。Generic的目录fallback、Node的workspace拓扑和framework detector的依赖名匹配各自回答不同问题，不能用一个空结果替代另一层的完整性。\n\n增强包的部分加载也不形成持久恢复队列。Promise.allSettled仅注册fulfilled项，当前一旦非空registry再次init会返回现有集合；R10的并发重复又是独立限制。项目Guard helper的Map去重只影响返回规则，架构智能的领域/风格/复杂度则继续是输入快照上的启发式证据投影。",
     "freshness": "matched"
   },
   {
     "topicId": "06",
     "title": "项目上下文：从范围导航到冻结读取",
-    "question": "一次 ProjectContext 查询如何获得有来源的事实，同一批查询怎样固定输入、取消并释放资源？",
+    "question": "两次查询读到的是同一版代码吗？",
+    "compare": [
+      {
+        "id": "case-06-1",
+        "title": "文件在两次查询之间被修改了怎么办？",
+        "choices": [
+          {
+            "when": "两次独立查询",
+            "result": "后一次能看到新版本",
+            "why": "每次调用建立自己的分析会话，完成后释放。不能把两次独立结果合称为同一快照。",
+            "edge": "pc-session/pc-s8"
+          },
+          {
+            "when": "同一批查询",
+            "result": "复用已经读过的文件",
+            "why": "同一分析会话从已缓存的语法事实投影符号和调用。没有读过的输入仍可能变化。",
+            "edge": "pc-handler-facts/pch-4"
+          },
+          {
+            "when": "退出时还有请求",
+            "result": "排空已接收的操作",
+            "why": "会话停止接单，等待已经接收的请求完成，然后释放缓存。",
+            "edge": "pc-session/pc-s2"
+          }
+        ]
+      }
+    ],
     "sourcePaths": [
       "src/core/facts/fileSyntaxEvidence.ts",
       "src/domain/project-context/ProjectContextContracts.ts",
@@ -3847,6 +3997,7 @@
     "diagrams": [
       {
         "id": "pc-request",
+        "format": "sequence",
         "title": "请求规范化、派发与结果封装",
         "viewType": "F1",
         "description": "只展示接口链路；具体扫描由handler拥有。执行期取消在派发前后检查。",
@@ -4369,10 +4520,10 @@
       "config/public-api-boundary.json"
     ],
     "truthKind": "current-code",
-    "baselineCommit": "35302912ac2efaa6a1bc65fdc112a16da75d845f",
+    "baselineCommit": "84fa5b47a656e1fc4b0f93a069fc6ecd964f8cc5",
     "reviewDepth": "L3",
-    "reviewedAt": "2026-10-22",
-    "reviewOrigin": "architecture-atlas/reviews/2026-10-22-r3/semantic-review.md",
+    "reviewedAt": "2026-12-12",
+    "reviewOrigin": "plans/review-2026-12-12/ledger.md",
     "dependencySelection": [
       "src/service/project-context/ProjectContextService.ts",
       "src/service/project-context/interface/projectContext.ts",
@@ -4386,7 +4537,7 @@
       "src/core/facts/parserLanguage.ts"
     ],
     "sourceFingerprint": "ad2dce61df0ed0569e923d339c9f3321958baaa06bbf3b829f9faf36b954c234",
-    "contextFingerprint": "48c22bf0e2019d1bca41136d7635691211b6c0601a60eabefd104d80c1fde0e3",
+    "contextFingerprint": "ff49ed39488258971fd718ae368b70cbac1e6b64ea813732b9ac0700be1401fb",
     "moduleDetails": [
       {
         "name": "source-slice：有界正文和版本引用",
@@ -4756,13 +4907,45 @@
       }
     ],
     "path": "maps/06-project-context/README.md",
-    "body": "## 入口与责任\n\n宿主通过 `@alembic/core/project-context` 消费 `ProjectContext`、`withProjectContextSession` 和关系查询 factory。`ProjectContextService` 装配 space、repo、map、module、module-layers、file-flow、file-symbols、source-slice、anchor-range 九种 handler。输入是请求 kind、scope 与 payload；执行期 AbortSignal、sourceReader、analysis 在独立 context 中传入，不进入可序列化业务请求。\n\n接口层的 owner 是 `createProjectContext`：先规范化请求，再派发 handler，最后构造 envelope。请求错误转换为明确 errors 与 unavailable data；其他错误继续抛出。派发前后检查取消，没有 handler 时返回 query-unavailable。它不执行模型、终端、工具系统，也不自己发起大范围扫描；具体事实由各 handler 和共享读取会话生产。\n\n## 一次读取与一批读取\n\n普通 `ProjectContext.execute` 每次创建短生命周期 `FileAnalysisSession`，允许下一次查询看到文件修改。批量入口创建一个共享 analysis，将已接收 execute 连接到 promise tail 按顺序执行。这样一个请求的取消不会意外取消另一请求共享的在途读取；owner signal 仍可取消整批。reader identity 参与缓存隔离，不能用相同 repoId 混淆不同项目根。\n\n每次成功查询之后执行 sourceReader.assertComplete；批处理正常返回还要等 tail 排空，再检查 owner 取消与 analysis 输入闭包。调用方 catch 叶子错误并不能据此把缺失输入宣布成功。finally 标记 closed，拒绝退出后的 execute，排空后释放 analysis；失败回调保留原错误，不用后续完整性检查覆盖它。资源释放是可运行行为，不能把 session 画成只含DTO的盒子。\n\n## 引用与消费者\n\n结果包含 bounded facts、refs、nextRefs 和显式错误，供宿主逐级下钻；map/module 的公开层次与文件内部匹配范围不同。source-slice 先做路径与 realpath 检查再读取 regular file，文件 hash 绑定正文版本。严格认证由 foundation 专题补充；历史名 `withCodeGraphProjectContextSession` 当前装配内置严格后端，不启动外部进程。Main 的 CertifiedProjectFactsRuntime 实际用该入口采集，调用方负责项目范围与私有目录。\n\n关系 factory 同属公开 `/project-context`，但 `ensureIndex` 的写代际行为与 `query` 的读代际行为在专题07展开。普通实时上下文、冻结认证工件和持久源码图是不同用途，不能把同名 ref 或同一文件 hash 当成全部链路共同的授权。返回有界事实也不证明整个仓库语义完整。\n\n## 失败与阅读边界\n\n取消、无handler、非法范围、输入闭包缺口各有不同路径；图中成功 envelope 不覆盖这些分支。测试证据区分直接调用公开 session 的断言与经 createProjectContext 间接覆盖内部派发。这里引用既有测试源代码而非宣称本轮已运行产品测试；批处理一致性只在其会话和读取合同范围内成立。\n\n## 视图与术语\n\n本页手工图描述已核对的关系与关键分叉；F1 也承担所列调用范围的业务纵切（V0）阅读，不能推出未画出的宿主自动调度。F0 文件依赖精选由同页选择集和 TypeScript 导入图生成，不是运行时轨迹。S0/R0 只描述正文指定的 owner、状态和恢复前提。公开 API、全部文件及变更影响见阅读器的对应入口。\n\n`source` 为代码来源，`direct` 为直接绑定调用及断言，`indirect` 为经 helper/fixture 或间接行为的断言，`none` 为明确未覆盖。正文中的“宿主”指真实外层装配，不属于 Core 内部运行时。\n\n## 模块协作与恢复边界深化\n\n这里应按“选择器→安全文件身份→同一输入视图→事实投影→闭包总门”理解功能，而非九个handler只是层级菜单。source-slice负责范围与可选正文；file-symbols只输出紧凑声明；file-flow把同一facts对象的symbols与flow再归一为关系；anchor-range是带范围和include选项的组合查询；repo借静态发现器提供canonical partition，所有这些都由execution context把取消和reader传到底层。\n\n关键状态是读取版本，不是图中某个全局数据库。FileAnalysisSession以reader identity区分record/replay，再以完整项目和文件身份缓存读取，解析缓存键为实际facts对象。拒绝的Promise（如取消）会驱逐；正常resolve的not-found/query-unavailable结构化失败仍保留在本批输入视图。文件或权限修复后应使用新session/reader重新查询，已成功读出的facts也保持本批版本。sourceFolder只改变导航投影；AST输出返回副本，避免调用方修改range污染后续查询。路径校验先于缓存，所以非法../别名不能蹭已有合法缓存。\n\n普通live查询允许带warning的部分输出。组合后端遗漏flow时，Core保留已验证模块语法并明确调用观察不可用；这与严格认证拒绝未完整输入不是矛盾，而是不同消费合同。真正闭包总门在service及批处理正常返回后调用reader.assertComplete，阻止repo/space某层catch把回放缺口降成空项目。回调失败则保留原错误，不用闭包检查覆盖它；无论哪条路径都先关闭新请求、排空已接受工作，再释放分析资源。\n\n恢复责任归输入或后端owner。Core没有后台重试，也不自动修复非法scope、不重写旧ref、不替调用者重新捕获认证工件。本文测试引用是源代码断言证据，具体新运行结果仍由独立验证回执负责。",
+    "body": "查看一个文件的符号后，往往还要追踪它的调用。独立查询会重新读取源码。同一批查询可共享已经读过的内容，减少文件在中途修改造成的矛盾。完整冻结与重放另见专题 08。\n\n## 入口与责任\n\n宿主通过 `@alembic/core/project-context` 消费 `ProjectContext`、`withProjectContextSession` 和关系查询 factory。`ProjectContextService` 装配 space、repo、map、module、module-layers、file-flow、file-symbols、source-slice、anchor-range 九种 handler。输入是请求 kind、scope 与 payload；执行期 AbortSignal、sourceReader、analysis 在独立 context 中传入，不进入可序列化业务请求。\n\n接口层的 owner 是 `createProjectContext`：先规范化请求，再派发 handler，最后构造 envelope。请求错误转换为明确 errors 与 unavailable data；其他错误继续抛出。派发前后检查取消，没有 handler 时返回 query-unavailable。它不执行模型、终端、工具系统，也不自己发起大范围扫描；具体事实由各 handler 和共享读取会话生产。\n\n## 一次读取与一批读取\n\n普通 `ProjectContext.execute` 每次创建短生命周期 `FileAnalysisSession`，允许下一次查询看到文件修改。批量入口创建一个共享 analysis，将已接收 execute 连接到 promise tail 按顺序执行。这样一个请求的取消不会意外取消另一请求共享的在途读取；owner signal 仍可取消整批。reader identity 参与缓存隔离，不能用相同 repoId 混淆不同项目根。\n\n每次成功查询之后执行 sourceReader.assertComplete；批处理正常返回还要等 tail 排空，再检查 owner 取消与 analysis 输入闭包。调用方 catch 叶子错误并不能据此把缺失输入宣布成功。finally 标记 closed，拒绝退出后的 execute，排空后释放 analysis；失败回调保留原错误，不用后续完整性检查覆盖它。资源释放是可运行行为，不能把 session 画成只含DTO的盒子。\n\n## 引用与消费者\n\n结果包含 bounded facts、refs、nextRefs 和显式错误，供宿主逐级下钻；map/module 的公开层次与文件内部匹配范围不同。source-slice 先做路径与 realpath 检查再读取 regular file，文件 hash 绑定正文版本。严格认证由 foundation 专题补充；历史名 `withCodeGraphProjectContextSession` 当前装配内置严格后端，不启动外部进程。Main 的 CertifiedProjectFactsRuntime 实际用该入口采集，调用方负责项目范围与私有目录。\n\n关系 factory 同属公开 `/project-context`，但 `ensureIndex` 的写代际行为与 `query` 的读代际行为在专题07展开。普通实时上下文、冻结认证工件和持久源码图是不同用途，不能把同名 ref 或同一文件 hash 当成全部链路共同的授权。返回有界事实也不证明整个仓库语义完整。\n\n## 失败与阅读边界\n\n取消、无handler、非法范围、输入闭包缺口各有不同路径；图中成功 envelope 不覆盖这些分支。测试证据区分直接调用公开 session 的断言与经 createProjectContext 间接覆盖内部派发。这里引用既有测试源代码而非宣称本轮已运行产品测试；批处理一致性只在其会话和读取合同范围内成立。\n\n## 视图与术语\n\n本页手工图描述已核对的关系与关键分叉；F1 也承担所列调用范围的业务纵切（V0）阅读，不能推出未画出的宿主自动调度。F0 文件依赖精选由同页选择集和 TypeScript 导入图生成，不是运行时轨迹。S0/R0 只描述正文指定的 owner、状态和恢复前提。公开 API、全部文件及变更影响见阅读器的对应入口。\n\n`source` 为代码来源，`direct` 为直接绑定调用及断言，`indirect` 为经 helper/fixture 或间接行为的断言，`none` 为明确未覆盖。正文中的“宿主”指真实外层装配，不属于 Core 内部运行时。\n\n## 模块协作与恢复边界深化\n\n这里应按“选择器→安全文件身份→同一输入视图→事实投影→闭包总门”理解功能，而非九个handler只是层级菜单。source-slice负责范围与可选正文；file-symbols只输出紧凑声明；file-flow把同一facts对象的symbols与flow再归一为关系；anchor-range是带范围和include选项的组合查询；repo借静态发现器提供canonical partition，所有这些都由execution context把取消和reader传到底层。\n\n关键状态是读取版本，不是图中某个全局数据库。FileAnalysisSession以reader identity区分record/replay，再以完整项目和文件身份缓存读取，解析缓存键为实际facts对象。拒绝的Promise（如取消）会驱逐；正常resolve的not-found/query-unavailable结构化失败仍保留在本批输入视图。文件或权限修复后应使用新session/reader重新查询，已成功读出的facts也保持本批版本。sourceFolder只改变导航投影；AST输出返回副本，避免调用方修改range污染后续查询。路径校验先于缓存，所以非法../别名不能蹭已有合法缓存。\n\n普通live查询允许带warning的部分输出。组合后端遗漏flow时，Core保留已验证模块语法并明确调用观察不可用；这与严格认证拒绝未完整输入不是矛盾，而是不同消费合同。真正闭包总门在service及批处理正常返回后调用reader.assertComplete，阻止repo/space某层catch把回放缺口降成空项目。回调失败则保留原错误，不用闭包检查覆盖它；无论哪条路径都先关闭新请求、排空已接受工作，再释放分析资源。\n\n恢复责任归输入或后端owner。Core没有后台重试，也不自动修复非法scope、不重写旧ref、不替调用者重新捕获认证工件。本文测试引用是源代码断言证据，具体新运行结果仍由独立验证回执负责。",
     "freshness": "matched"
   },
   {
     "topicId": "07",
     "title": "源码图：代际构建、关系查询与新鲜度",
-    "question": "源码变化后哪部分事实可继承，何时必须重建，引用何时还能带回正文？",
+    "question": "文件已经改了，旧关系还能用吗？",
+    "compare": [
+      {
+        "id": "case-07-1",
+        "title": "启动检查发现了什么？",
+        "choices": [
+          {
+            "when": "没有旧快照",
+            "result": "建立完整索引",
+            "why": "没有复用基础，需要先收集文件、分析符号并链接关系。",
+            "edge": "sg-refresh/sg-r2"
+          },
+          {
+            "when": "有改动或待处理文件",
+            "result": "请求增量更新",
+            "why": "传入变化与删除清单。若索引身份已经改变，实际构建仍可能转为全量。",
+            "edge": "sg-refresh/sg-r3"
+          },
+          {
+            "when": "没有变化",
+            "result": "沿用现有代际",
+            "why": "新鲜度检查确认没有待处理变化后，返回 fresh-noop。",
+            "edge": "sg-refresh/sg-r5"
+          },
+          {
+            "when": "查询旧引用，正文已改",
+            "result": "不给出旧范围的正文",
+            "why": "引用仍能标明索引身份。只有当前内容匹配且范围有效，才可以附上正文。",
+            "edge": "sg-evidence/sg-e4"
+          }
+        ]
+      }
+    ],
     "sourcePaths": [
       "resources/codegraph/native-worker.mjs",
       "src/domain/source-graph/SourceGraphContracts.ts",
@@ -5475,10 +5658,10 @@
       "config/public-api-boundary.json"
     ],
     "truthKind": "current-code",
-    "baselineCommit": "35302912ac2efaa6a1bc65fdc112a16da75d845f",
+    "baselineCommit": "84fa5b47a656e1fc4b0f93a069fc6ecd964f8cc5",
     "reviewDepth": "L3",
-    "reviewedAt": "2026-10-22",
-    "reviewOrigin": "architecture-atlas/reviews/2026-10-22-r3/semantic-review.md",
+    "reviewedAt": "2026-12-12",
+    "reviewOrigin": "plans/review-2026-12-12/ledger.md",
     "dependencySelection": [
       "src/service/project-context/relations/ProjectRelations.ts",
       "src/service/source-graph/SourceGraphIndexer.ts",
@@ -5492,7 +5675,7 @@
       "src/project-context.ts"
     ],
     "sourceFingerprint": "af94628f509fa7de22a449a055d93b5e8f08ae60918314d669d661985a8b7740",
-    "contextFingerprint": "347461ddb8656a8c7cf6f91f506efa68856c1bc259ad33b22d1dad832b0f4642",
+    "contextFingerprint": "278b33d00d7d7040291778bc8445c315527dc4568fb59f9f546cb654bba857bc",
     "moduleDetails": [
       {
         "name": "SourceGraphIndexer：完整与增量代际owner",
@@ -5994,13 +6177,39 @@
       }
     ],
     "path": "maps/07-source-graph/README.md",
-    "body": "## 公开接缝与内部 owner\n\n公开 `/project-context` 的 `createProjectRelations` 消费注入的 SourceGraphRepositoryImpl；`openProjectRelationsStore` 则在宿主指定路径打开独立 source-index SQLite，并返回 relations 与 close。宿主负责目录选择和关闭。这里没有独立 `/source-graph` package export；内部 SourceGraphIndexer、Lifecycle 和 QueryService 共同实现能力，图中内部类不能被误读成另一个公开子路径。\n\n`ensureIndex` 是显式写入口，`query` 读取最新代际，查询不偷偷重建。Plugin 的 ProjectIndexRelations 真实调用 ensureIndex 后 query，允许30秒复用。Core按项目根合并并发追赶，只有成功状态进入 ensured 缓存；maxAgeMs是调用方主动允许的旧代复用，不是实时源码仍未变化的证明。evidence查询可以没有索引，它读取当前正文并核对引用。\n\n## 构建与持久化\n\n生命周期先 inspectFreshness：没有snapshot走full；stale、pending或变化文件走incremental；否则fresh-noop。Indexer规范选项、枚举文件、取内容hash、分析symbols/imports/exports/calls，再通过linkFile连接文件和符号。代际身份包含分析引擎及预算等条件；身份改变时即使源码相同仍全量重建，防止把新身份盖在旧事实之上。\n\n增量不仅重算改动文件。导入目标内容变化会沿 importer/re-export 关系重连；新增、删除或模块配置变化会让所有参与模块解析的文件重新链接。外部CodeGraph边每代重新导入，不能从旧代沿用。外部引擎缺失、超时或失败只记录补边缺口；取消继续上抛，不能当作普通降级。保留文件的解析缺口从持久parseErrors重建，不因本轮未解析它们而假装fresh。\n\nrepository.replaceGeneration在一个同步SQLite事务中写代际、删除旧图、批量写文件/符号/边、刷新统计并读回。事务中不await，失败回滚，避免发布半图；取消检查发生在发布前。读回记录和统计支撑构建结果，但不能弥补上游提取器漏报。\n\n## 查询、引用与恢复\n\nQueryService支持search、callers、callees、relations、impact和受影响测试。certain表示自有证据，trusted包含惯例或外部来源，candidate通常不进入默认确定查询。ProjectRelations将内部节点投影为协议符号与ref，按请求限制结果数量。evidence重新读取文件，比较ref hash与当前内容；仅current且范围有效时返回最多200行正文。旧引用不因重建而自动改写，使用者应再次查询得到新ref。\n\n## 已知限制\n\nR06已确认：SourceGraphFileAnalyzer检查flow是否存在及unavailableReason，却未把callSitesComplete=false转为partial；调用提取失败可能留下parsed、空calls且无诊断。图中不能把indexed/ready解释为调用图必然完整。没有确定性test edge时验证计划仍是unknown。这里的恢复是显式追索引与重新查询，既有测试案例只支持所列场景，不证明所有语言和启发式链接都等同编译器解析。\n\n## 视图与术语\n\n本页手工图描述已核对的关系与关键分叉；F1 也承担所列调用范围的业务纵切（V0）阅读，不能推出未画出的宿主自动调度。F0 文件依赖精选由同页选择集和 TypeScript 导入图生成，不是运行时轨迹。S0/R0 只描述正文指定的 owner、状态和恢复前提。公开 API、全部文件及变更影响见阅读器的对应入口。\n\n`source` 为代码来源，`direct` 为直接绑定调用及断言，`indirect` 为经 helper/fixture 或间接行为的断言，`none` 为明确未覆盖。正文中的“宿主”指真实外层装配，不属于 Core 内部运行时。\n\n## 模块协作与恢复边界深化\n\n索引有三个独立坐标：文件解析状态、整代ready/freshness、单次引用正文是否可验证。它们不能合并成一个绿灯。未超过文件大小门的文档/config进入inventoryOnly，不要求符号图；缺解析器的源码记录unsupported-language提示，但policy.blocksReady=false，所以单独这一缺口不会使代际不ready。真正阻塞的是受支持源码的失败/超解析预算，以及入库文件超过文件大小门。大小检查发生在readFile之后，所以不是I/O硬预算。partial代际仍可返回某个已按hash核对的文件正文；stale或unavailable则剥离正文，包括本轮先前已生成的section。\n\n增量的可继承单位也不只是“文件字节没变”。符号边依赖目标声明和模块配置：直接importer与re-export闭包可能重连，文件集合或别名配置变化会扩大重连范围；本代未重新解析的缺口从parseErrors复原，不能因本轮diagnostics为空就洗成fresh。外部CodeGraph边每代重新获取，失败只退到自有边，取消则整次拒绝发布。外部ready与支持语言完整性因此不是一回事。\n\n恢复是显式生命周期操作。query不修持久代际；查询发现漂移只改变响应context。没有代际时返回build_source_graph提示；宿主调用ensureIndex后再询问。maxAgeMs允许一段时间复用旧代，因此成功追赶结果只是当时快照。依赖目标在构建过程中二次变化时readPreservedFacts拒绝作为链接目标，下一轮新鲜度检查再触发重连。\n\nR06是这套分类中已经确认的例外：提取器的callSitesComplete=false尚未进入SourceGraphFileAnalyzer缺口判定。Atlas保留它为当前限制，不用其他partial正例替代反例，也不宣称本轮已修复。",
+    "body": "源码图把同一轮解析的文件、符号和连线保存为一代。查图可以知道上次建立的关系，展示引用正文还要确认磁盘内容与那一代一致。启动时的追赶操作才决定是否构建新的一代。\n\n## 公开接缝与内部 owner\n\n公开 `/project-context` 的 `createProjectRelations` 消费注入的 SourceGraphRepositoryImpl；`openProjectRelationsStore` 则在宿主指定路径打开独立 source-index SQLite，并返回 relations 与 close。宿主负责目录选择和关闭。这里没有独立 `/source-graph` package export；内部 SourceGraphIndexer、Lifecycle 和 QueryService 共同实现能力，图中内部类不能被误读成另一个公开子路径。\n\n`ensureIndex` 是显式写入口，`query` 读取最新代际，查询不偷偷重建。Plugin 的 ProjectIndexRelations 真实调用 ensureIndex 后 query，允许30秒复用。Core按项目根合并并发追赶，只有成功状态进入 ensured 缓存；maxAgeMs是调用方主动允许的旧代复用，不是实时源码仍未变化的证明。evidence查询可以没有索引，它读取当前正文并核对引用。\n\n## 构建与持久化\n\n生命周期先 inspectFreshness：没有snapshot走full；stale、pending或变化文件走incremental；否则fresh-noop。Indexer规范选项、枚举文件、取内容hash、分析symbols/imports/exports/calls，再通过linkFile连接文件和符号。代际身份包含分析引擎及预算等条件；身份改变时即使源码相同仍全量重建，防止把新身份盖在旧事实之上。\n\n增量不仅重算改动文件。导入目标内容变化会沿 importer/re-export 关系重连；新增、删除或模块配置变化会让所有参与模块解析的文件重新链接。外部CodeGraph边每代重新导入，不能从旧代沿用。外部引擎缺失、超时或失败只记录补边缺口；取消继续上抛，不能当作普通降级。保留文件的解析缺口从持久parseErrors重建，不因本轮未解析它们而假装fresh。\n\nrepository.replaceGeneration在一个同步SQLite事务中写代际、删除旧图、批量写文件/符号/边、刷新统计并读回。事务中不await，失败回滚，避免发布半图；取消检查发生在发布前。读回记录和统计支撑构建结果，但不能弥补上游提取器漏报。\n\n## 查询、引用与恢复\n\nQueryService支持search、callers、callees、relations、impact和受影响测试。certain表示自有证据，trusted包含惯例或外部来源，candidate通常不进入默认确定查询。ProjectRelations将内部节点投影为协议符号与ref，按请求限制结果数量。evidence重新读取文件，比较ref hash与当前内容；仅current且范围有效时返回最多200行正文。旧引用不因重建而自动改写，使用者应再次查询得到新ref。\n\n## 已知限制\n\nR06已确认：SourceGraphFileAnalyzer检查flow是否存在及unavailableReason，却未把callSitesComplete=false转为partial；调用提取失败可能留下parsed、空calls且无诊断。图中不能把indexed/ready解释为调用图必然完整。没有确定性test edge时验证计划仍是unknown。这里的恢复是显式追索引与重新查询，既有测试案例只支持所列场景，不证明所有语言和启发式链接都等同编译器解析。\n\n## 视图与术语\n\n本页手工图描述已核对的关系与关键分叉；F1 也承担所列调用范围的业务纵切（V0）阅读，不能推出未画出的宿主自动调度。F0 文件依赖精选由同页选择集和 TypeScript 导入图生成，不是运行时轨迹。S0/R0 只描述正文指定的 owner、状态和恢复前提。公开 API、全部文件及变更影响见阅读器的对应入口。\n\n`source` 为代码来源，`direct` 为直接绑定调用及断言，`indirect` 为经 helper/fixture 或间接行为的断言，`none` 为明确未覆盖。正文中的“宿主”指真实外层装配，不属于 Core 内部运行时。\n\n## 模块协作与恢复边界深化\n\n索引有三个独立坐标：文件解析状态、整代ready/freshness、单次引用正文是否可验证。它们不能合并成一个绿灯。未超过文件大小门的文档/config进入inventoryOnly，不要求符号图；缺解析器的源码记录unsupported-language提示，但policy.blocksReady=false，所以单独这一缺口不会使代际不ready。真正阻塞的是受支持源码的失败/超解析预算，以及入库文件超过文件大小门。大小检查发生在readFile之后，所以不是I/O硬预算。partial代际仍可返回某个已按hash核对的文件正文；stale或unavailable则剥离正文，包括本轮先前已生成的section。\n\n增量的可继承单位也不只是“文件字节没变”。符号边依赖目标声明和模块配置：直接importer与re-export闭包可能重连，文件集合或别名配置变化会扩大重连范围；本代未重新解析的缺口从parseErrors复原，不能因本轮diagnostics为空就洗成fresh。外部CodeGraph边每代重新获取，失败只退到自有边，取消则整次拒绝发布。外部ready与支持语言完整性因此不是一回事。\n\n恢复是显式生命周期操作。query不修持久代际；查询发现漂移只改变响应context。没有代际时返回build_source_graph提示；宿主调用ensureIndex后再询问。maxAgeMs允许一段时间复用旧代，因此成功追赶结果只是当时快照。依赖目标在构建过程中二次变化时readPreservedFacts拒绝作为链接目标，下一轮新鲜度检查再触发重连。\n\nR06是这套分类中已经确认的例外：提取器的callSitesComplete=false尚未进入SourceGraphFileAnalyzer缺口判定。Atlas保留它为当前限制，不用其他partial正例替代反例，也不宣称本轮已修复。",
     "freshness": "matched"
   },
   {
     "topicId": "08",
     "title": "认证项目事实",
-    "question": "冻结输入、readiness、不可变工件和消费者回执怎样互相绑定？",
+    "question": "换一个进程，怎样确认看到的是同一批事实？",
+    "compare": [
+      {
+        "id": "case-08-1",
+        "title": "捕获和重开分别会在哪里停下？",
+        "choices": [
+          {
+            "when": "输入稳定",
+            "result": "校验冻结工件",
+            "why": "通过结束时的源码检查后，构造工件并校验其结构与身份。",
+            "edge": "certified-capture-freeze/fence-artifact"
+          },
+          {
+            "when": "读取期间源码变化",
+            "result": "拒绝这次捕获",
+            "why": "输入前后不一致时抛出漂移错误。应重新捕获，避免把混合版本交给评审。",
+            "edge": "certified-capture-freeze/capture-drift-reject"
+          },
+          {
+            "when": "另一轮要求接手",
+            "result": "拒绝跨轮复用",
+            "why": "已有租约绑定了其他 runId，不能凭相同的准备记录接手。",
+            "edge": "foundation-lease-state-and-replay/LEASE-5"
+          }
+        ]
+      }
+    ],
     "sourcePaths": [
       "src/projectContextFoundation.ts",
       "src/service/project-context/foundation/canonical.ts",
@@ -6492,10 +6701,10 @@
       "config/public-api-boundary.json"
     ],
     "truthKind": "current-code",
-    "baselineCommit": "35302912ac2efaa6a1bc65fdc112a16da75d845f",
+    "baselineCommit": "84fa5b47a656e1fc4b0f93a069fc6ecd964f8cc5",
     "reviewDepth": "L3",
-    "reviewedAt": "2026-10-22",
-    "reviewOrigin": "architecture-atlas/reviews/2026-10-22-r3/semantic-review.md",
+    "reviewedAt": "2026-12-12",
+    "reviewOrigin": "plans/review-2026-12-12/ledger.md",
     "dependencySelection": [
       "src/projectContextFoundation.ts",
       "src/service/project-context/foundation/capture.ts",
@@ -6509,7 +6718,7 @@
       "src/service/project-context/foundation/scope.ts"
     ],
     "sourceFingerprint": "d4683ef1673a20d189799a7a1e20fb844beb84abd5a7bdd640563435296890c8",
-    "contextFingerprint": "67b21ff0a1c4e3950bfcb41ab5cfbd4688c0c7e871043c39240a375f56a8c58c",
+    "contextFingerprint": "e32dd719e09fd92eccc1054f351dab594006602ed3874195b5ef800a84576f3a",
     "moduleDetails": [
       {
         "name": "Scope manifest与runtime root绑定",
@@ -6973,13 +7182,33 @@
       }
     ],
     "path": "maps/08-certified-project-facts/README.md",
-    "body": "认证入口是 ./project-context-foundation 的 captureCertifiedProjectFactsV2。它先从调用输入取得脱离可变访问器的 scope/requestMatrix 快照，校验已接受 scope、源码绑定和矩阵身份，再进入内部 capture。V1 兼容路径与严格 V2 分开，不能只向旧对象追加字段便获得严格权限。核心输入包括 repository 库存、detail policy、请求计划和宿主端口；Core 负责守恒与身份规则，真实源码读取、Git 快照证明和分析会话由 host ports 接入。\n\n捕获先枚举并读取库存，构建 inventory/detail 与字节 chunks；recording reader 记录请求实际依赖的目录、stat、realpath、配置及负读取。请求执行后 assertComplete，重新观察支持输入与源码终态，漂移即拒绝当前捕获。闭包冻结时记录这轮输出的 replayOutputHash，不在每次 capture 内额外重放一遍；离线 replay 能独立核验，但这个能力不能被写成每次生产捕获已执行第二轮分析。\n\nfactsContentHash、source revision vector、manifest、artifactId 和 certificationBindingHash 按非循环顺序形成。readiness 核对库存、细节、请求、owner 和依赖观察守恒；V2 再核对矩阵实际结果。语言×parser×owner 的代表请求不是每文件每调用的语义证明，缺能力和不适用要保留类型化结果，不能用成功总数掩盖空白。\n\nFileCertifiedProjectFactsStore 仅接受通过 readiness 的工件。chunks、artifact、认证与 store receipt 内容寻址保存；临时文件 fsync、无覆盖发布、目录 fsync、回读支撑耐久性。同字节 replay 可恢复中断，碰撞字节拒绝。preparation 与 run lease 把一次准备绑定到一个 run；同 run 可以 resume，另一个 run 冲突，完成态不会被误写成新租约。\n\n消费端先 acquireRunLease 和 open，重新校验工件与 certification，然后把 deepFreeze 的 artifact 交给真实 adapter.project，计算 payload hash 并生成 projection receipt。该链不回流 live ProjectContext，也不扫描当前源码补缺字段。Main 的 CertifiedProjectFactsRuntime 确实调用 capture V2、store.open 和 reopenWithAdapter，外层负责实际 adapter 与结束 lease。测试覆盖离线重放、输入漂移拒绝、不可变发布中断重放和投影不改基础认证；这些具体断言不等于所有宿主集成或真实新一次生产运行已经通过。\n\n## 视图与术语\n\n本页手工图描述已核对的关系与关键分叉；F1 也承担所列调用范围的业务纵切（V0）阅读，不能推出未画出的宿主自动调度。F0 文件依赖精选由同页选择集和 TypeScript 导入图生成，不是运行时轨迹。S0/R0 只描述正文指定的 owner、状态和恢复前提。公开 API、全部文件及变更影响见阅读器的对应入口。\n\n`source` 为代码来源，`direct` 为直接绑定调用及断言，`indirect` 为经 helper/fixture 或间接行为的断言，`none` 为明确未覆盖。正文中的“宿主”指真实外层装配，不属于 Core 内部运行时。\n\n## 模块协作与恢复边界深化\n\nartifact、certification、preparation和run lease不是四个可以互换的ID。artifact表达内容地址；相同内容可携带不同accepted配置形成不同certificationBinding；preparation是一次消费准备的opaque身份；run lease只绑定这份preparation。故同工件允许创建另一份preparation，但不能在原preparation上悄悄换run或认证绑定。\n\n存储的恢复语义要按发布阶段读：hardlink之前只可能有temp，之后可能有final而receipt尚缺。重新put不是覆盖写，而是逐项比较同字节并补齐剩余链；碰撞会保留旧final并拒绝。lease completion使用atomic rename，崩溃后同身份重试看见completed就返回completed，不要求再执行一次adapter。这里所有重放均由显式调用触发，无后台自动恢复器。\n\nConsumerPort取得lease之后才open和project，adapter异常不会回退成live ProjectContext，也不自动complete租约。requestMatrix/readiness解决的是已接受输入与请求结果守恒，不替代adapter真实成功或用户生产验收；frozen file/page和inputClosure都只读取工件已有字节，缺输入时必须停止。",
+    "body": "严格分析要让后续评审能核对当时的输入。捕获阶段记录读取内容并在结束前重查变化，生成带身份的工件。消费者凭绑定重开，租约再约束谁能在这一轮使用它。\n\n## 实现与调用边界\n\n认证入口是 ./project-context-foundation 的 captureCertifiedProjectFactsV2。它先从调用输入取得脱离可变访问器的 scope/requestMatrix 快照，校验已接受 scope、源码绑定和矩阵身份，再进入内部 capture。V1 兼容路径与严格 V2 分开，不能只向旧对象追加字段便获得严格权限。核心输入包括 repository 库存、detail policy、请求计划和宿主端口；Core 负责守恒与身份规则，真实源码读取、Git 快照证明和分析会话由 host ports 接入。\n\n捕获先枚举并读取库存，构建 inventory/detail 与字节 chunks；recording reader 记录请求实际依赖的目录、stat、realpath、配置及负读取。请求执行后 assertComplete，重新观察支持输入与源码终态，漂移即拒绝当前捕获。闭包冻结时记录这轮输出的 replayOutputHash，不在每次 capture 内额外重放一遍；离线 replay 能独立核验，但这个能力不能被写成每次生产捕获已执行第二轮分析。\n\nfactsContentHash、source revision vector、manifest、artifactId 和 certificationBindingHash 按非循环顺序形成。readiness 核对库存、细节、请求、owner 和依赖观察守恒；V2 再核对矩阵实际结果。语言×parser×owner 的代表请求不是每文件每调用的语义证明，缺能力和不适用要保留类型化结果，不能用成功总数掩盖空白。\n\nFileCertifiedProjectFactsStore 仅接受通过 readiness 的工件。chunks、artifact、认证与 store receipt 内容寻址保存；临时文件 fsync、无覆盖发布、目录 fsync、回读支撑耐久性。同字节 replay 可恢复中断，碰撞字节拒绝。preparation 与 run lease 把一次准备绑定到一个 run；同 run 可以 resume，另一个 run 冲突，完成态不会被误写成新租约。\n\n消费端先 acquireRunLease 和 open，重新校验工件与 certification，然后把 deepFreeze 的 artifact 交给真实 adapter.project，计算 payload hash 并生成 projection receipt。该链不回流 live ProjectContext，也不扫描当前源码补缺字段。Main 的 CertifiedProjectFactsRuntime 确实调用 capture V2、store.open 和 reopenWithAdapter，外层负责实际 adapter 与结束 lease。测试覆盖离线重放、输入漂移拒绝、不可变发布中断重放和投影不改基础认证；这些具体断言不等于所有宿主集成或真实新一次生产运行已经通过。\n\n## 视图与术语\n\n本页手工图描述已核对的关系与关键分叉；F1 也承担所列调用范围的业务纵切（V0）阅读，不能推出未画出的宿主自动调度。F0 文件依赖精选由同页选择集和 TypeScript 导入图生成，不是运行时轨迹。S0/R0 只描述正文指定的 owner、状态和恢复前提。公开 API、全部文件及变更影响见阅读器的对应入口。\n\n`source` 为代码来源，`direct` 为直接绑定调用及断言，`indirect` 为经 helper/fixture 或间接行为的断言，`none` 为明确未覆盖。正文中的“宿主”指真实外层装配，不属于 Core 内部运行时。\n\n## 模块协作与恢复边界深化\n\nartifact、certification、preparation和run lease不是四个可以互换的ID。artifact表达内容地址；相同内容可携带不同accepted配置形成不同certificationBinding；preparation是一次消费准备的opaque身份；run lease只绑定这份preparation。故同工件允许创建另一份preparation，但不能在原preparation上悄悄换run或认证绑定。\n\n存储的恢复语义要按发布阶段读：hardlink之前只可能有temp，之后可能有final而receipt尚缺。重新put不是覆盖写，而是逐项比较同字节并补齐剩余链；碰撞会保留旧final并拒绝。lease completion使用atomic rename，崩溃后同身份重试看见completed就返回completed，不要求再执行一次adapter。这里所有重放均由显式调用触发，无后台自动恢复器。\n\nConsumerPort取得lease之后才open和project，adapter异常不会回退成live ProjectContext，也不自动complete租约。requestMatrix/readiness解决的是已接受输入与请求结果守恒，不替代adapter真实成功或用户生产验收；frozen file/page和inputClosure都只读取工件已有字节，缺输入时必须停止。",
     "freshness": "matched"
   },
   {
     "topicId": "09",
     "title": "计划、宿主任务与可恢复工作流",
-    "question": "Core怎样把项目事实变成宿主可执行任务，并保存会话与恢复点，哪些结果仅是建议？",
+    "question": "分析结束后，什么时候可以清掉恢复点？",
+    "compare": [
+      {
+        "id": "case-09-1",
+        "title": "已经产生分析结果，可以清理了吗？",
+        "choices": [
+          {
+            "when": "快照和报告均已保存",
+            "result": "清理本会话的检查点",
+            "why": "确认两份结果后才进入清理分支。其他会话的恢复点仍然保留。",
+            "edge": "hw-checkpoints/hw-c3"
+          },
+          {
+            "when": "任一项失败或跳过",
+            "result": "保留检查点",
+            "why": "记录结果尚未完整保存的诊断。下次应先检查两份保存结果。",
+            "edge": "hw-checkpoints/hw-c4"
+          }
+        ]
+      }
+    ],
     "sourcePaths": [
       "src/repository/bootstrap/BootstrapRepository.ts",
       "src/repository/bootstrap/GenerateRepository.ts",
@@ -7228,6 +7457,7 @@
       },
       {
         "id": "hw-session",
+        "format": "sequence",
         "title": "维度完成到会话恢复",
         "viewType": "S0",
         "description": "这是单manager正常保存链；R11说明多manager交错写入仍可丢更新。",
@@ -7945,10 +8175,10 @@
       "config/public-api-boundary.json"
     ],
     "truthKind": "current-code",
-    "baselineCommit": "35302912ac2efaa6a1bc65fdc112a16da75d845f",
+    "baselineCommit": "84fa5b47a656e1fc4b0f93a069fc6ecd964f8cc5",
     "reviewDepth": "L3",
-    "reviewedAt": "2026-10-23",
-    "reviewOrigin": "architecture-atlas/implementation-2026-10-23/semantic-review.md",
+    "reviewedAt": "2026-12-12",
+    "reviewOrigin": "plans/review-2026-12-12/ledger.md",
     "dependencySelection": [
       "src/workflows/surfaces/host-agent/briefing/HostAgentAnalysisPacketBuilder.ts",
       "src/workflows/surfaces/host-agent/session/GenerateSession.ts",
@@ -7962,7 +8192,7 @@
       "src/workflows/surfaces/host-agent/briefing/analysis-packet/ProjectContextNormalize.ts"
     ],
     "sourceFingerprint": "db719b098cca274fecc3f690b6c2ae879ecab1d70659eba098752b29a3893bdb",
-    "contextFingerprint": "f94d78ab03b1bde981e939454bce7933a1ae9e860ae8ebd3ec3b5d66e66c300a",
+    "contextFingerprint": "538940d7f036deefb3283bc8e5e28eeb71ee450f5ac8d7ee640af68b746d03ff",
     "moduleDetails": [
       {
         "name": "计划事实采集：scope、partition与独立预算",
@@ -8435,13 +8665,63 @@
       }
     ],
     "path": "maps/09-planning-host-workflows/README.md",
-    "body": "## 两条路线与真实边界\n\n本专题连接计划事实、普通host-agent任务和工作流持久化。严格生产的完整分母、独立评审与authority另见专题15；普通维度target、quality score、coverage grade与CompletenessCritic均为建议，不能替代严格生产授权。Core提供可运行的采集、投影、会话、覆盖账本和保存逻辑；模型调用、工具执行、MCP、文件投递与外层调度仍归宿主。\n\ncollectPlanProjectContext在同一个ProjectContext session中采集space→repo→map，再按配置选少量文件细节。模块seed来自repo的canonical partition；maxFiles只限制扫描库存，不能用它偷偷截断模块划分。收集回执分别记录截断、过滤、缺口与来源。full与incremental计划由buildGenerateWorkflowPlanParts汇合，full-reset的清理根和扫描根不同；ProjectScope成员源码根不能成为误删清理目标。\n\n## 面向宿主的任务投影\n\nHostAgentAnalysisPacketBuilder消费presenter input和维度清单，归一事实、收集候选refs、按maxUnits投影units，再聚合requiredReadSet、structuralEvidenceRefs与progressSeed。稳定键包括scope、文件、符号和范围；shortAlias只用于展示搜索。遗漏通过budget表达，不把提示预算当全事实分母。MissionBriefing提供技术栈、维度SOP与submission contract，旧snapshot没有的数据保持空值，不生成假调用图。\n\nMain的ProjectContextWorkflowFacts真实把同一presenterInput交给briefing与packet两个builder。两个产物并列服务宿主，Core中没有一条“briefing必然执行agent”的调用。图只展示实际builder调用，宿主编排在consumer证据中说明。\n\n## 会话、落盘与恢复\n\nGenerateSessionManager按项目管理阻塞lease，创建前重读存储并拒绝未过期同项目session；session维护维度报告、候选提交和跨维度hint。markDimensionComplete拒绝未知维度，写入sessionStore、提取负空间信号并计算质量，再触发onChange。配置dataRoot时manager将完整快照写临时文件再rename至active-sessions.json；未配置存储时是内存会话。重启后恢复同一session id和报告。\n\nR11已确认：两个manager持有同一session时，普通onChange写前不重新加载磁盘、无revision CAS或共享写锁；顺序交错更新也可能丢另一manager已完成维度。rename仅避免半写，不解决丢更新。既有“createSession触发reload后再写”测试不能证明普通onChange多writer安全，当前Atlas保留此限制，不修复产品。\n\n最终persistWorkflowResult先保存snapshot，再写report。只有snapshot=saved且report非null时才清理当前session的DimensionCheckpoint；失败或跳过保留检查点并记录重试诊断，其他session不受影响。它不是跨SQLite/JSON/检查点的一次事务，因此恢复者须检查每项实际结果后重试。CoverageLedgerAdvisor和CompletenessCritic仍返回建议，不自动派工、不阻止完成，也不授权发布。\n\n## 视图与术语\n\n本页手工图描述已核对的关系与关键分叉；F1 也承担所列调用范围的业务纵切（V0）阅读，不能推出未画出的宿主自动调度。F0 文件依赖精选由同页选择集和 TypeScript 导入图生成，不是运行时轨迹。S0/R0 只描述正文指定的 owner、状态和恢复前提。公开 API、全部文件及变更影响见阅读器的对应入口。\n\n`source` 为代码来源，`direct` 为直接绑定调用及断言，`indirect` 为经 helper/fixture 或间接行为的断言，`none` 为明确未覆盖。正文中的“宿主”指真实外层装配，不属于 Core 内部运行时。\n\n## 模块协作与恢复边界深化\n\n计划对象表达将要做什么，不能替代已经扫描或清理的结果。full与incremental两个公开wrapper都会调用buildGenerateWorkflowPlanParts，但full固定清理意图full-reset与scan.incremental=false；rescan wrapper的mode虽然叫incremental，force意图仍输出incremental=false。图中清理节点因此是计划字段，不是文件系统操作。host-agent full以dataRoot为清理根，可把扫描根规范到ProjectScope controlRoot，并仅列成员sourceFolders；legacy executor标签只是兼容输入，不意味着Core实现internal agent。\n\n计划事实还有两个分母：repo canonical partition和受maxFiles限制的扫描库存。前者不随后者硬截断，否则小预算会让真实模块消失。collection分别记录partitionTruncated、sourceScanTruncated、dropped与filtered。docs-only没有module seeds时可以contextStatus=complete且gaps为空；只有确有代码却缺模块、或seed有而详情无，才进入对应gap。applyPlanSelection的基础shape验证也不能替代阶段要求或严格生产计划验证，宿主必须选择正确入口。\n\n会话与checkpoint是不同恢复面。GenerateSession保存lease、累计维度和submission evidence；DimensionCheckpoint按维度文件保存可恢复片段，默认24小时，仅承担文件读写，外层负责同一planSelection内消费。checkpoint save失败会记录告警但不抛出，load损坏文件直接略过，因而调用成功或空Map都不是完整耐久证明。最终结果先写snapshot再写report，二者都成功才删当前session的checkpoint；失败后部分结果可以已存在，重试应看返回状态而不是重建所有工作。\n\nR11仍要求明确：同dataRoot多manager的普通onChange可能覆盖另一writer状态。rename只能避免半写，当前不存在revision CAS和增量合并。文档只能说明现状与恢复owner，不自动修复/重写会话，也不把普通coverage/quality建议升级为严格生产授权。\n\n## 严格规划与普通任务选择的分界\n\n`applyPlanSelection` 与 `compileColdStartPlan` 服务不同目标。普通计划是任务选择投影；严格编译器核对 registry、配置来源和已接受 cognition，再建立完整 module×dimension cell universe 与 required fact applicability。未适用的cell保留为excluded，已适用但缺backend的义务会阻断编译；不能靠只保留成功部分得到“完整”。\n\n事实义务以 family、capability、canonical subject、analysis scale 和 complete-frozen-subject 去重，共享同一subject的cell不必重复抓取。完整schedule超过factQueryObligationCap时抛MINING_SCALE_UNSUPPORTED；该上限与module/cell wire bound都属于拒绝门，不是第一批N条的截断参数。编译输出仅提供冻结计划，后续冻结字节执行、语义观察与独立评审均是显式下一步。参见业务旅程J03。",
+    "body": "Core 把分析范围整理为任务包，宿主执行分析。每完成一个维度都可以保存检查点。结束时还要分别确认结果快照和报告，这样才能判断中断后应从哪里继续。\n\n## 两条路线与真实边界\n\n本专题连接计划事实、普通host-agent任务和工作流持久化。严格生产的完整分母、独立评审与authority另见专题15；普通维度target、quality score、coverage grade与CompletenessCritic均为建议，不能替代严格生产授权。Core提供可运行的采集、投影、会话、覆盖账本和保存逻辑；模型调用、工具执行、MCP、文件投递与外层调度仍归宿主。\n\ncollectPlanProjectContext在同一个ProjectContext session中采集space→repo→map，再按配置选少量文件细节。模块seed来自repo的canonical partition；maxFiles只限制扫描库存，不能用它偷偷截断模块划分。收集回执分别记录截断、过滤、缺口与来源。full与incremental计划由buildGenerateWorkflowPlanParts汇合，full-reset的清理根和扫描根不同；ProjectScope成员源码根不能成为误删清理目标。\n\n## 面向宿主的任务投影\n\nHostAgentAnalysisPacketBuilder消费presenter input和维度清单，归一事实、收集候选refs、按maxUnits投影units，再聚合requiredReadSet、structuralEvidenceRefs与progressSeed。稳定键包括scope、文件、符号和范围；shortAlias只用于展示搜索。遗漏通过budget表达，不把提示预算当全事实分母。MissionBriefing提供技术栈、维度SOP与submission contract，旧snapshot没有的数据保持空值，不生成假调用图。\n\nMain的ProjectContextWorkflowFacts真实把同一presenterInput交给briefing与packet两个builder。两个产物并列服务宿主，Core中没有一条“briefing必然执行agent”的调用。图只展示实际builder调用，宿主编排在consumer证据中说明。\n\n## 会话、落盘与恢复\n\nGenerateSessionManager按项目管理阻塞lease，创建前重读存储并拒绝未过期同项目session；session维护维度报告、候选提交和跨维度hint。markDimensionComplete拒绝未知维度，写入sessionStore、提取负空间信号并计算质量，再触发onChange。配置dataRoot时manager将完整快照写临时文件再rename至active-sessions.json；未配置存储时是内存会话。重启后恢复同一session id和报告。\n\nR11已确认：两个manager持有同一session时，普通onChange写前不重新加载磁盘、无revision CAS或共享写锁；顺序交错更新也可能丢另一manager已完成维度。rename仅避免半写，不解决丢更新。既有“createSession触发reload后再写”测试不能证明普通onChange多writer安全，当前Atlas保留此限制，不修复产品。\n\n最终persistWorkflowResult先保存snapshot，再写report。只有snapshot=saved且report非null时才清理当前session的DimensionCheckpoint；失败或跳过保留检查点并记录重试诊断，其他session不受影响。它不是跨SQLite/JSON/检查点的一次事务，因此恢复者须检查每项实际结果后重试。CoverageLedgerAdvisor和CompletenessCritic仍返回建议，不自动派工、不阻止完成，也不授权发布。\n\n## 视图与术语\n\n本页手工图描述已核对的关系与关键分叉；F1 也承担所列调用范围的业务纵切（V0）阅读，不能推出未画出的宿主自动调度。F0 文件依赖精选由同页选择集和 TypeScript 导入图生成，不是运行时轨迹。S0/R0 只描述正文指定的 owner、状态和恢复前提。公开 API、全部文件及变更影响见阅读器的对应入口。\n\n`source` 为代码来源，`direct` 为直接绑定调用及断言，`indirect` 为经 helper/fixture 或间接行为的断言，`none` 为明确未覆盖。正文中的“宿主”指真实外层装配，不属于 Core 内部运行时。\n\n## 模块协作与恢复边界深化\n\n计划对象表达将要做什么，不能替代已经扫描或清理的结果。full与incremental两个公开wrapper都会调用buildGenerateWorkflowPlanParts，但full固定清理意图full-reset与scan.incremental=false；rescan wrapper的mode虽然叫incremental，force意图仍输出incremental=false。图中清理节点因此是计划字段，不是文件系统操作。host-agent full以dataRoot为清理根，可把扫描根规范到ProjectScope controlRoot，并仅列成员sourceFolders；legacy executor标签只是兼容输入，不意味着Core实现internal agent。\n\n计划事实还有两个分母：repo canonical partition和受maxFiles限制的扫描库存。前者不随后者硬截断，否则小预算会让真实模块消失。collection分别记录partitionTruncated、sourceScanTruncated、dropped与filtered。docs-only没有module seeds时可以contextStatus=complete且gaps为空；只有确有代码却缺模块、或seed有而详情无，才进入对应gap。applyPlanSelection的基础shape验证也不能替代阶段要求或严格生产计划验证，宿主必须选择正确入口。\n\n会话与checkpoint是不同恢复面。GenerateSession保存lease、累计维度和submission evidence；DimensionCheckpoint按维度文件保存可恢复片段，默认24小时，仅承担文件读写，外层负责同一planSelection内消费。checkpoint save失败会记录告警但不抛出，load损坏文件直接略过，因而调用成功或空Map都不是完整耐久证明。最终结果先写snapshot再写report，二者都成功才删当前session的checkpoint；失败后部分结果可以已存在，重试应看返回状态而不是重建所有工作。\n\nR11仍要求明确：同dataRoot多manager的普通onChange可能覆盖另一writer状态。rename只能避免半写，当前不存在revision CAS和增量合并。文档只能说明现状与恢复owner，不自动修复/重写会话，也不把普通coverage/quality建议升级为严格生产授权。\n\n## 严格规划与普通任务选择的分界\n\n`applyPlanSelection` 与 `compileColdStartPlan` 服务不同目标。普通计划是任务选择投影；严格编译器核对 registry、配置来源和已接受 cognition，再建立完整 module×dimension cell universe 与 required fact applicability。未适用的cell保留为excluded，已适用但缺backend的义务会阻断编译；不能靠只保留成功部分得到“完整”。\n\n事实义务以 family、capability、canonical subject、analysis scale 和 complete-frozen-subject 去重，共享同一subject的cell不必重复抓取。完整schedule超过factQueryObligationCap时抛MINING_SCALE_UNSUPPORTED；该上限与module/cell wire bound都属于拒绝门，不是第一批N条的截断参数。编译输出仅提供冻结计划，后续冻结字节执行、语义观察与独立评审均是显式下一步。参见业务旅程J03。",
     "freshness": "matched"
   },
   {
     "topicId": "10",
     "title": "知识创作与持久化",
-    "question": "candidate/recipe、校验、file-first写入和sync如何闭环？",
+    "question": "约定已经写进文件，为什么还搜不到？",
+    "compare": [
+      {
+        "id": "case-10-1",
+        "title": "创建时，最后成功的是哪一步？",
+        "choices": [
+          {
+            "when": "写文件失败",
+            "result": "数据库尚未提交",
+            "why": "文件端口拒绝写入时抛出 FileWriteError。先排查文件权限与路径，再决定是否重试。",
+            "edge": "knowledge-recovery/KR-01"
+          },
+          {
+            "when": "文件成功，数据库失败",
+            "result": "正文保留，索引有分歧",
+            "why": "DivergenceError 带有条目 ID 和恢复入口。核对文件后显式同步，避免再次创建一份候选。",
+            "edge": "knowledge-recovery/KR-02"
+          },
+          {
+            "when": "数据库回读成功",
+            "result": "确认的是这条记录",
+            "why": "回读 ID 与待写条目一致，才能继续处理关联和事件。是否已经发布、向量是否可查仍需分别核对。",
+            "edge": "knowledge-create/KW-04"
+          }
+        ]
+      },
+      {
+        "id": "case-10-2",
+        "title": "删除返回错误，应该再删一次吗？",
+        "choices": [
+          {
+            "when": "文件拒绝删除",
+            "result": "数据库步骤尚未开始",
+            "why": "先解决文件权限或归属问题，再核对该 ID。",
+            "edge": "knowledge-delete-recovery/kd-6"
+          },
+          {
+            "when": "文件已删，主行还在",
+            "result": "可以按原 ID 显式重试",
+            "why": "先确认数据库主行仍在。使用同一身份继续清理，避免把删除当成创建分歧去修复。",
+            "edge": "knowledge-delete-recovery/kd-10"
+          },
+          {
+            "when": "主行已无，监听器报错",
+            "result": "检查后续消费者",
+            "why": "主行不存在时重试删除会找不到条目。核对审计和事件消费，避免重复产生副作用。",
+            "edge": "knowledge-delete-recovery/kd-11"
+          }
+        ]
+      }
+    ],
     "sourcePaths": [
       "src/domain/dimension/BaseDimensions.ts",
       "src/domain/dimension/DimensionCatalogPayload.ts",
@@ -8521,6 +8801,8 @@
       "src/infrastructure/vector/HnswVectorAdapter.ts"
     ],
     "testPaths": [
+      "test/Lifecycle.test.ts",
+      "test/KnowledgeEntry.test.ts",
       "test/FailureSemanticsCO3.test.ts",
       "test/KnowledgeFileWriter.test.ts",
       "test/KnowledgeProductizationLifecycle.test.ts",
@@ -8544,6 +8826,286 @@
       "V07-S3受控短暂读取失败可使仍存在的文件进入orphan并暂时deprecated；风险观察未修改产品。"
     ],
     "diagrams": [
+      {
+        "id": "knowledge-lifecycle",
+        "format": "state",
+        "title": "一条知识可以转到哪些状态？",
+        "viewType": "S0",
+        "description": "六个状态、十四种合法转移。箭头只表示允许的方向。具体命令还要核对内容、权限或检索条件。暂存同时属于候选集合与可消费集合。",
+        "nodes": [
+          {
+            "id": "pending",
+            "role": "state",
+            "label": "待审核 pending"
+          },
+          {
+            "id": "staging",
+            "role": "state",
+            "label": "暂存 staging"
+          },
+          {
+            "id": "active",
+            "role": "state",
+            "label": "已发布 active"
+          },
+          {
+            "id": "evolving",
+            "role": "state",
+            "label": "演化中 evolving"
+          },
+          {
+            "id": "decaying",
+            "role": "state",
+            "label": "衰退观察 decaying"
+          },
+          {
+            "id": "deprecated",
+            "role": "state",
+            "label": "已弃用 deprecated"
+          }
+        ],
+        "edges": [
+          {
+            "id": "life-pending-staging",
+            "from": "pending",
+            "to": "staging",
+            "label": "待审核转暂存",
+            "kind": "transition",
+            "source": {
+              "path": "src/domain/knowledge/Lifecycle.ts",
+              "symbol": "VALID_TRANSITIONS",
+              "excerpt": "[Lifecycle.PENDING]: [Lifecycle.STAGING, Lifecycle.ACTIVE, Lifecycle.DEPRECATED],"
+            },
+            "test": {
+              "relation": "none",
+              "reason": "test/Lifecycle.test.ts 的 validTransitions 数组列有 pending → staging。标题在循环中动态生成，未绑定静态 case。"
+            }
+          },
+          {
+            "id": "life-pending-active",
+            "from": "pending",
+            "to": "active",
+            "label": "待审核转已发布",
+            "kind": "transition",
+            "source": {
+              "path": "src/domain/knowledge/Lifecycle.ts",
+              "symbol": "VALID_TRANSITIONS",
+              "excerpt": "[Lifecycle.PENDING]: [Lifecycle.STAGING, Lifecycle.ACTIVE, Lifecycle.DEPRECATED],"
+            },
+            "test": {
+              "relation": "indirect",
+              "path": "test/KnowledgeEntry.test.ts",
+              "caseTitle": "publish: pending → active",
+              "anchorSymbol": "publish",
+              "assertionExcerpt": "expect(e.lifecycle).toBe('active');",
+              "assertedBehavior": "实体方法调用 _transition，经 isValidTransition 检查后进入 active",
+              "scenarioKind": "positive"
+            }
+          },
+          {
+            "id": "life-pending-deprecated",
+            "from": "pending",
+            "to": "deprecated",
+            "label": "待审核转已弃用",
+            "kind": "transition",
+            "source": {
+              "path": "src/domain/knowledge/Lifecycle.ts",
+              "symbol": "VALID_TRANSITIONS",
+              "excerpt": "[Lifecycle.PENDING]: [Lifecycle.STAGING, Lifecycle.ACTIVE, Lifecycle.DEPRECATED],"
+            },
+            "test": {
+              "relation": "none",
+              "reason": "test/Lifecycle.test.ts 的 validTransitions 数组列有 pending → deprecated。标题在循环中动态生成，未绑定静态 case。"
+            }
+          },
+          {
+            "id": "life-staging-active",
+            "from": "staging",
+            "to": "active",
+            "label": "暂存转已发布",
+            "kind": "transition",
+            "source": {
+              "path": "src/domain/knowledge/Lifecycle.ts",
+              "symbol": "VALID_TRANSITIONS",
+              "excerpt": "[Lifecycle.STAGING]: [Lifecycle.ACTIVE, Lifecycle.PENDING],"
+            },
+            "test": {
+              "relation": "none",
+              "reason": "test/Lifecycle.test.ts 的 validTransitions 数组列有 staging → active。标题在循环中动态生成，未绑定静态 case。"
+            }
+          },
+          {
+            "id": "life-staging-pending",
+            "from": "staging",
+            "to": "pending",
+            "label": "暂存转待审核",
+            "kind": "transition",
+            "source": {
+              "path": "src/domain/knowledge/Lifecycle.ts",
+              "symbol": "VALID_TRANSITIONS",
+              "excerpt": "[Lifecycle.STAGING]: [Lifecycle.ACTIVE, Lifecycle.PENDING],"
+            },
+            "test": {
+              "relation": "none",
+              "reason": "test/Lifecycle.test.ts 的 validTransitions 数组列有 staging → pending。标题在循环中动态生成，未绑定静态 case。"
+            }
+          },
+          {
+            "id": "life-active-evolving",
+            "from": "active",
+            "to": "evolving",
+            "label": "已发布转演化中",
+            "kind": "transition",
+            "source": {
+              "path": "src/domain/knowledge/Lifecycle.ts",
+              "symbol": "VALID_TRANSITIONS",
+              "excerpt": "[Lifecycle.ACTIVE]: [Lifecycle.EVOLVING, Lifecycle.DECAYING, Lifecycle.DEPRECATED],"
+            },
+            "test": {
+              "relation": "none",
+              "reason": "test/Lifecycle.test.ts 的 validTransitions 数组列有 active → evolving。标题在循环中动态生成，未绑定静态 case。"
+            }
+          },
+          {
+            "id": "life-active-decaying",
+            "from": "active",
+            "to": "decaying",
+            "label": "已发布转衰退观察",
+            "kind": "transition",
+            "source": {
+              "path": "src/domain/knowledge/Lifecycle.ts",
+              "symbol": "VALID_TRANSITIONS",
+              "excerpt": "[Lifecycle.ACTIVE]: [Lifecycle.EVOLVING, Lifecycle.DECAYING, Lifecycle.DEPRECATED],"
+            },
+            "test": {
+              "relation": "none",
+              "reason": "test/Lifecycle.test.ts 的 validTransitions 数组列有 active → decaying。标题在循环中动态生成，未绑定静态 case。"
+            }
+          },
+          {
+            "id": "life-active-deprecated",
+            "from": "active",
+            "to": "deprecated",
+            "label": "已发布转已弃用",
+            "kind": "transition",
+            "source": {
+              "path": "src/domain/knowledge/Lifecycle.ts",
+              "symbol": "VALID_TRANSITIONS",
+              "excerpt": "[Lifecycle.ACTIVE]: [Lifecycle.EVOLVING, Lifecycle.DECAYING, Lifecycle.DEPRECATED],"
+            },
+            "test": {
+              "relation": "indirect",
+              "path": "test/KnowledgeEntry.test.ts",
+              "caseTitle": "deprecate: active → deprecated",
+              "anchorSymbol": "deprecate",
+              "assertionExcerpt": "expect(e.lifecycle).toBe('deprecated');",
+              "assertedBehavior": "实体方法调用 _transition，经 isValidTransition 检查后进入 deprecated",
+              "scenarioKind": "positive"
+            }
+          },
+          {
+            "id": "life-evolving-staging",
+            "from": "evolving",
+            "to": "staging",
+            "label": "演化中转暂存",
+            "kind": "transition",
+            "source": {
+              "path": "src/domain/knowledge/Lifecycle.ts",
+              "symbol": "VALID_TRANSITIONS",
+              "excerpt": "[Lifecycle.EVOLVING]: [Lifecycle.STAGING, Lifecycle.ACTIVE, Lifecycle.DECAYING],"
+            },
+            "test": {
+              "relation": "none",
+              "reason": "test/Lifecycle.test.ts 的 validTransitions 数组列有 evolving → staging。标题在循环中动态生成，未绑定静态 case。"
+            }
+          },
+          {
+            "id": "life-evolving-active",
+            "from": "evolving",
+            "to": "active",
+            "label": "演化中转已发布",
+            "kind": "transition",
+            "source": {
+              "path": "src/domain/knowledge/Lifecycle.ts",
+              "symbol": "VALID_TRANSITIONS",
+              "excerpt": "[Lifecycle.EVOLVING]: [Lifecycle.STAGING, Lifecycle.ACTIVE, Lifecycle.DECAYING],"
+            },
+            "test": {
+              "relation": "none",
+              "reason": "test/Lifecycle.test.ts 的 validTransitions 数组列有 evolving → active。标题在循环中动态生成，未绑定静态 case。"
+            }
+          },
+          {
+            "id": "life-evolving-decaying",
+            "from": "evolving",
+            "to": "decaying",
+            "label": "演化中转衰退观察",
+            "kind": "transition",
+            "source": {
+              "path": "src/domain/knowledge/Lifecycle.ts",
+              "symbol": "VALID_TRANSITIONS",
+              "excerpt": "[Lifecycle.EVOLVING]: [Lifecycle.STAGING, Lifecycle.ACTIVE, Lifecycle.DECAYING],"
+            },
+            "test": {
+              "relation": "none",
+              "reason": "test/Lifecycle.test.ts 的 validTransitions 数组列有 evolving → decaying。标题在循环中动态生成，未绑定静态 case。"
+            }
+          },
+          {
+            "id": "life-decaying-active",
+            "from": "decaying",
+            "to": "active",
+            "label": "衰退观察转已发布",
+            "kind": "transition",
+            "source": {
+              "path": "src/domain/knowledge/Lifecycle.ts",
+              "symbol": "VALID_TRANSITIONS",
+              "excerpt": "[Lifecycle.DECAYING]: [Lifecycle.ACTIVE, Lifecycle.DEPRECATED],"
+            },
+            "test": {
+              "relation": "none",
+              "reason": "test/Lifecycle.test.ts 的 validTransitions 数组列有 decaying → active。标题在循环中动态生成，未绑定静态 case。"
+            }
+          },
+          {
+            "id": "life-decaying-deprecated",
+            "from": "decaying",
+            "to": "deprecated",
+            "label": "衰退观察转已弃用",
+            "kind": "transition",
+            "source": {
+              "path": "src/domain/knowledge/Lifecycle.ts",
+              "symbol": "VALID_TRANSITIONS",
+              "excerpt": "[Lifecycle.DECAYING]: [Lifecycle.ACTIVE, Lifecycle.DEPRECATED],"
+            },
+            "test": {
+              "relation": "none",
+              "reason": "test/Lifecycle.test.ts 的 validTransitions 数组列有 decaying → deprecated。标题在循环中动态生成，未绑定静态 case。"
+            }
+          },
+          {
+            "id": "life-deprecated-pending",
+            "from": "deprecated",
+            "to": "pending",
+            "label": "已弃用转待审核",
+            "kind": "transition",
+            "source": {
+              "path": "src/domain/knowledge/Lifecycle.ts",
+              "symbol": "VALID_TRANSITIONS",
+              "excerpt": "[Lifecycle.DEPRECATED]: [Lifecycle.PENDING],"
+            },
+            "test": {
+              "relation": "indirect",
+              "path": "test/KnowledgeEntry.test.ts",
+              "caseTitle": "reactivate: deprecated → pending",
+              "anchorSymbol": "reactivate",
+              "assertionExcerpt": "expect(e.lifecycle).toBe('pending');",
+              "assertedBehavior": "实体方法调用 _transition，经 isValidTransition 检查后进入 pending",
+              "scenarioKind": "positive"
+            }
+          }
+        ]
+      },
       {
         "id": "knowledge-create",
         "title": "知识创建的文件优先提交",
@@ -9626,10 +10188,10 @@
       "config/public-api-boundary.json"
     ],
     "truthKind": "current-code",
-    "baselineCommit": "35302912ac2efaa6a1bc65fdc112a16da75d845f",
+    "baselineCommit": "84fa5b47a656e1fc4b0f93a069fc6ecd964f8cc5",
     "reviewDepth": "L3",
-    "reviewedAt": "2026-10-23T16:05:54.737Z",
-    "reviewOrigin": "architecture-atlas/implementation-2026-10-23-v0.3/semantic-review.md",
+    "reviewedAt": "2026-12-12",
+    "reviewOrigin": "plans/review-2026-12-12/ledger.md",
     "dependencySelection": [
       "src/service/knowledge/KnowledgeService.ts",
       "src/service/knowledge/commitKnowledgeWrite.ts",
@@ -9643,7 +10205,7 @@
       "src/domain/knowledge/index.ts"
     ],
     "sourceFingerprint": "c6e590df483ed1223bac18b728314f32802cf5642db37f3cb4f203b3528bf4a5",
-    "contextFingerprint": "d7550fd3607ddf88e611a6c1d25f939379b10d1adeb276fd9a0195c6fa37d0d4",
+    "contextFingerprint": "93faea79d3e38b0a3e13139cf2ce0939f4b675bcec745211fb90ddcebf9956fe",
     "moduleDetails": [
       {
         "name": "结构、内容、唯一性分层校验",
@@ -10479,13 +11041,39 @@
       }
     ],
     "path": "maps/10-knowledge-authoring-persistence/README.md",
-    "body": "## 入口、输入与责任\n\n公开入口是 `@alembic/core/knowledge`。`RecipeProductionGateway.create` 接收来源、items及策略选项，先做统一结构/唯一性校验，再做去重、相似度与融合；普通 `KnowledgeService.create` 也可直接被消费，不能画成所有创建必经Gateway。服务接收wire实体及userId，检查标题冲突、构造pending实体、运行提交Hook，再由ConfidenceRouter选择staging/pending/deprecated。严格生产的prepared写入与普通创建有不同准入凭据，详见专题15。\n\n## 主持久化与衍生效果\n\n`commitKnowledgeWrite`拥有提交顺序。注入fileStore时先调用同步文件端口，之后才执行异步repository闭包并检查读回id。`KnowledgeFileWriter`核对目标所有权，设置sourceFile，序列化完整Markdown，采用临时文件、文件fsync、rename、目录fsync；新路径耐久后才清理旧路径。Markdown是此模式的知识内容真相；SQLite仍有独立业务数据，不能把整库叫作缓存。外层KnowledgeModule真实注入repository、writer、Hook和eventBus。\n\n服务在持久化之后投射relations、提交审计、触发创建Hook和knowledge:changed。自动关系发现与创建Hook含best-effort异步分支；它们不属于文件加数据库的跨资源原子事务。文件写入失败转成FileWriteError，DB闭包不执行。文件已成功而DB抛错或读回身份不符会保留文件并抛DivergenceError。没有fileStore时是显式legacy DB-only分支，保留旧null与后续错误/审计顺序。\n\n## 分歧恢复与限制\n\nDivergenceError中的operation/reconcileVia决定恢复分流。仅当create/update等persist路径保留原文件真相时，调用者排除DB故障后显式sync/syncAll；knowledge.delete分歧需确认主行仍在再同IDdelete，详见删除操作卡。sync/syncAll的扫描路径为：扫描candidates/recipes，解析wire与hash，经RawDbSyncAdapter upsert索引，报告手改与孤儿。syncAll另行await可选的权威向量维护；它不能依赖此处没有发出的服务事件。部分读取/解析错误可跳过并报告，审计持久化错误继续上抛。\n\n既有真实SQLite/Markdown测试覆盖文件拒绝和三种DB故障恢复；读回错误id分支尚未见对应具体case，不冒充完整覆盖。来源解析的symlink边界问题R02仍在专题02记录。上述覆盖描述属于2026-10-22源码复核；0.3新增V06/V07的实际范围见独立证据记录，产品缺陷未修复。\n\n## 视图与术语\n\n本页手工图描述已核对的关系与关键分叉；F1 也承担所列调用范围的业务纵切（V0）阅读，不能推出未画出的宿主自动调度。F0 文件依赖精选由同页选择集和 TypeScript 导入图生成，不是运行时轨迹。S0/R0 只描述正文指定的 owner、状态和恢复前提。公开 API、全部文件及变更影响见阅读器的对应入口。\n\n`source` 为代码来源，`direct` 为直接绑定调用及断言，`indirect` 为经 helper/fixture 或间接行为的断言，`none` 为明确未覆盖。正文中的“宿主”指真实外层装配，不属于 Core 内部运行时。\n\n## 模块协作与恢复边界深化\n\n候选验证、服务创建和同步是三个用例边界。统一校验器同时返回结构诊断与含唯一性的最终结果；Gateway按候选收集拒绝/创建，不提供整批事务。普通融合建议故障会退回直接提交，质量评分故障可保留created，因此返回集合需要逐项理解。服务提交前的Hook block与提交后的关系/审计/事件不是同一阶段。同步是对Markdown内容的索引重建，逐文件前进；审计失败上抛，其余文件错误可跳过，后续孤儿扫描仍运行。syncAll在这些DB变更之后才等待向量维护。恢复必须先区分“未进入写入”“文件/DB分歧”“主数据已变而衍生失败”，而不是收到异常就重建全部或再次create。该段形成于2026-10-22源码复核；mock gateway测试仅证明策略分支，后续V06/V07按各自运行范围单列。\n\n[FigJam：知识写入与显式恢复](https://www.figma.com/board/NFOhWgtow19Hss7laEFzpC)是本页创建/更新路径的辅助总览，覆盖文件优先、DB分歧与调用者显式sync；不将其扩展到删除、批次补偿或后置衍生效果的事务保证。仓库图与源码锚点是维护依据。\n\n## 0.3 删除与同步恢复操作\n\n删除是独立操作，见[删除阅读路径](../../journeys/j05.md)。不能把create分歧的sync建议套用到已删除文件的DB cleanup。审计失败只warn，事件listener抛错则可能发生在主行已无之后；先读回当前真相。\n\nsyncAll先改DB，再等待注入维护。completed只表示端口resolve，未知业务report可能失败；reject则没有SyncAllReport而DB效果保留。V07分别给真实HNSW恢复、resolve-failed合同、短暂读取失败与真实缺文件对照。fixture把reconcileIndex.errors转reject的策略有单独说明，不声称当前宿主必然抛错。",
+    "body": "以“网络请求设置超时”为例，宿主先提交候选。知识服务检查内容和重复标题，再根据置信度决定初始状态。启用文件存储时，Markdown 保存正文，SQLite 提供查询索引。正式发布和检索可用性还需要分别确认。\n\n## 入口、输入与责任\n\n公开入口是 `@alembic/core/knowledge`。`RecipeProductionGateway.create` 接收来源、items及策略选项，先做统一结构/唯一性校验，再做去重、相似度与融合；普通 `KnowledgeService.create` 也可直接被消费，不能画成所有创建必经Gateway。服务接收wire实体及userId，检查标题冲突、构造pending实体、运行提交Hook，再由ConfidenceRouter选择staging/pending/deprecated。严格生产的prepared写入与普通创建有不同准入凭据，详见专题15。\n\n## 主持久化与衍生效果\n\n`commitKnowledgeWrite`拥有提交顺序。注入fileStore时先调用同步文件端口，之后才执行异步repository闭包并检查读回id。`KnowledgeFileWriter`核对目标所有权，设置sourceFile，序列化完整Markdown，采用临时文件、文件fsync、rename、目录fsync；新路径耐久后才清理旧路径。Markdown是此模式的知识内容真相；SQLite仍有独立业务数据，不能把整库叫作缓存。外层KnowledgeModule真实注入repository、writer、Hook和eventBus。\n\n服务在持久化之后投射relations、提交审计、触发创建Hook和knowledge:changed。自动关系发现与创建Hook含best-effort异步分支；它们不属于文件加数据库的跨资源原子事务。文件写入失败转成FileWriteError，DB闭包不执行。文件已成功而DB抛错或读回身份不符会保留文件并抛DivergenceError。没有fileStore时是显式legacy DB-only分支，保留旧null与后续错误/审计顺序。\n\n## 分歧恢复与限制\n\nDivergenceError中的operation/reconcileVia决定恢复分流。仅当create/update等persist路径保留原文件真相时，调用者排除DB故障后显式sync/syncAll；knowledge.delete分歧需确认主行仍在再同IDdelete，详见删除操作卡。sync/syncAll的扫描路径为：扫描candidates/recipes，解析wire与hash，经RawDbSyncAdapter upsert索引，报告手改与孤儿。syncAll另行await可选的权威向量维护；它不能依赖此处没有发出的服务事件。部分读取/解析错误可跳过并报告，审计持久化错误继续上抛。\n\n既有真实SQLite/Markdown测试覆盖文件拒绝和三种DB故障恢复；读回错误id分支尚未见对应具体case，不冒充完整覆盖。来源解析的symlink边界问题R02仍在专题02记录。上述覆盖描述属于2026-10-22源码复核；0.3新增V06/V07的实际范围见独立证据记录，产品缺陷未修复。\n\n## 视图与术语\n\n本页手工图描述已核对的关系与关键分叉；F1 也承担所列调用范围的业务纵切（V0）阅读，不能推出未画出的宿主自动调度。F0 文件依赖精选由同页选择集和 TypeScript 导入图生成，不是运行时轨迹。S0/R0 只描述正文指定的 owner、状态和恢复前提。公开 API、全部文件及变更影响见阅读器的对应入口。\n\n`source` 为代码来源，`direct` 为直接绑定调用及断言，`indirect` 为经 helper/fixture 或间接行为的断言，`none` 为明确未覆盖。正文中的“宿主”指真实外层装配，不属于 Core 内部运行时。\n\n## 模块协作与恢复边界深化\n\n候选验证、服务创建和同步是三个用例边界。统一校验器同时返回结构诊断与含唯一性的最终结果；Gateway按候选收集拒绝/创建，不提供整批事务。普通融合建议故障会退回直接提交，质量评分故障可保留created，因此返回集合需要逐项理解。服务提交前的Hook block与提交后的关系/审计/事件不是同一阶段。同步是对Markdown内容的索引重建，逐文件前进；审计失败上抛，其余文件错误可跳过，后续孤儿扫描仍运行。syncAll在这些DB变更之后才等待向量维护。恢复必须先区分“未进入写入”“文件/DB分歧”“主数据已变而衍生失败”，而不是收到异常就重建全部或再次create。该段形成于2026-10-22源码复核；mock gateway测试仅证明策略分支，后续V06/V07按各自运行范围单列。\n\n[FigJam：知识写入与显式恢复](https://www.figma.com/board/NFOhWgtow19Hss7laEFzpC)是本页创建/更新路径的辅助总览，覆盖文件优先、DB分歧与调用者显式sync；不将其扩展到删除、批次补偿或后置衍生效果的事务保证。仓库图与源码锚点是维护依据。\n\n## 0.3 删除与同步恢复操作\n\n删除是独立操作，见[删除阅读路径](../../journeys/j05.md)。不能把create分歧的sync建议套用到已删除文件的DB cleanup。审计失败只warn，事件listener抛错则可能发生在主行已无之后；先读回当前真相。\n\nsyncAll先改DB，再等待注入维护。completed只表示端口resolve，未知业务report可能失败；reject则没有SyncAllReport而DB效果保留。V07分别给真实HNSW恢复、resolve-failed合同、短暂读取失败与真实缺文件对照。fixture把reconcileIndex.errors转reject的策略有单独说明，不声称当前宿主必然抛错。",
     "freshness": "matched"
   },
   {
     "topicId": "11",
     "title": "检索与RecipeContext",
-    "question": "候选召回如何经过live truth、过滤、排序与预算？",
+    "question": "向量命中了，为什么结果里没有这条约定？",
+    "compare": [
+      {
+        "id": "case-11-1",
+        "title": "检索的哪一步出了问题？",
+        "choices": [
+          {
+            "when": "只有一路召回失败",
+            "result": "保留可用的一路",
+            "why": "失败的一路按空结果处理，健康的一路仍要经过当前记录校验。",
+            "edge": "r3-retrieval-stop-and-degrade/Q3-E2"
+          },
+          {
+            "when": "数据库回读失败",
+            "result": "不返回未核对的命中",
+            "why": "读取失败会留下诊断。未经核对的原始候选不能当作有效知识返回。",
+            "edge": "r3-retrieval-stop-and-degrade/Q3-E4"
+          },
+          {
+            "when": "扩大窗口达到预算",
+            "result": "停止继续召回",
+            "why": "即使结果没有填满，也不能无限扩大查询。检查预算和终止原因。",
+            "edge": "r3-retrieval-stop-and-degrade/Q3-E6"
+          }
+        ]
+      }
+    ],
     "sourcePaths": [
       "src/domain/recipe-context/RecipeContextContracts.ts",
       "src/domain/recipe-context/RecipeContextMap.ts",
@@ -10904,10 +11492,10 @@
       "config/public-api-boundary.json"
     ],
     "truthKind": "current-code",
-    "baselineCommit": "35302912ac2efaa6a1bc65fdc112a16da75d845f",
+    "baselineCommit": "84fa5b47a656e1fc4b0f93a069fc6ecd964f8cc5",
     "reviewDepth": "L3",
-    "reviewedAt": "2026-10-22",
-    "reviewOrigin": "architecture-atlas/reviews/2026-10-22-r3/semantic-review.md",
+    "reviewedAt": "2026-12-12",
+    "reviewOrigin": "plans/review-2026-12-12/ledger.md",
     "dependencySelection": [
       "src/service/search/KnowledgeRetrieval.ts",
       "src/service/recipe-context/handlers/search.ts",
@@ -10921,7 +11509,7 @@
       "src/infrastructure/database/drizzle/schema.ts"
     ],
     "sourceFingerprint": "b7e01909348c6fe84d47873a450801b5c1fb15b3bf6f5a8e2a1d520d7b6f8b71",
-    "contextFingerprint": "1e5aec2399d09fd6b75db48655b22c8a8abd19cf67d6fd9095acddd7e597c528",
+    "contextFingerprint": "77e01d873cadec6d41e2b95ea2cd3986a47fe0de92d68b22242b36765a0b535a",
     "moduleDetails": [
       {
         "name": "召回会话与embedding熔断",
@@ -11202,13 +11790,39 @@
       }
     ],
     "path": "maps/11-retrieval-recipe-context/README.md",
-    "body": "## 两层查询入口\n\n`@alembic/core/search`公开SearchEngine兼容入口和统一检索原语；`@alembic/core/recipe-context-capabilities`提供RecipeContext所需能力。没有`@alembic/core/recipe-context`包入口。SearchEngine仍支持keyword/weighted/semantic/auto、缓存、详情补齐与source drift降权；canonical检索结果跳过旧的粗排/多信号重排。RecipeContext的search和prime优先使用注入的KnowledgeRetrievalPort，否则分别使用旧search/vector端口；后者是兼容绑定，不证明所有宿主已经采用新组合。\n\n## 候选不是真相\n\n`HybridCandidateRetriever.prepare`区分query embedding和document embedding，embedding缺失、空向量、熔断或lane失败形成明确fallback。collect并行收集dense与sparse；一个lane失败不会让另一个lane失效，但取消继续传播。`KnowledgeTruthProjector.project`先把region命中折叠到Recipe身份，再经truth.findByIds读取当前实体，剔除孤儿、deprecated与不匹配元数据。每Recipe每lane只贡献一次RRF，原dense相似度和sparse分数作为证据保留，多个region不能靠重复数抬高排名。\n\n`KnowledgeRetrievalPolicy.retrieve`控制Top-K、初始窗口和最大预算。它先过滤live truth，再判断Top-K的顺序上界是否稳定；否则逐轮扩窗，直到排名稳定、来源耗尽或预算达到。truth读取失败返回空候选与诊断，不能泄出未核验命中。结果同时给出候选、region证据和过滤/补窗/fallback诊断。prime投影候选的语义块与预算，不在普通读取时现场重建向量；同一候选模型使search与prime不会各自发明知识身份。\n\n## 适配器限制与证据\n\n真实Main的KnowledgeRetrievalModule装配SearchEngine、vector store、HybridRetriever和代际管理；这个样本证明兼容链仍有消费者，不等同canonical policy全接通。RecipeContext只读适配器通过KnowledgeService.get/list访问知识，不拥有创建、发布或生命周期写入。\n\nR07仍存在：仓储裸文件查询能命中带行范围sourcePath，但handler又作字符串严格相等过滤，将其丢掉。R08仍存在：toListFilters未透传moduleName，tags只取第一项，查询含义和分页总数可能改变。既有policy过滤测试不覆盖这个真实adapter缺口，因此不能用它宣称RecipeContext所有过滤正确。这里继承产品测试源码断言，未新执行，也未修复上述问题。\n\n## 视图与术语\n\n本页手工图描述已核对的关系与关键分叉；F1 也承担所列调用范围的业务纵切（V0）阅读，不能推出未画出的宿主自动调度。F0 文件依赖精选由同页选择集和 TypeScript 导入图生成，不是运行时轨迹。S0/R0 只描述正文指定的 owner、状态和恢复前提。公开 API、全部文件及变更影响见阅读器的对应入口。\n\n`source` 为代码来源，`direct` 为直接绑定调用及断言，`indirect` 为经 helper/fixture 或间接行为的断言，`none` 为明确未覆盖。正文中的“宿主”指真实外层装配，不属于 Core 内部运行时。\n\n## 模块协作与恢复边界深化\n\n召回故障需按三层判断。embedding失联、空向量或熔断是dense准备层的降级；dense/sparse端口失败由allSettled隔离，剩余lane仍须经过live truth；truth失败则停止可信候选投影并返回空集，而不能沿用raw候选。取消是独立终止路径，传播请求signal的reason，不是一次成功的稀疏回退。Policy以排序稳定性、来源耗尽和预算三个条件结束，budget fallback下有候选并不等于全局Top-K已稳定。RecipeContext与SearchEngine是消费面，是否连接canonical port由宿主决定；来源有界引用丢失R07和list的module/tags语义丢失R08继续作为已知限制，本轮不修复。",
+    "body": "搜索先用关键词或向量找出可能相关的条目，再按身份读取数据库中的当前记录，执行过滤、排序和数量限制。旧向量仍可能指向已经删除的内容，因此命中只提供候选。\n\n## 两层查询入口\n\n`@alembic/core/search`公开SearchEngine兼容入口和统一检索原语；`@alembic/core/recipe-context-capabilities`提供RecipeContext所需能力。没有`@alembic/core/recipe-context`包入口。SearchEngine仍支持keyword/weighted/semantic/auto、缓存、详情补齐与source drift降权；canonical检索结果跳过旧的粗排/多信号重排。RecipeContext的search和prime优先使用注入的KnowledgeRetrievalPort，否则分别使用旧search/vector端口；后者是兼容绑定，不证明所有宿主已经采用新组合。\n\n## 候选不是真相\n\n`HybridCandidateRetriever.prepare`区分query embedding和document embedding，embedding缺失、空向量、熔断或lane失败形成明确fallback。collect并行收集dense与sparse；一个lane失败不会让另一个lane失效，但取消继续传播。`KnowledgeTruthProjector.project`先把region命中折叠到Recipe身份，再经truth.findByIds读取当前实体，剔除孤儿、deprecated与不匹配元数据。每Recipe每lane只贡献一次RRF，原dense相似度和sparse分数作为证据保留，多个region不能靠重复数抬高排名。\n\n`KnowledgeRetrievalPolicy.retrieve`控制Top-K、初始窗口和最大预算。它先过滤live truth，再判断Top-K的顺序上界是否稳定；否则逐轮扩窗，直到排名稳定、来源耗尽或预算达到。truth读取失败返回空候选与诊断，不能泄出未核验命中。结果同时给出候选、region证据和过滤/补窗/fallback诊断。prime投影候选的语义块与预算，不在普通读取时现场重建向量；同一候选模型使search与prime不会各自发明知识身份。\n\n## 适配器限制与证据\n\n真实Main的KnowledgeRetrievalModule装配SearchEngine、vector store、HybridRetriever和代际管理；这个样本证明兼容链仍有消费者，不等同canonical policy全接通。RecipeContext只读适配器通过KnowledgeService.get/list访问知识，不拥有创建、发布或生命周期写入。\n\nR07仍存在：仓储裸文件查询能命中带行范围sourcePath，但handler又作字符串严格相等过滤，将其丢掉。R08仍存在：toListFilters未透传moduleName，tags只取第一项，查询含义和分页总数可能改变。既有policy过滤测试不覆盖这个真实adapter缺口，因此不能用它宣称RecipeContext所有过滤正确。这里继承产品测试源码断言，未新执行，也未修复上述问题。\n\n## 视图与术语\n\n本页手工图描述已核对的关系与关键分叉；F1 也承担所列调用范围的业务纵切（V0）阅读，不能推出未画出的宿主自动调度。F0 文件依赖精选由同页选择集和 TypeScript 导入图生成，不是运行时轨迹。S0/R0 只描述正文指定的 owner、状态和恢复前提。公开 API、全部文件及变更影响见阅读器的对应入口。\n\n`source` 为代码来源，`direct` 为直接绑定调用及断言，`indirect` 为经 helper/fixture 或间接行为的断言，`none` 为明确未覆盖。正文中的“宿主”指真实外层装配，不属于 Core 内部运行时。\n\n## 模块协作与恢复边界深化\n\n召回故障需按三层判断。embedding失联、空向量或熔断是dense准备层的降级；dense/sparse端口失败由allSettled隔离，剩余lane仍须经过live truth；truth失败则停止可信候选投影并返回空集，而不能沿用raw候选。取消是独立终止路径，传播请求signal的reason，不是一次成功的稀疏回退。Policy以排序稳定性、来源耗尽和预算三个条件结束，budget fallback下有候选并不等于全局Top-K已稳定。RecipeContext与SearchEngine是消费面，是否连接canonical port由宿主决定；来源有界引用丢失R07和list的module/tags语义丢失R08继续作为已知限制，本轮不修复。",
     "freshness": "matched"
   },
   {
     "topicId": "12",
     "title": "向量与代际",
-    "question": "文件与Recipe region两条索引怎样写入、切换和恢复？",
+    "question": "索引重建中，读者能搜到半成品吗？",
+    "compare": [
+      {
+        "id": "case-12-1",
+        "title": "新一代向量现在可见吗？",
+        "choices": [
+          {
+            "when": "只完成了写入",
+            "result": "还需核实实际存储",
+            "why": "同步调用完成后要检查存储内容，不能只看 completed 字段。",
+            "edge": "vector-generation-visibility/VG-04"
+          },
+          {
+            "when": "验证通过并切换成功",
+            "result": "读者可以使用新一代",
+            "why": "激活时比较之前的代际身份，让并发任务无法用过时的预期覆盖新入口。",
+            "edge": "vector-generation-visibility/VG-06"
+          },
+          {
+            "when": "构建失败",
+            "result": "重新读取当前可见代际",
+            "why": "失败后以路由器实际返回的 active 为准。并发切换可能已经发生。",
+            "edge": "vector-generation-visibility/VG-08"
+          }
+        ]
+      }
+    ],
     "sourcePaths": [
       "src/infrastructure/vector/ASTChunker.ts",
       "src/infrastructure/vector/AsyncPersistence.ts",
@@ -11682,10 +12296,10 @@
       "config/public-api-boundary.json"
     ],
     "truthKind": "current-code",
-    "baselineCommit": "35302912ac2efaa6a1bc65fdc112a16da75d845f",
+    "baselineCommit": "84fa5b47a656e1fc4b0f93a069fc6ecd964f8cc5",
     "reviewDepth": "L3",
-    "reviewedAt": "2026-10-23T16:05:54.775Z",
-    "reviewOrigin": "architecture-atlas/implementation-2026-10-23-v0.3/semantic-review.md",
+    "reviewedAt": "2026-12-12",
+    "reviewOrigin": "plans/review-2026-12-12/ledger.md",
     "dependencySelection": [
       "src/service/vector/RecipeVectorGeneration.ts",
       "src/service/vector/RecipeRegionVectorIndex.ts",
@@ -11699,7 +12313,7 @@
       "src/shared/concurrency.ts"
     ],
     "sourceFingerprint": "3561453418ae0d20ceb56a758d77601c1f70481276df01bdab6a2d43da8ac486",
-    "contextFingerprint": "084eff9db06306a901e9f1c7643e22fa561bbece0e0f01d0f4958f3fd6e6940a",
+    "contextFingerprint": "1fc33bcf92fdc3c7b044408a7d2b41eea07e620e92dcfde023d6d40686b852df",
     "moduleDetails": [
       {
         "name": "文件扫描、hash增量与清理授权",
@@ -12041,13 +12655,39 @@
       }
     ],
     "path": "maps/12-vector-generations/README.md",
-    "body": "## 两条索引与公开端口\n\n`@alembic/core/vector`提供文件分块索引、Recipe region投影、向量存储与代际管理。文件通路由IndexingPipeline扫描、Chunker按AST/section/fixed分块、sourceHash判断增量、BatchEmbedder批处理后写入store。Recipe通路以canonical retrieval document set为身份来源，RecipeRegionVectorIndex产生region chunks和检索元数据。query与document embedding端口区分用途；provider适配层报告对称或非对称能力，Core不负责宿主模型安装或API密钥管理。\n\n## 影子构建与可见性\n\n`RecipeVectorGenerationManager.buildAndActivate`先读当前route，再按provider、model、dimension、projection/schema和corpusFingerprint生成manifest。相同manifest也要重新inspection且存在ready清单，才能返回already-active。其他情况创建shadow并先写building清单，以完整authoritative corpus调用region同步；仅当同步completed、实际IDs/metadata/hash/dimension检查healthy后写ready，再调用router.activate(next, expectedPreviousGenerationId)。这个compare-and-swap是可见性切换点，创建shadow不是发布成功。\n\n失败会记录errors、尝试写failed清单并清理shadow，本次失败不主动切换active；错误结果重新读取当前route，没有并发外部切换时仍是旧代际。回滚也是显式调用，不能靠失败结果假定宿主已回滚。Main的KnowledgeRetrievalModule实际把同一storage注入factory/router，另用GenerationRoutingVectorStore负责外层读取路由；这些是宿主接线，与Core的确定性状态检查分工。\n\n## 增量维护、删除与恢复边界\n\nregion子集刷新不能删除未列入子集的Recipe；删除全量孤儿需要显式authoritative Recipe IDs。活知识的旧chunk要等replacement写后读回成功再删除。VectorLifecycleCoordinator按事件排队，终态删除不依赖embedding在线，flush/destroy等待清理。普通检索只用reader，不在读取路径隐式重建region。\n\nHNSW存原始向量与图，SQ8用于粗排，最终候选仍用原向量余弦重排；ASVEC快照与CRC32 WAL提供持久恢复。显式flush失败应传播并保留dirty/WAL，兼容destroy和旧JSON后端的best-effort路径承诺较弱。IndexingPipeline只在完整扫描和确证消失时删旧块；dryRun限制store写入，但前序分块/enrichment/embedding仍可能执行。此页对manager边引用内存router测试，不把它冒充磁盘崩溃或宿主路由端到端测试；2026-10-22内容复核未重跑产品测试；0.2的V04与0.3的V07独立运行范围见[证据记录](../../evidence/README.md)。这些样本没有调用外部embedding服务。\n\n## 视图与术语\n\n本页手工图描述已核对的关系与关键分叉；F1 也承担所列调用范围的业务纵切（V0）阅读，不能推出未画出的宿主自动调度。F0 文件依赖精选由同页选择集和 TypeScript 导入图生成，不是运行时轨迹。S0/R0 只描述正文指定的 owner、状态和恢复前提。公开 API、全部文件及变更影响见阅读器的对应入口。\n\n`source` 为代码来源，`direct` 为直接绑定调用及断言，`indirect` 为经 helper/fixture 或间接行为的断言，`none` 为明确未覆盖。正文中的“宿主”指真实外层装配，不属于 Core 内部运行时。\n\n## 模块协作与恢复边界深化\n\n文件索引与Recipe代际是两条不同写链。文件链的删除权限来自producer marker、扫描完整性和ENOENT确认，不来自“本次列表里没有”。AST fallback、enrichment失败与embedding失败可能继续产生可用文本，但这些结果不能冒充完整语义向量。HNSW适配器当前先修改内存再append WAL；AsyncPersistence的文件头设计描述不能替代调用顺序。recover逐行CRC检查，仅把有效日志投射回内存并加入pending，真正确认点是onPersist成功之后清理该批WAL；快照进行时新增的操作保留供下一批。后台持久化失败会按间隔重试，显式flush则拒绝并要求调用方处理。坏CRC、无可重放append及进程终止前未确认的内存状态并非自动可恢复。现有EISDIR测试是真实文件系统失败与重开验证，onReplay/onPersist收集fixture则仅证明WAL协议，不混称真实断电/磁盘崩溃证据。",
+    "body": "新版向量先写进隔离存储。维护流程核实实际内容和健康状况后，才有资格切换读取入口。切换时还要确认原来可见的那一代没有被另一个任务替换。\n\n## 两条索引与公开端口\n\n`@alembic/core/vector`提供文件分块索引、Recipe region投影、向量存储与代际管理。文件通路由IndexingPipeline扫描、Chunker按AST/section/fixed分块、sourceHash判断增量、BatchEmbedder批处理后写入store。Recipe通路以canonical retrieval document set为身份来源，RecipeRegionVectorIndex产生region chunks和检索元数据。query与document embedding端口区分用途；provider适配层报告对称或非对称能力，Core不负责宿主模型安装或API密钥管理。\n\n## 影子构建与可见性\n\n`RecipeVectorGenerationManager.buildAndActivate`先读当前route，再按provider、model、dimension、projection/schema和corpusFingerprint生成manifest。相同manifest也要重新inspection且存在ready清单，才能返回already-active。其他情况创建shadow并先写building清单，以完整authoritative corpus调用region同步；仅当同步completed、实际IDs/metadata/hash/dimension检查healthy后写ready，再调用router.activate(next, expectedPreviousGenerationId)。这个compare-and-swap是可见性切换点，创建shadow不是发布成功。\n\n失败会记录errors、尝试写failed清单并清理shadow，本次失败不主动切换active；错误结果重新读取当前route，没有并发外部切换时仍是旧代际。回滚也是显式调用，不能靠失败结果假定宿主已回滚。Main的KnowledgeRetrievalModule实际把同一storage注入factory/router，另用GenerationRoutingVectorStore负责外层读取路由；这些是宿主接线，与Core的确定性状态检查分工。\n\n## 增量维护、删除与恢复边界\n\nregion子集刷新不能删除未列入子集的Recipe；删除全量孤儿需要显式authoritative Recipe IDs。活知识的旧chunk要等replacement写后读回成功再删除。VectorLifecycleCoordinator按事件排队，终态删除不依赖embedding在线，flush/destroy等待清理。普通检索只用reader，不在读取路径隐式重建region。\n\nHNSW存原始向量与图，SQ8用于粗排，最终候选仍用原向量余弦重排；ASVEC快照与CRC32 WAL提供持久恢复。显式flush失败应传播并保留dirty/WAL，兼容destroy和旧JSON后端的best-effort路径承诺较弱。IndexingPipeline只在完整扫描和确证消失时删旧块；dryRun限制store写入，但前序分块/enrichment/embedding仍可能执行。此页对manager边引用内存router测试，不把它冒充磁盘崩溃或宿主路由端到端测试；2026-10-22内容复核未重跑产品测试；0.2的V04与0.3的V07独立运行范围见[证据记录](../../evidence/README.md)。这些样本没有调用外部embedding服务。\n\n## 视图与术语\n\n本页手工图描述已核对的关系与关键分叉；F1 也承担所列调用范围的业务纵切（V0）阅读，不能推出未画出的宿主自动调度。F0 文件依赖精选由同页选择集和 TypeScript 导入图生成，不是运行时轨迹。S0/R0 只描述正文指定的 owner、状态和恢复前提。公开 API、全部文件及变更影响见阅读器的对应入口。\n\n`source` 为代码来源，`direct` 为直接绑定调用及断言，`indirect` 为经 helper/fixture 或间接行为的断言，`none` 为明确未覆盖。正文中的“宿主”指真实外层装配，不属于 Core 内部运行时。\n\n## 模块协作与恢复边界深化\n\n文件索引与Recipe代际是两条不同写链。文件链的删除权限来自producer marker、扫描完整性和ENOENT确认，不来自“本次列表里没有”。AST fallback、enrichment失败与embedding失败可能继续产生可用文本，但这些结果不能冒充完整语义向量。HNSW适配器当前先修改内存再append WAL；AsyncPersistence的文件头设计描述不能替代调用顺序。recover逐行CRC检查，仅把有效日志投射回内存并加入pending，真正确认点是onPersist成功之后清理该批WAL；快照进行时新增的操作保留供下一批。后台持久化失败会按间隔重试，显式flush则拒绝并要求调用方处理。坏CRC、无可重放append及进程终止前未确认的内存状态并非自动可恢复。现有EISDIR测试是真实文件系统失败与重开验证，onReplay/onPersist收集fixture则仅证明WAL协议，不混称真实断电/磁盘崩溃证据。",
     "freshness": "matched"
   },
   {
     "topicId": "13",
     "title": "Guard与反馈",
-    "question": "规则筛选、分层检查、不确定结果与反馈怎样运行？",
+    "question": "检查没有报错，代码就符合约定吗？",
+    "compare": [
+      {
+        "id": "case-13-1",
+        "title": "违规列表变短了，能说明什么？",
+        "choices": [
+          {
+            "when": "规则编译失败",
+            "result": "留下未能判断的记录",
+            "why": "无效表达式会被跳过，并登记不确定结果。不能把这次缺席当作修复。",
+            "edge": "r3-guard-uncertainty/G3-E2"
+          },
+          {
+            "when": "检查器不可用",
+            "result": "实际执行数可能为零",
+            "why": "需要同时看检查器可用性与不确定项，再解释“没有违规”。",
+            "edge": "r3-guard-uncertainty/G3-E3"
+          },
+          {
+            "when": "上次的违规消失",
+            "result": "产生一条使用反馈",
+            "why": "反馈流程比较两次结果。还应核对规则和检查能力，差集本身无法证明修复原因。",
+            "edge": "guard-audit-feedback/GD-06"
+          }
+        ]
+      }
+    ],
     "sourcePaths": [
       "src/guard.ts",
       "src/repository/guard/GuardViolationRepository.ts",
@@ -12396,10 +13036,10 @@
       "config/public-api-boundary.json"
     ],
     "truthKind": "current-code",
-    "baselineCommit": "35302912ac2efaa6a1bc65fdc112a16da75d845f",
+    "baselineCommit": "84fa5b47a656e1fc4b0f93a069fc6ecd964f8cc5",
     "reviewDepth": "L3",
-    "reviewedAt": "2026-10-22",
-    "reviewOrigin": "architecture-atlas/reviews/2026-10-22-r3/semantic-review.md",
+    "reviewedAt": "2026-12-12",
+    "reviewOrigin": "plans/review-2026-12-12/ledger.md",
     "dependencySelection": [
       "src/service/guard/GuardCheckEngine.ts",
       "src/service/guard/GuardFeedbackLoop.ts",
@@ -12413,7 +13053,7 @@
       "src/service/search/SearchTypes.ts"
     ],
     "sourceFingerprint": "7b79bd8342607ebd4fccfa01afacfc805d42e9a6d098f529ba521791f80a8031",
-    "contextFingerprint": "350ea520b8109a5d7bf591cc4a13fae3921513d095e89b447f3239bbe1296cbb",
+    "contextFingerprint": "f8496230c8b5773e9bfcb2f8b03229206894dff3205b6d17be09b1ae13e50fdd",
     "moduleDetails": [
       {
         "name": "规则选择与regex执行",
@@ -12671,13 +13311,39 @@
       }
     ],
     "path": "maps/13-guard-feedback/README.md",
-    "body": "## 规则与检查的分工\n\n`@alembic/core/guard`暴露GuardService、GuardCheckEngine、反馈循环与规则学习工具。GuardService管理kind=rule、knowledgeType=boundary-constraint的KnowledgeEntry，规则存在constraints.guards中；它的create/enable/disable和普通知识一样使用文件优先提交，成功后刷新引擎缓存。AST-only规则保存真实query和description，不要求伪造regex正文。宿主GuardModule负责合并基础与项目配置、注入knowledgeRepository、fileStore与signalBus。\n\nGuardCheckEngine接收源码文本、语言、scope、文件路径及测试标识，组合内置、数据库与注入规则。checkCode先按language、excludePaths、skipTestFiles及project/target/file层级过滤，再计算注释/测试块掩码，逐行regex检查；之后执行code-level规则、AST规则和第二层AST分析。缺grammar或无法执行的规则形成uncertain/skip，不能把空violations自动解释为已证明安全。命中会尝试回写Recipe统计，结果补充whatViolated、whyItMatters和suggestedFix。\n\n## 文件、批次与反馈\n\nauditFile重置单文件collector并返回violations、uncertainResults和摘要；auditFiles逐个调用它，再加跨文件检查、汇总和去重guard信号。GuardFeedbackLoop独立比较当前与上次违规集合，发现消失的ruleId后解析fixSuggestion或规则映射，通过FeedbackCollector记一次自动使用，并可发usage信号。这里的“修复”是违规不再出现的启发式观察，不等同宿主确认已采用某段建议；反馈读取错误和消费者失败采用best-effort诊断。\n\n## 已知限制不能被绿灯隐藏\n\nR03：批次aggregateCollector只加入uncertain条目，没有合并单文件executed/skipped层计数；buildReport在总检查数为零时给出100，因此可能同时显示uncertain和100% checkCoverage。这是实现缺口，不能用coverage数字代替能力完备结论。R04：注入的全局RegExp跨行复用而未重置lastIndex，连续匹配行可交替漏报；非全局pattern并不因此全部失效。两项是上一轮已复现问题，本轮Atlas只显式记录。\n\n既有测试分别验证batch/cross-file结构、相同摘要信号只发一次、真实Markdown/SQLite规则生命周期和反馈记录。它们没有覆盖上述两个反例，也不证明所有语言/AST规则均执行。阅读器应分别展示违规、未知与测试证据，不将图可渲染冒充Guard正确性。\n\n## 视图与术语\n\n本页手工图描述已核对的关系与关键分叉；F1 也承担所列调用范围的业务纵切（V0）阅读，不能推出未画出的宿主自动调度。F0 文件依赖精选由同页选择集和 TypeScript 导入图生成，不是运行时轨迹。S0/R0 只描述正文指定的 owner、状态和恢复前提。公开 API、全部文件及变更影响见阅读器的对应入口。\n\n`source` 为代码来源，`direct` 为直接绑定调用及断言，`indirect` 为经 helper/fixture 或间接行为的断言，`none` 为明确未覆盖。正文中的“宿主”指真实外层装配，不属于 Core 内部运行时。\n\n## 模块协作与恢复边界深化\n\nGuard需要分开“规则未进入执行”“规则执行但不命中”“执行无法确认”三种结果。scope/path/test筛选是预期排除，不必等价错误；编译失败和Layer1 parser不可用则有skip/uncertain；Layer2异常的现有路径日志后返回空数组，不能按统一collector推导覆盖完备。UncertaintyCollector保存计数事实，auditFiles重建时的R03会丢统计；R04则使全局正则lastIndex跨行泄漏。两者继续保留，不因新图增加了失败节点而假定已修复。反馈链依赖两次审计具有可比较性：违规消失可能源于代码修改，也可能源于规则关闭、范围变化或AST未执行。自动usage是现有启发式记录，并非宿主确认采用了修复。",
+    "body": "Guard 选择适用于语言和检查范围的规则。规则无法编译或分析器不可用时，要把没有执行的部分与真正检查过的代码分开看。反馈还会比较前后两次报告。\n\n## 规则与检查的分工\n\n`@alembic/core/guard`暴露GuardService、GuardCheckEngine、反馈循环与规则学习工具。GuardService管理kind=rule、knowledgeType=boundary-constraint的KnowledgeEntry，规则存在constraints.guards中；它的create/enable/disable和普通知识一样使用文件优先提交，成功后刷新引擎缓存。AST-only规则保存真实query和description，不要求伪造regex正文。宿主GuardModule负责合并基础与项目配置、注入knowledgeRepository、fileStore与signalBus。\n\nGuardCheckEngine接收源码文本、语言、scope、文件路径及测试标识，组合内置、数据库与注入规则。checkCode先按language、excludePaths、skipTestFiles及project/target/file层级过滤，再计算注释/测试块掩码，逐行regex检查；之后执行code-level规则、AST规则和第二层AST分析。缺grammar或无法执行的规则形成uncertain/skip，不能把空violations自动解释为已证明安全。命中会尝试回写Recipe统计，结果补充whatViolated、whyItMatters和suggestedFix。\n\n## 文件、批次与反馈\n\nauditFile重置单文件collector并返回violations、uncertainResults和摘要；auditFiles逐个调用它，再加跨文件检查、汇总和去重guard信号。GuardFeedbackLoop独立比较当前与上次违规集合，发现消失的ruleId后解析fixSuggestion或规则映射，通过FeedbackCollector记一次自动使用，并可发usage信号。这里的“修复”是违规不再出现的启发式观察，不等同宿主确认已采用某段建议；反馈读取错误和消费者失败采用best-effort诊断。\n\n## 已知限制不能被绿灯隐藏\n\nR03：批次aggregateCollector只加入uncertain条目，没有合并单文件executed/skipped层计数；buildReport在总检查数为零时给出100，因此可能同时显示uncertain和100% checkCoverage。这是实现缺口，不能用coverage数字代替能力完备结论。R04：注入的全局RegExp跨行复用而未重置lastIndex，连续匹配行可交替漏报；非全局pattern并不因此全部失效。两项是上一轮已复现问题，本轮Atlas只显式记录。\n\n既有测试分别验证batch/cross-file结构、相同摘要信号只发一次、真实Markdown/SQLite规则生命周期和反馈记录。它们没有覆盖上述两个反例，也不证明所有语言/AST规则均执行。阅读器应分别展示违规、未知与测试证据，不将图可渲染冒充Guard正确性。\n\n## 视图与术语\n\n本页手工图描述已核对的关系与关键分叉；F1 也承担所列调用范围的业务纵切（V0）阅读，不能推出未画出的宿主自动调度。F0 文件依赖精选由同页选择集和 TypeScript 导入图生成，不是运行时轨迹。S0/R0 只描述正文指定的 owner、状态和恢复前提。公开 API、全部文件及变更影响见阅读器的对应入口。\n\n`source` 为代码来源，`direct` 为直接绑定调用及断言，`indirect` 为经 helper/fixture 或间接行为的断言，`none` 为明确未覆盖。正文中的“宿主”指真实外层装配，不属于 Core 内部运行时。\n\n## 模块协作与恢复边界深化\n\nGuard需要分开“规则未进入执行”“规则执行但不命中”“执行无法确认”三种结果。scope/path/test筛选是预期排除，不必等价错误；编译失败和Layer1 parser不可用则有skip/uncertain；Layer2异常的现有路径日志后返回空数组，不能按统一collector推导覆盖完备。UncertaintyCollector保存计数事实，auditFiles重建时的R03会丢统计；R04则使全局正则lastIndex跨行泄漏。两者继续保留，不因新图增加了失败节点而假定已修复。反馈链依赖两次审计具有可比较性：违规消失可能源于代码修改，也可能源于规则关闭、范围变化或AST未执行。自动usage是现有启发式记录，并非宿主确认采用了修复。",
     "freshness": "matched"
   },
   {
     "topicId": "14",
     "title": "维护与提案",
-    "question": "drift、decay、consolidation与proposal怎样改变知识？",
+    "question": "暂存期到了，约定就发布了吗？",
+    "compare": [
+      {
+        "id": "case-14-1",
+        "title": "暂存条目的下一步是什么？",
+        "choices": [
+          {
+            "when": "晋级条件未满足",
+            "result": "继续等待",
+            "why": "条目留在等待集合，仍需满足对应的时间和检索条件。",
+            "edge": "r3-staging-two-phase-effects/L3-E1"
+          },
+          {
+            "when": "复核失败且已到期",
+            "result": "尝试回退",
+            "why": "按明确的复核失败结果走回退流程。要以实际状态转换结果为准。",
+            "edge": "r3-staging-two-phase-effects/L3-E3"
+          },
+          {
+            "when": "发布信息写入失败",
+            "result": "检查已经保存的状态",
+            "why": "前一步的状态变更不会随这次失败自动撤回。先读回状态，再处理缺失的发布信息。",
+            "edge": "r3-staging-two-phase-effects/L3-E7"
+          }
+        ]
+      }
+    ],
     "sourcePaths": [
       "src/domain/evolution/EvolutionPolicy.ts",
       "src/repository/evolution/GitDiffCheckpointRepository.ts",
@@ -13072,10 +13738,10 @@
       "config/public-api-boundary.json"
     ],
     "truthKind": "current-code",
-    "baselineCommit": "35302912ac2efaa6a1bc65fdc112a16da75d845f",
+    "baselineCommit": "84fa5b47a656e1fc4b0f93a069fc6ecd964f8cc5",
     "reviewDepth": "L3",
-    "reviewedAt": "2026-10-22",
-    "reviewOrigin": "architecture-atlas/reviews/2026-10-22-r3/semantic-review.md",
+    "reviewedAt": "2026-12-12",
+    "reviewOrigin": "plans/review-2026-12-12/ledger.md",
     "dependencySelection": [
       "src/service/sustain/ProposalExecutor.ts",
       "src/service/sustain/LifecycleStateMachine.ts",
@@ -13089,7 +13755,7 @@
       "src/infrastructure/logging/Logger.ts"
     ],
     "sourceFingerprint": "b262c03ab3f50b53fca07f4e5188422fd055031677aebd84e0d5b031af27df0b",
-    "contextFingerprint": "47627ad10ebece812ac71ce873d89b31b1b364878d4b7176b1b9b2f10e487a17",
+    "contextFingerprint": "17466bf0d6ca15c896d61dbc15cb9b1732c58d09021e91e983f54d004d175d58",
     "moduleDetails": [
       {
         "name": "生命周期合法转移与readiness",
@@ -13452,13 +14118,57 @@
       }
     ],
     "path": "maps/14-sustain-proposals/README.md",
-    "body": "## 维护输入与确定性决策\n\n`@alembic/core/sustain`和`@alembic/core/evolution`提供知识维护原语。ConsolidationAdvisor在生产前比较内容、trigger与相似度并给create/merge/reorganize/insufficient建议；普通路径有候选上限，strict accepted-corpus入口使用调用方认证的完整集合，不能沿用普通30条启发式分母。RecipeImpactPlanner把added/modified/deleted diff和source-ref桥投射为受影响Recipe，区分来源全丢、部分丢失与内容漂移。GitDiffCheckpointService只在成功routed/catch-up-routed或显式reset后推进baseline，失败/截断保留旧范围。\n\n## 状态、提案与写入\n\nProposalGateway接收valid/update/deprecate；高置信deprecate可先尝试状态转移，guard拒绝则留提案。ProposalExecutor由信号、人工executeOne或有界checkAndExecute驱动，观察窗口、usage、false-positive和状态门控制执行；manual与drift修复豁免范围不同。inFlight集合阻止自身lifecycle信号造成再入。update主链是active→evolving→ContentPatcher→staging；没有可应用patch时回active，consolidation空patch要reject。\n\nContentPatcher仅解析结构化白名单修改，支持replace/append/section/array等操作，保留before/after快照；正文与canonical reasoning先经persistKnowledgeUpdate文件优先落地，然后重建source-ref桥。桥表更新是后续效果，不能画成同一个事务。LifecycleStateMachine核对六态合法表，转active时检查retrieval readiness，合并时钟后持久化，再记transition事件和发lifecycle信号。审计写失败可能只warn，返回event对象不等于耐久审计已经成功。\n\n## 时限与失败边界\n\nStagingManager到期时处理复核；缺复核仍沿既有兼容语义自动晋级，不能把缺报告解释为必然阻断。timeout扫描共享cap，evolving七天回active，pending/decaying三十天deprecated，恢复active仍过readiness。DecayDetector、RedundancyAnalyzer和EnhancementSuggester提供评分或建议，不能替代宿主语义审阅或擅自删除知识。\n\nR09仍存在：#tryApplyPatch捕获ContentPatcher异常后返回null，普通非consolidation update把它当无patch回active并标executed。真实FileWriteError会因此被报告为完成；合法no-op兼容语义与持久化失败必须区分。此页把该错误分叉单独画出，未实施修复。Main的KnowledgeEvolutionModule确实装配executor、lifecycle和patcher，本轮仅复核调用与既有测试，没有重新执行产品测试。\n\n## 视图与术语\n\n本页手工图描述已核对的关系与关键分叉；F1 也承担所列调用范围的业务纵切（V0）阅读，不能推出未画出的宿主自动调度。F0 文件依赖精选由同页选择集和 TypeScript 导入图生成，不是运行时轨迹。S0/R0 只描述正文指定的 owner、状态和恢复前提。公开 API、全部文件及变更影响见阅读器的对应入口。\n\n`source` 为代码来源，`direct` 为直接绑定调用及断言，`indirect` 为经 helper/fixture 或间接行为的断言，`none` 为明确未覆盖。正文中的“宿主”指真实外层装配，不属于 Core 内部运行时。\n\n## 模块协作与恢复边界深化\n\n维护流程有三种时间：stagingDeadline、生命周期enteredAt/创建时钟、proposal观察窗口，不能把它们混成单一过期任务。StagingManager登记宿主复核，不执行概率性判断；到期autoApprovable才尝试晋级，fail复核成功回滚pending，而pass和缺复核维持兼容晋级。晋级调用状态机先写active，之后另写发布元数据，这个分段意味着第二段异常时不能只重扫staging并期望自动补齐。LifecycleStateMachine将状态写入与审计/信号分开，事件失败只warn，状态不回滚。timeout按扫描行数共享预算，staging由另一路管理，返回checked/timedOut不表示整个队列清空。内容补丁仍受R09吞异常问题影响；本轮深化只陈述现有行为和恢复责任，不修产品。",
+    "body": "暂存给复核留出时间。晋级时仍要看复核结论和检索条件。状态与时钟会先持久化，发布人和时间等信息随后写入。排查时要辨认失败发生在哪一次写入。\n\n## 维护输入与确定性决策\n\n`@alembic/core/sustain`和`@alembic/core/evolution`提供知识维护原语。ConsolidationAdvisor在生产前比较内容、trigger与相似度并给create/merge/reorganize/insufficient建议；普通路径有候选上限，strict accepted-corpus入口使用调用方认证的完整集合，不能沿用普通30条启发式分母。RecipeImpactPlanner把added/modified/deleted diff和source-ref桥投射为受影响Recipe，区分来源全丢、部分丢失与内容漂移。GitDiffCheckpointService只在成功routed/catch-up-routed或显式reset后推进baseline，失败/截断保留旧范围。\n\n## 状态、提案与写入\n\nProposalGateway接收valid/update/deprecate；高置信deprecate可先尝试状态转移，guard拒绝则留提案。ProposalExecutor由信号、人工executeOne或有界checkAndExecute驱动，观察窗口、usage、false-positive和状态门控制执行；manual与drift修复豁免范围不同。inFlight集合阻止自身lifecycle信号造成再入。update主链是active→evolving→ContentPatcher→staging；没有可应用patch时回active，consolidation空patch要reject。\n\nContentPatcher仅解析结构化白名单修改，支持replace/append/section/array等操作，保留before/after快照；正文与canonical reasoning先经persistKnowledgeUpdate文件优先落地，然后重建source-ref桥。桥表更新是后续效果，不能画成同一个事务。LifecycleStateMachine核对六态合法表，转active时检查retrieval readiness，合并时钟后持久化，再记transition事件和发lifecycle信号。审计写失败可能只warn，返回event对象不等于耐久审计已经成功。\n\n## 时限与失败边界\n\nStagingManager到期时处理复核；缺复核仍沿既有兼容语义自动晋级，不能把缺报告解释为必然阻断。timeout扫描共享cap，evolving七天回active，pending/decaying三十天deprecated，恢复active仍过readiness。DecayDetector、RedundancyAnalyzer和EnhancementSuggester提供评分或建议，不能替代宿主语义审阅或擅自删除知识。\n\nR09仍存在：#tryApplyPatch捕获ContentPatcher异常后返回null，普通非consolidation update把它当无patch回active并标executed。真实FileWriteError会因此被报告为完成；合法no-op兼容语义与持久化失败必须区分。此页把该错误分叉单独画出，未实施修复。Main的KnowledgeEvolutionModule确实装配executor、lifecycle和patcher，本轮仅复核调用与既有测试，没有重新执行产品测试。\n\n## 视图与术语\n\n本页手工图描述已核对的关系与关键分叉；F1 也承担所列调用范围的业务纵切（V0）阅读，不能推出未画出的宿主自动调度。F0 文件依赖精选由同页选择集和 TypeScript 导入图生成，不是运行时轨迹。S0/R0 只描述正文指定的 owner、状态和恢复前提。公开 API、全部文件及变更影响见阅读器的对应入口。\n\n`source` 为代码来源，`direct` 为直接绑定调用及断言，`indirect` 为经 helper/fixture 或间接行为的断言，`none` 为明确未覆盖。正文中的“宿主”指真实外层装配，不属于 Core 内部运行时。\n\n## 模块协作与恢复边界深化\n\n维护流程有三种时间：stagingDeadline、生命周期enteredAt/创建时钟、proposal观察窗口，不能把它们混成单一过期任务。StagingManager登记宿主复核，不执行概率性判断；到期autoApprovable才尝试晋级，fail复核成功回滚pending，而pass和缺复核维持兼容晋级。晋级调用状态机先写active，之后另写发布元数据，这个分段意味着第二段异常时不能只重扫staging并期望自动补齐。LifecycleStateMachine将状态写入与审计/信号分开，事件失败只warn，状态不回滚。timeout按扫描行数共享预算，staging由另一路管理，返回checked/timedOut不表示整个队列清空。内容补丁仍受R09吞异常问题影响；本轮深化只陈述现有行为和恢复责任，不修产品。",
     "freshness": "matched"
   },
   {
     "topicId": "15",
     "title": "严格生产：事实分母、评审授权与发布恢复",
-    "question": "完整冻结事实怎样支持生产授权，哪些持久化与恢复证据仍需独立验证？",
+    "question": "提交后连接中断，再试一次会多出一条吗？",
+    "compare": [
+      {
+        "id": "case-15-1",
+        "title": "在授权通过后，检查目标看到了什么？",
+        "choices": [
+          {
+            "when": "记录完全一致",
+            "result": "复用原有写入",
+            "why": "已存在的记录与准备内容逐项匹配时，无需再创建一次。",
+            "edge": "strict-prepared-replay/pr-4"
+          },
+          {
+            "when": "记录缺失",
+            "result": "按固定身份创建",
+            "why": "授权有效且明确不存在才写入。返回后还须再次检查实际记录。",
+            "edge": "strict-prepared-replay/pr-5"
+          },
+          {
+            "when": "记录内容冲突",
+            "result": "停止，保留现场",
+            "why": "相同 ID 无法替代内容与身份核验。出现分歧时不会覆盖已有记录。",
+            "edge": "strict-prepared-replay/pr-10"
+          }
+        ]
+      },
+      {
+        "id": "case-15-2",
+        "title": "SQLite 已提交，能签发主文件摘要了吗？",
+        "choices": [
+          {
+            "when": "检查点被读取者阻挡",
+            "result": "暂不能签发",
+            "why": "FULL 返回 busy 或日志帧尚未全部写回时，已提交的数据仍在。由持有者释放读取事务。",
+            "edge": "strict-wal-checkpoint/wc-2"
+          },
+          {
+            "when": "已追赶且校验通过",
+            "result": "可以绑定主文件摘要",
+            "why": "使用同一上下文显式重试，核对外键、主文件字节和初始化凭据，再生成检查点回执。",
+            "edge": "strict-wal-checkpoint/wc-8"
+          }
+        ]
+      }
+    ],
     "sourcePaths": [
       "src/service/knowledge/KnowledgeService.ts",
       "src/service/knowledge/RecipeProductionGateway.ts",
@@ -15841,10 +16551,10 @@
       "config/public-api-boundary.json"
     ],
     "truthKind": "current-code",
-    "baselineCommit": "35302912ac2efaa6a1bc65fdc112a16da75d845f",
+    "baselineCommit": "84fa5b47a656e1fc4b0f93a069fc6ecd964f8cc5",
     "reviewDepth": "L3",
-    "reviewedAt": "2026-10-23T16:05:54.815Z",
-    "reviewOrigin": "architecture-atlas/implementation-2026-10-23-v0.3/semantic-review.md",
+    "reviewedAt": "2026-12-12",
+    "reviewOrigin": "plans/review-2026-12-12/ledger.md",
     "dependencySelection": [
       "src/service/production/StrictProductionAuthority.ts",
       "src/service/production/StrictFactExecution.ts",
@@ -15858,7 +16568,7 @@
       "src/service/knowledge/KnowledgeService.ts"
     ],
     "sourceFingerprint": "dd69171ac7cf27cd3e4ce4308a17dfe57d17993224afb597c333a945f4f72f9b",
-    "contextFingerprint": "aa3e593899189f32454bb445ada215ca2b199f05fef4abf1933ae74c0062c063",
+    "contextFingerprint": "9c8b07fcb96f698e5e5261b97f91d21c88e0eb13990de55e32ea26b4034eda4d",
     "moduleDetails": [
       {
         "name": "严格事实执行：完整冻结subject",
@@ -17394,13 +18104,33 @@
       }
     ],
     "path": "maps/15-strict-production-authority/README.md",
-    "body": "## 分母、执行与独立评审\n\n严格计划从认证planning facts、维度和lens catalog及runtime硬预算生成完整义务分母；超cap或缺backend时关闭成功路径，不用first-N裁掉义务。executeStrictFactScheduleV1先校验输入和注册身份，再按义务执行。subject binding来自认证inventory，文件内容来自冻结工件；direct witness需要Evidence Ledger真实code.read内容、行范围、blob与ProjectContext ref共同匹配。\n\n内部harvest逐文件调用真实AST、ProjectContext或配置backend。backend/witness authority有进程内注册身份，自报executeFile不能代替注册。每个文件都有执行账目；任一失败后不发布该harvest的部分fact，但保留staged/discarded/emitted分母。unknown、failed和完整空结果不同。Population保留重复、排除、无模式等处置；cluster、induction、falsification与expression lineage必须守恒，不能靠“已完成”字符串授权。\n\n独立语义评审要求Producer和Reviewer的run/invocation/output不同。V5 durable gateway从evidenceStore实际load证据，核对harvest group、reviewer模型装载回执，再签Ed25519回执；消费端使用预先批准的trust policy验证，不能信任任务payload自带key root。模型推理由外层host adapter完成，Core拥有确定性约束和回执验证。\n\n## 统一入口与接通范围\n\ncreateStrictProductionAuthorityReceiptV1重验schedule lineage、fact execution、population、review、cluster、analysis evidence、expression closure、fixpoint以及candidate/admission/terminal证据，再产生authorityHash。它已实现且有公共合同组合测试，但本轮在Main、Plugin、Agent真实源码中仍未发现直接外层调用。Main实际消费executeStrictFactScheduleV1、private revision和route primitives；不能把统一入口画成所有外层生产必经节点。\n\nR01已确认：结构复制后的FactRecord.value被改写而保留factId/valueHash等字段时，公开统一authority仍可能通过且authorityHash相同。当前validateFactRecordGraphV1校验ID图、premise和无环，未从value重建其hash；正例测试不抵消此缺口。该结论限定Core公开重验边界，不宣称已证明完整外层发布利用链。\n\n## 准入、持久与恢复\n\nG1硬轴通过后，Admission对完整accepted corpus做去重/合并；独立G2再绑定G1和Admission的fingerprint、revision与novelty/duplicate决策。prepared persistence由run/fixpoint/revision/admission/fingerprint派生确定ID并绑定DB/file/journal hash，真正Gateway写入后才能签持久回执。Candidate coverage与final serving coverage不同，不能用content-ready代替ready。\n\n私有revision初始化创建固定且原先不存在的namespace，逐层拒绝symlink、执行真实migration、检查空corpus和SQLite；恢复只打开已有revision，不创建或迁移。checkpoint必须FULL WAL完成才能签DB hash。route preparation输出canonical bytes，Core仅分类null需写、完全相同表示rename已成功、其余冲突；真实route安装与切换由外层完成。下面恢复图包含两组独立保证，未用虚构箭头把checkpoint直接等同serving或发布。\n\n## 准入到serving：精确输入输出与真实接线\n\n| Core owner | 输入与输出 | 不能自动推导的结论 |\n| --- | --- | --- |\n| `RecipeProductionGateway.admitCandidate` | item、G1、reviewed projection与run/fixpoint/revision；通过注入inspection加载完整accepted corpus，输出projection与Admission receipt | 这是评估阶段，不调用知识写入；complete/truncated/continuation必须匹配 |\n| `createStrictG2ReceiptV1` | G1、Admission、reviewed fingerprint、Producer/Reviewer身份、六轴、novelty、duplicate；输出pass/revise/reject receipt | 构造器不执行模型；相同Producer/Reviewer identity拒绝 |\n| `prepareRecipePersistenceV1` | run、fixpoint、revision、admission、authoredFingerprint及预期DB/file/journal hashes；输出确定preparedRecipeId与preparedHash | 它不消费G2，也不写盘；顺序由宿主控制，不能画成G2内部自动调用prepare |\n| `persistPreparedReviewedCandidate` | item、prepared、G1/Admission/G2、reviewedProjection、journalToken；校验后返回created/recovered与精确inspection | 先inspection已有行可直接恢复；新写才调用注入KnowledgeService.create，随后必须再inspection |\n| `createStrictPersistenceReceiptV1` | prepared与完整授权链，以及实际ID、authoredFingerprint、storage/DB/file hashes、lifecycle；输出独立receipt | 此函数不读磁盘；Main从真实Gateway与存储检查结果组装输入，它并非Gateway内部自动调用 |\n| refs与production binding | 三组非空同集ref、persistence receipt、run/plan/manifest/cell/module；输出ref receipt与bindingHash | 不能把外层未核验的普通字符串冒充已观察存储事实 |\n| candidate/final coverage | 完整required cell宇宙和binding hashes→candidate receipt；candidate receipt、G4/data hashes、final IDs/fingerprints→final receipt | content-ready与ready是两个阶段；Core核对集合和绑定，实际G4/ready检查由宿主实施 |\n| serving与route | finalCoverage、servingValidation、vector、certified facts等hash→serving manifest；manifest hash与lineage→canonical route | Core不构建向量、不执行外层serving oracle、不安装公共route |\n\n真实Main `StrictPrivateCorpusRuntime`为Gateway注入KnowledgeService、repository/file inspection和journal授权，实际调用prepared写入；随后另行构造持久receipt、refs、binding并推进private corpus状态。`StrictFinalizationRuntime`聚合required cells，调用Core final coverage，执行外层serving验证后绑定Core serving manifest和route。Atlas的data边只表示这些构造器消费字段；消费者证据记录真实外层接线，不把它升级为统一authority已接通。Gateway测试中的create/inspection是注入fixture，能证明调用和幂等分支；真实Markdown/SQLite耐久写链另见知识持久化专题及其真实runtime测试。\n\n\n## 视图与术语\n\n本页手工图描述已核对的关系与关键分叉；F1 也承担所列调用范围的业务纵切（V0）阅读，不能推出未画出的宿主自动调度。F0 文件依赖精选由同页选择集和 TypeScript 导入图生成，不是运行时轨迹。S0/R0 只描述正文指定的 owner、状态和恢复前提。公开 API、全部文件及变更影响见阅读器的对应入口。\n\n`source` 为代码来源，`direct` 为直接绑定调用及断言，`indirect` 为经 helper/fixture 或间接行为的断言，`none` 为明确未覆盖。正文中的“宿主”指真实外层装配，不属于 Core 内部运行时。\n\n## 模块协作与恢复边界深化\n\n独立语义评审的权威来自三段不同事实：证据store实际读到了什么，宿主adapter实际返回了什么，以及消费端预先信任谁。V5 gateway先按semanticRequest的完整harvest-group集合加载证据，生成evidence authority与load receipt，再构造固定V4 request/prompt交hostGateway。这里同一物理文件可支持多个scale/harvest，但不能丢掉其中一条执行receipt，也不能通过复制证据根多算分母。\n\nV4 hostGateway保存实际adapter和模型load receipt的进程内authority。execute核对当前request，调用adapter.invoke，然后检查success、零tool calls、精确JSON decision和reviewer独立身份。之后才检查execution/invocation/output是否复用并登记Set。因此这套重复防护是结果权威防复用，不是外部模型调用前去重；失败或重复时已经发生的load/invoke不会被Core回滚。模型重试与执行日志属于宿主owner。\n\n签名也有清晰边界。createDurableAttestationV5对request、host execution与load receipts的规范payload签Ed25519，并自验结果。新进程的assertSemanticDispositionReviewDurableAttestationV5只需要serialized材料和预批准trust policy，不依赖原WeakMap；它重建每个load receipt，核对一对一证据authority、完整执行集合、模型load receipt及签名。这个纯验证器不写跨进程一次消费账本，不能把valid signature误读成“本次从未消费”。消费合同还必须把完整请求与expectedSemanticRequest再比对，才产出可用于处置的KnowledgeDispositionReview。\n\n可恢复与不可修补的情形也不同：损坏attestation应从可信store重取；输入请求变了就需新评审；reader阻塞WAL应由持有事务者释放后重试checkpoint。Core不自动丢弃已创建私有revision、不自动修改模型输出、不让旧签名改绑新请求。现有Atlas仍没有统一createStrictProductionAuthorityReceiptV1直接外层消费证据；本轮仅Core深化，不把primitive接线提升为统一入口必经。R01明确保留为当前内容完整性缺口，说明hash集合自洽与实际value内容可信仍有差距。\n\n## 从执行结果形成可核验分析材料\n\n事实执行返回receipt后，调用者还要说明每条观察的去向。population把accepted、duplicate、excluded、error、inspected-no-pattern与omitted都纳入完整分母，并以真实execution集合决定complete或unknown。仅传若干hash、标记complete或删去失败观察，都不能获得完整资格。\n\ncluster承载调用者提出的机制，Core核验成员和全部事实，允许一条观察进入多个机制簇，但保留唯一disposition。induction记录recurring或bounded-singleton，既不生成假设也不扩写证据；零假设必须有独立精确review。falsification核验已登记反证、真实execution和review，缺项优先unknown，只有完整范围才能survived/refuted。R01仍限制fact.value完整性，不因新增解释或hash节点而消失。\n\n## 评审、准入、写入和服务是不同完成点\n\nV5 durable知识处置review与候选G1/Admission/G2是不同合同。全库Admission不写Recipe；prepared确定ID也不执行G2；Gateway仅在同链授权和journal许可后写入或精确恢复。持久化之后还需实际refs、production binding、完整candidate coverage、final ready与serving validation；Core的manifest/route构造器不代替这些外层检查，也不执行公开rename。J04逐段标明call、data/binding和host-action，避免把阅读顺序画成无人接线的自动流水线。\n\n## 0.3 同身份重放与checkpoint恢复\n\nPrepared重放依赖完整item/prepared/authority与注入端口的精确inspection。V08沿用内存端口合同，固定db/file hash不等于现场字节校验；Core不自动消费journal或重试。\n\nWAL checkpoint由调用者在同context中显式请求。V09用真实双连接观察writer已提交而旧reader仍停在旧快照；释放reader后重试并独立读主文件hash。FULL失败可部分推进，validator也不会重读当前磁盘，二者边界分别保存。",
+    "body": "严格生产先核对事实、独立评审和准入凭据。重试时要带回同一份已准备的身份和内容。拿到授权后先检查目标，再决定能否创建。最后还需单独完成覆盖核验和对外发布。\n\n## 分母、执行与独立评审\n\n严格计划从认证planning facts、维度和lens catalog及runtime硬预算生成完整义务分母；超cap或缺backend时关闭成功路径，不用first-N裁掉义务。executeStrictFactScheduleV1先校验输入和注册身份，再按义务执行。subject binding来自认证inventory，文件内容来自冻结工件；direct witness需要Evidence Ledger真实code.read内容、行范围、blob与ProjectContext ref共同匹配。\n\n内部harvest逐文件调用真实AST、ProjectContext或配置backend。backend/witness authority有进程内注册身份，自报executeFile不能代替注册。每个文件都有执行账目；任一失败后不发布该harvest的部分fact，但保留staged/discarded/emitted分母。unknown、failed和完整空结果不同。Population保留重复、排除、无模式等处置；cluster、induction、falsification与expression lineage必须守恒，不能靠“已完成”字符串授权。\n\n独立语义评审要求Producer和Reviewer的run/invocation/output不同。V5 durable gateway从evidenceStore实际load证据，核对harvest group、reviewer模型装载回执，再签Ed25519回执；消费端使用预先批准的trust policy验证，不能信任任务payload自带key root。模型推理由外层host adapter完成，Core拥有确定性约束和回执验证。\n\n## 统一入口与接通范围\n\ncreateStrictProductionAuthorityReceiptV1重验schedule lineage、fact execution、population、review、cluster、analysis evidence、expression closure、fixpoint以及candidate/admission/terminal证据，再产生authorityHash。它已实现且有公共合同组合测试，但本轮在Main、Plugin、Agent真实源码中仍未发现直接外层调用。Main实际消费executeStrictFactScheduleV1、private revision和route primitives；不能把统一入口画成所有外层生产必经节点。\n\nR01已确认：结构复制后的FactRecord.value被改写而保留factId/valueHash等字段时，公开统一authority仍可能通过且authorityHash相同。当前validateFactRecordGraphV1校验ID图、premise和无环，未从value重建其hash；正例测试不抵消此缺口。该结论限定Core公开重验边界，不宣称已证明完整外层发布利用链。\n\n## 准入、持久与恢复\n\nG1硬轴通过后，Admission对完整accepted corpus做去重/合并；独立G2再绑定G1和Admission的fingerprint、revision与novelty/duplicate决策。prepared persistence由run/fixpoint/revision/admission/fingerprint派生确定ID并绑定DB/file/journal hash，真正Gateway写入后才能签持久回执。Candidate coverage与final serving coverage不同，不能用content-ready代替ready。\n\n私有revision初始化创建固定且原先不存在的namespace，逐层拒绝symlink、执行真实migration、检查空corpus和SQLite；恢复只打开已有revision，不创建或迁移。checkpoint必须FULL WAL完成才能签DB hash。route preparation输出canonical bytes，Core仅分类null需写、完全相同表示rename已成功、其余冲突；真实route安装与切换由外层完成。下面恢复图包含两组独立保证，未用虚构箭头把checkpoint直接等同serving或发布。\n\n## 准入到serving：精确输入输出与真实接线\n\n| Core owner | 输入与输出 | 不能自动推导的结论 |\n| --- | --- | --- |\n| `RecipeProductionGateway.admitCandidate` | item、G1、reviewed projection与run/fixpoint/revision；通过注入inspection加载完整accepted corpus，输出projection与Admission receipt | 这是评估阶段，不调用知识写入；complete/truncated/continuation必须匹配 |\n| `createStrictG2ReceiptV1` | G1、Admission、reviewed fingerprint、Producer/Reviewer身份、六轴、novelty、duplicate；输出pass/revise/reject receipt | 构造器不执行模型；相同Producer/Reviewer identity拒绝 |\n| `prepareRecipePersistenceV1` | run、fixpoint、revision、admission、authoredFingerprint及预期DB/file/journal hashes；输出确定preparedRecipeId与preparedHash | 它不消费G2，也不写盘；顺序由宿主控制，不能画成G2内部自动调用prepare |\n| `persistPreparedReviewedCandidate` | item、prepared、G1/Admission/G2、reviewedProjection、journalToken；校验后返回created/recovered与精确inspection | 先inspection已有行可直接恢复；新写才调用注入KnowledgeService.create，随后必须再inspection |\n| `createStrictPersistenceReceiptV1` | prepared与完整授权链，以及实际ID、authoredFingerprint、storage/DB/file hashes、lifecycle；输出独立receipt | 此函数不读磁盘；Main从真实Gateway与存储检查结果组装输入，它并非Gateway内部自动调用 |\n| refs与production binding | 三组非空同集ref、persistence receipt、run/plan/manifest/cell/module；输出ref receipt与bindingHash | 不能把外层未核验的普通字符串冒充已观察存储事实 |\n| candidate/final coverage | 完整required cell宇宙和binding hashes→candidate receipt；candidate receipt、G4/data hashes、final IDs/fingerprints→final receipt | content-ready与ready是两个阶段；Core核对集合和绑定，实际G4/ready检查由宿主实施 |\n| serving与route | finalCoverage、servingValidation、vector、certified facts等hash→serving manifest；manifest hash与lineage→canonical route | Core不构建向量、不执行外层serving oracle、不安装公共route |\n\n真实Main `StrictPrivateCorpusRuntime`为Gateway注入KnowledgeService、repository/file inspection和journal授权，实际调用prepared写入；随后另行构造持久receipt、refs、binding并推进private corpus状态。`StrictFinalizationRuntime`聚合required cells，调用Core final coverage，执行外层serving验证后绑定Core serving manifest和route。Atlas的data边只表示这些构造器消费字段；消费者证据记录真实外层接线，不把它升级为统一authority已接通。Gateway测试中的create/inspection是注入fixture，能证明调用和幂等分支；真实Markdown/SQLite耐久写链另见知识持久化专题及其真实runtime测试。\n\n\n## 视图与术语\n\n本页手工图描述已核对的关系与关键分叉；F1 也承担所列调用范围的业务纵切（V0）阅读，不能推出未画出的宿主自动调度。F0 文件依赖精选由同页选择集和 TypeScript 导入图生成，不是运行时轨迹。S0/R0 只描述正文指定的 owner、状态和恢复前提。公开 API、全部文件及变更影响见阅读器的对应入口。\n\n`source` 为代码来源，`direct` 为直接绑定调用及断言，`indirect` 为经 helper/fixture 或间接行为的断言，`none` 为明确未覆盖。正文中的“宿主”指真实外层装配，不属于 Core 内部运行时。\n\n## 模块协作与恢复边界深化\n\n独立语义评审的权威来自三段不同事实：证据store实际读到了什么，宿主adapter实际返回了什么，以及消费端预先信任谁。V5 gateway先按semanticRequest的完整harvest-group集合加载证据，生成evidence authority与load receipt，再构造固定V4 request/prompt交hostGateway。这里同一物理文件可支持多个scale/harvest，但不能丢掉其中一条执行receipt，也不能通过复制证据根多算分母。\n\nV4 hostGateway保存实际adapter和模型load receipt的进程内authority。execute核对当前request，调用adapter.invoke，然后检查success、零tool calls、精确JSON decision和reviewer独立身份。之后才检查execution/invocation/output是否复用并登记Set。因此这套重复防护是结果权威防复用，不是外部模型调用前去重；失败或重复时已经发生的load/invoke不会被Core回滚。模型重试与执行日志属于宿主owner。\n\n签名也有清晰边界。createDurableAttestationV5对request、host execution与load receipts的规范payload签Ed25519，并自验结果。新进程的assertSemanticDispositionReviewDurableAttestationV5只需要serialized材料和预批准trust policy，不依赖原WeakMap；它重建每个load receipt，核对一对一证据authority、完整执行集合、模型load receipt及签名。这个纯验证器不写跨进程一次消费账本，不能把valid signature误读成“本次从未消费”。消费合同还必须把完整请求与expectedSemanticRequest再比对，才产出可用于处置的KnowledgeDispositionReview。\n\n可恢复与不可修补的情形也不同：损坏attestation应从可信store重取；输入请求变了就需新评审；reader阻塞WAL应由持有事务者释放后重试checkpoint。Core不自动丢弃已创建私有revision、不自动修改模型输出、不让旧签名改绑新请求。现有Atlas仍没有统一createStrictProductionAuthorityReceiptV1直接外层消费证据；本轮仅Core深化，不把primitive接线提升为统一入口必经。R01明确保留为当前内容完整性缺口，说明hash集合自洽与实际value内容可信仍有差距。\n\n## 从执行结果形成可核验分析材料\n\n事实执行返回receipt后，调用者还要说明每条观察的去向。population把accepted、duplicate、excluded、error、inspected-no-pattern与omitted都纳入完整分母，并以真实execution集合决定complete或unknown。仅传若干hash、标记complete或删去失败观察，都不能获得完整资格。\n\ncluster承载调用者提出的机制，Core核验成员和全部事实，允许一条观察进入多个机制簇，但保留唯一disposition。induction记录recurring或bounded-singleton，既不生成假设也不扩写证据；零假设必须有独立精确review。falsification核验已登记反证、真实execution和review，缺项优先unknown，只有完整范围才能survived/refuted。R01仍限制fact.value完整性，不因新增解释或hash节点而消失。\n\n## 评审、准入、写入和服务是不同完成点\n\nV5 durable知识处置review与候选G1/Admission/G2是不同合同。全库Admission不写Recipe；prepared确定ID也不执行G2；Gateway仅在同链授权和journal许可后写入或精确恢复。持久化之后还需实际refs、production binding、完整candidate coverage、final ready与serving validation；Core的manifest/route构造器不代替这些外层检查，也不执行公开rename。J04逐段标明call、data/binding和host-action，避免把阅读顺序画成无人接线的自动流水线。\n\n## 0.3 同身份重放与checkpoint恢复\n\nPrepared重放依赖完整item/prepared/authority与注入端口的精确inspection。V08沿用内存端口合同，固定db/file hash不等于现场字节校验；Core不自动消费journal或重试。\n\nWAL checkpoint由调用者在同context中显式请求。V09用真实双连接观察writer已提交而旧reader仍停在旧快照；释放reader后重试并独立读主文件hash。FULL失败可部分推进，validator也不会重读当前磁盘，二者边界分别保存。",
     "freshness": "matched"
   },
   {
     "topicId": "16",
     "title": "运行时契约与观测",
-    "question": "job/resident、事件、信号、日志与资源释放各保证什么？",
+    "question": "任务取消了，迟到的成功消息还能改结果吗？",
+    "compare": [
+      {
+        "id": "case-16-1",
+        "title": "遇到迟到的结果，哪条记录算数？",
+        "choices": [
+          {
+            "when": "已经取消",
+            "result": "保留原来的终态",
+            "why": "写入路径发现当前记录已经终结，返回已有结果，不用迟到的完成消息覆盖它。",
+            "edge": "job-terminal-protection/JB-04"
+          },
+          {
+            "when": "重启后仍在排队或执行",
+            "result": "可标记为中断失败",
+            "why": "中断处理只选取 queued 和 running。已经完成、失败或取消的作业不在这批更新里。",
+            "edge": "job-terminal-protection/JB-05"
+          }
+        ]
+      }
+    ],
     "sourcePaths": [
       "src/daemon/DaemonState.ts",
       "src/daemon/JobDisplaySnapshotContracts.ts",
@@ -17879,10 +18609,10 @@
       "config/public-api-boundary.json"
     ],
     "truthKind": "current-code",
-    "baselineCommit": "35302912ac2efaa6a1bc65fdc112a16da75d845f",
+    "baselineCommit": "84fa5b47a656e1fc4b0f93a069fc6ecd964f8cc5",
     "reviewDepth": "L3",
-    "reviewedAt": "2026-10-22",
-    "reviewOrigin": "architecture-atlas/reviews/2026-10-22-r3/semantic-review.md",
+    "reviewedAt": "2026-12-12",
+    "reviewOrigin": "plans/review-2026-12-12/ledger.md",
     "dependencySelection": [
       "src/daemon/JobStore.ts",
       "src/infrastructure/event/EventBus.ts",
@@ -17896,7 +18626,7 @@
       "src/shared/shutdown.ts"
     ],
     "sourceFingerprint": "e20396cedbf43b2ab7432e659ffe701cdf31192fd4134200208ee955103fec6c",
-    "contextFingerprint": "cf21c3cbf9ff2ae69ce9979b9f71435dd3166d4e82ed7ac5b4448c066d9ba488",
+    "contextFingerprint": "1f8609bb7eadb31cec3aae999d52d9917cdff68d1811a3d7b27e7e367cda2748",
     "moduleDetails": [
       {
         "name": "宿主进程关闭协调器",
@@ -18209,13 +18939,33 @@
       }
     ],
     "path": "maps/16-runtime-events-lifecycle/README.md",
-    "body": "## Core保存合同与状态，宿主拥有进程\n\n`@alembic/core/daemon`提供DaemonState、JobStore、resident/runtime capability、job process event/display snapshot等可复用结构。它不启动HTTP服务、MCP窗口或模型调用；Main/Plugin负责实际worker与路由。DaemonState解析workspace数据根及runtime路径，读取时核验state版本/必要字段；resident合同描述owner、capability、unavailable原因和恢复能力，不是一次真实服务健康探测的替代品。process event的developer view按sourceClass/display policy投射公开信息，原始provider、secret与hidden-reasoning分类不会自动进入开发者视图。\n\n## JobStore的耐久状态\n\ncreate生成queued记录并写JSON，markRunning仅接受queued，complete/fail/cancel通过update执行终态规则。终态记录不接受晚到worker覆盖；projectRoot/dataRoot/id/kind/createdAt由旧记录保留。markActiveInterrupted由宿主显式调用，把queued/running标failed并保留reason，已结束任务不改。写入采用同目录临时文件后rename，读取损坏JSON返回null；这里不能据rename推导与知识文件相同的fsync耐久承诺，也不能据单进程状态守卫推出多进程CAS。Main InfraModule真实消费JobStore，终态保护可由既有晚到worker测试定位。\n\n## 同步事件、异步事件与可选留痕\n\nSignalBus同步分发精确/通配订阅，隔离handler抛错；subscribe返回取消函数。SignalBridge订阅signal并投射到EventBus的signal:event和guard:updated。EventBus.emit沿Node EventEmitter同步语义返回是否有监听者，并记录有界内存历史；emitAsync使用rawListeners顺序await，保留once包装器及this绑定。两者的错误与等待语义不能混用，也都不是耐久队列。\n\nSignalTraceWriter另将信号按类型追加JSONL，拒绝路径型type；写入失败不阻断信号。SignalAggregator按滑窗写ReportStore，dispose释放订阅；日志/trace是观测材料，不能取代业务提交结果。shutdown协调器只执行宿主已注册的hooks，LIFO、失败隔离与超时退出明确；它不凭自身存在保证所有资源都被注册或数据库已经checkpoint。Main SignalModule展示真实装配与shutdown注册，资源拥有者仍须选择stop/dispose的正确承诺。此页引用已有事件/Job测试源码，不新执行宿主进程或产品测试。\n\n## 视图与术语\n\n本页手工图描述已核对的关系与关键分叉；F1 也承担所列调用范围的业务纵切（V0）阅读，不能推出未画出的宿主自动调度。F0 文件依赖精选由同页选择集和 TypeScript 导入图生成，不是运行时轨迹。S0/R0 只描述正文指定的 owner、状态和恢复前提。公开 API、全部文件及变更影响见阅读器的对应入口。\n\n`source` 为代码来源，`direct` 为直接绑定调用及断言，`indirect` 为经 helper/fixture 或间接行为的断言，`none` 为明确未覆盖。正文中的“宿主”指真实外层装配，不属于 Core 内部运行时。\n\n## 模块协作与恢复边界深化\n\n关闭应被理解为宿主建立的资源依赖顺序，而不是一个万能shutdown按钮。LIFO只对已register的hook生效；hook必须自行停止接收工作、等待队列、完成flush，再释放句柄，TimerRegistry.dispose放在最后且不代替排空。单hook失败不阻断后续清理，但最终exit(1)，硬超时则结束进程，未耐久工作只能交各组件自己的恢复协议。EventBus和SignalBus错误语义不同：emitAsync逐个await，首个失败终止后续；SignalBus隔离同步异常但不等待异步Promise。两种总线都不是耐久任务队列，history或JSONL也不能证明所有消费者成功。SignalAggregator.stop与dispose不同，后者解绑并丢弃窗口，若需要最后报告必须先flushNow。该专题未执行任何会退出进程的测试，也没有把内存事件fixture称为持久恢复证明。",
+    "body": "持久化作业有自己的状态，事件负责通知观察者。一个任务结束后仍可能收到异步完成回调。写入时重新检查终态，避免后到的通知覆盖已经确认的结果。\n\n## Core保存合同与状态，宿主拥有进程\n\n`@alembic/core/daemon`提供DaemonState、JobStore、resident/runtime capability、job process event/display snapshot等可复用结构。它不启动HTTP服务、MCP窗口或模型调用；Main/Plugin负责实际worker与路由。DaemonState解析workspace数据根及runtime路径，读取时核验state版本/必要字段；resident合同描述owner、capability、unavailable原因和恢复能力，不是一次真实服务健康探测的替代品。process event的developer view按sourceClass/display policy投射公开信息，原始provider、secret与hidden-reasoning分类不会自动进入开发者视图。\n\n## JobStore的耐久状态\n\ncreate生成queued记录并写JSON，markRunning仅接受queued，complete/fail/cancel通过update执行终态规则。终态记录不接受晚到worker覆盖；projectRoot/dataRoot/id/kind/createdAt由旧记录保留。markActiveInterrupted由宿主显式调用，把queued/running标failed并保留reason，已结束任务不改。写入采用同目录临时文件后rename，读取损坏JSON返回null；这里不能据rename推导与知识文件相同的fsync耐久承诺，也不能据单进程状态守卫推出多进程CAS。Main InfraModule真实消费JobStore，终态保护可由既有晚到worker测试定位。\n\n## 同步事件、异步事件与可选留痕\n\nSignalBus同步分发精确/通配订阅，隔离handler抛错；subscribe返回取消函数。SignalBridge订阅signal并投射到EventBus的signal:event和guard:updated。EventBus.emit沿Node EventEmitter同步语义返回是否有监听者，并记录有界内存历史；emitAsync使用rawListeners顺序await，保留once包装器及this绑定。两者的错误与等待语义不能混用，也都不是耐久队列。\n\nSignalTraceWriter另将信号按类型追加JSONL，拒绝路径型type；写入失败不阻断信号。SignalAggregator按滑窗写ReportStore，dispose释放订阅；日志/trace是观测材料，不能取代业务提交结果。shutdown协调器只执行宿主已注册的hooks，LIFO、失败隔离与超时退出明确；它不凭自身存在保证所有资源都被注册或数据库已经checkpoint。Main SignalModule展示真实装配与shutdown注册，资源拥有者仍须选择stop/dispose的正确承诺。此页引用已有事件/Job测试源码，不新执行宿主进程或产品测试。\n\n## 视图与术语\n\n本页手工图描述已核对的关系与关键分叉；F1 也承担所列调用范围的业务纵切（V0）阅读，不能推出未画出的宿主自动调度。F0 文件依赖精选由同页选择集和 TypeScript 导入图生成，不是运行时轨迹。S0/R0 只描述正文指定的 owner、状态和恢复前提。公开 API、全部文件及变更影响见阅读器的对应入口。\n\n`source` 为代码来源，`direct` 为直接绑定调用及断言，`indirect` 为经 helper/fixture 或间接行为的断言，`none` 为明确未覆盖。正文中的“宿主”指真实外层装配，不属于 Core 内部运行时。\n\n## 模块协作与恢复边界深化\n\n关闭应被理解为宿主建立的资源依赖顺序，而不是一个万能shutdown按钮。LIFO只对已register的hook生效；hook必须自行停止接收工作、等待队列、完成flush，再释放句柄，TimerRegistry.dispose放在最后且不代替排空。单hook失败不阻断后续清理，但最终exit(1)，硬超时则结束进程，未耐久工作只能交各组件自己的恢复协议。EventBus和SignalBus错误语义不同：emitAsync逐个await，首个失败终止后续；SignalBus隔离同步异常但不等待异步Promise。两种总线都不是耐久任务队列，history或JSONL也不能证明所有消费者成功。SignalAggregator.stop与dispose不同，后者解绑并丢弃窗口，若需要最后报告必须先flushNow。该专题未执行任何会退出进程的测试，也没有把内存事件fixture称为持久恢复证明。",
     "freshness": "matched"
   },
   {
     "topicId": "17",
     "title": "契约、工具与验证",
-    "question": "exports/wire/层规则、维护脚本和发布边界怎样验证？",
+    "question": "本地能导入，发布后也能用吗？",
+    "compare": [
+      {
+        "id": "case-17-1",
+        "title": "准备接入一个公开方法，该看哪一关？",
+        "choices": [
+          {
+            "when": "确认入口类别",
+            "result": "查询正式策略",
+            "why": "分类器对照公开入口表区分稳定、暂定和迁移路径。入口可解析不等于允许任意新依赖。",
+            "edge": "consumer-import-verification/CI-03"
+          },
+          {
+            "when": "确认发布包内容",
+            "result": "核对导出目标和打包清单",
+            "why": "发布检查逐一比对入口与打包产物，避免本地存在的文件在包中缺失。",
+            "edge": "r3-release-readiness-gates/r3-release-exports"
+          }
+        ]
+      }
+    ],
     "sourcePaths": [
       "config/layer-contract.json",
       "config/public-api-boundary.json",
@@ -18712,22 +19462,26 @@
       }
     ],
     "configPaths": [
+      "config/space-allowed-edges.json",
+      ".github/workflows/ci.yml",
+      ".github/workflows/release.yml",
+      ".nvmrc",
       "package.json",
       "tsconfig.json",
       "config/layer-contract.json",
       "config/public-api-boundary.json"
     ],
     "truthKind": "current-code",
-    "baselineCommit": "35302912ac2efaa6a1bc65fdc112a16da75d845f",
+    "baselineCommit": "84fa5b47a656e1fc4b0f93a069fc6ecd964f8cc5",
     "reviewDepth": "L3",
-    "reviewedAt": "2026-10-22",
-    "reviewOrigin": "architecture-atlas/reviews/2026-10-22-r3/semantic-review.md",
+    "reviewedAt": "2026-12-12",
+    "reviewOrigin": "plans/review-2026-12-12/ledger.md",
     "dependencySelection": [
       "scripts/probe-private-revision-rehydrate.mjs",
       "src/database.ts"
     ],
-    "sourceFingerprint": "7ace11f8d2e3656e7d8e0a33db84aebe35f8a83f5fee1e5a148ecbf996228663",
-    "contextFingerprint": "c1e78e86c716bf20a9b8553afe6c00a6bed83fc3b0fd5688e122b1f21a4f1225",
+    "sourceFingerprint": "721884bb39cd6c865d4ea5f9f4b858ea039ed5ba02d777a92ccdc5814b13cf6a",
+    "contextFingerprint": "7ed9f2eadd7a3594a41f4ee2216b79ecd9b5f943e1119ec0e8b10da323a9f854",
     "moduleDetails": [
       {
         "name": "API政策门：分组、归属与收缩检查",
@@ -19020,7 +19774,7 @@
       }
     ],
     "path": "maps/17-contracts-tooling-verification/README.md",
-    "body": "## 包入口与层规则是不同合同\n\npackage.json的exports定义外层可解析的长期入口；config/public-api-boundary.json给这些入口分类为stable-public、provisional-public或transitional-internal，并约束收缩、删除入口复活、归属、弃用与审阅日期。scripts/public-api-boundary-policy.mjs是正式分类器，check-public-api-boundary读取真实exports与policy生成issues，非零issueCount返回失败。默认运行只读；--record-trend是显式写policy历史的另外动作。Atlas可以展示入口与分类，却不能修改这些权威文件来让图谱通过。\n\nconfig/layer-contract.json规定allowedRuntimeImports、typeOnly豁免、逐文件blessed例外及更细subAreaRules。lint-layer-contract扫描src的导入并按这些规则报告，类型桥通常豁免，但某些子层规则明确includeTypeOnly，不能用“type-only”一律逃避语法/事实/链接分层。其现有扫描器以语句pattern为主，和Atlas新增TypeScript Compiler API静态投影应各自标清能力；不同工具结果不自动成为新架构权威。\n\n## 消费者、产物与发布证据\n\nlint-consumer-core-imports-all依正式consumer表调用单仓扫描器，消费Alembic、AlembicAgent、AlembicPlugin各自配置。缺仓或缺配置会明确skipped，真实扫描失败或issues非零才使门失败；skip绝不代表下游已验证。Main和Agent的allowlist/referenceLimits是真实接入预算，不是Atlas自行合成的依赖方向。smoke-public-api检查构建声明与值入口，CorePackage和公共API测试验证稳定门面，四项Core边界测试阻止delivery/tool/agent/Codex/MCP等运行时职责混入源码或exports。\n\nwire、故障taxonomy、结果预算、旧字段兼容和命名/退役符号也有各自脚本及测试。构建、类型检查、lint和Vitest分别验证不同性质；通过其中一个不能推导图文语义正确、外层完整接通或发布成功。dist是ignored产物，root npm files白名单决定发布内容；这个独立Atlas应在自己的package与.build中生成阅读产物。\n\n## 维护时怎样解释证据\n\n本专题是验证责任图，箭头代表配置输入、检查与报告，不表示产品运行时执行这些开发脚本。这里引用的是现有脚本实现与既有测试断言，产品测试结果保留原运行时间。Atlas的来源指纹、图渲染回执与浏览器检查只证明自己的来源/阅读面；没有重新运行的产品门必须明确写未运行，不能借静态“当前”标签刷新历史验证。更改API或层矩阵仍需遵守Core原有兼容与真实消费者规则，本次不改变产品合同。\n\n## 视图与术语\n\n本页手工图描述已核对的关系与关键分叉；F1 也承担所列调用范围的业务纵切（V0）阅读，不能推出未画出的宿主自动调度。F0 文件依赖精选由同页选择集和 TypeScript 导入图生成，不是运行时轨迹。S0/R0 只描述正文指定的 owner、状态和恢复前提。公开 API、全部文件及变更影响见阅读器的对应入口。\n\n`source` 为代码来源，`direct` 为直接绑定调用及断言，`indirect` 为经 helper/fixture 或间接行为的断言，`none` 为明确未覆盖。正文中的“宿主”指真实外层装配，不属于 Core 内部运行时。\n\n## 模块协作与恢复边界深化\n\n验证链也有调用和失败恢复责任。smoke与预算门消费dist，release-readiness再消费npm pack dry-run清单；源码类型检查通过不代表构建声明存在，更不代表声明进入发布包。API政策门和层矩阵门回答允许什么，smoke回答可以导入什么，产品测试才回答所断言的行为。图谱本身的静态证据与阅读器验证是另外两轴。\n\nrelease-readiness并不发布。它组合元数据、依赖、必需文件与精确export检查，issues非零时退出失败，异常同样失败。wildcard目标在逐文件段跳过，因此通过不能外推每一个通配实例都检查过；dirty工作区被报告而不单独形成issue。修复应回到相应构建/包合同owner，不能让文档脚本改源码或发布政策。\n\n输出预算与归档helper刻意只提供可复用合同。一个artifact-ref字符串不会保存原payload，一个非空archiveRef也不会被此函数读盘验证。恢复能力应由实际生产和消费这些引用的宿主验证；本轮没有调用发布、重置或修改外层接线。",
+    "body": "调用方先看包的 exports，再查公开入口策略。还要检查构建后打包清单是否带上目标文件。当前 Core 要求 Node.js ≥ 26.13.1，CI 和发布流程都选择 Node 26。Atlas 有独立的构建和验证命令。\n\n## 包入口与层规则是不同合同\n\npackage.json的exports定义外层可解析的长期入口；config/public-api-boundary.json给这些入口分类为stable-public、provisional-public或transitional-internal，并约束收缩、删除入口复活、归属、弃用与审阅日期。scripts/public-api-boundary-policy.mjs是正式分类器，check-public-api-boundary读取真实exports与policy生成issues，非零issueCount返回失败。默认运行只读；--record-trend是显式写policy历史的另外动作。Atlas可以展示入口与分类，却不能修改这些权威文件来让图谱通过。\n\nconfig/layer-contract.json规定allowedRuntimeImports、typeOnly豁免、逐文件blessed例外及更细subAreaRules。lint-layer-contract扫描src的导入并按这些规则报告，类型桥通常豁免，但某些子层规则明确includeTypeOnly，不能用“type-only”一律逃避语法/事实/链接分层。其现有扫描器以语句pattern为主，和Atlas新增TypeScript Compiler API静态投影应各自标清能力；不同工具结果不自动成为新架构权威。\n\n## 消费者、产物与发布证据\n\nlint-consumer-core-imports-all依正式consumer表调用单仓扫描器，消费Alembic、AlembicAgent、AlembicPlugin各自配置。缺仓或缺配置会明确skipped，真实扫描失败或issues非零才使门失败；skip绝不代表下游已验证。Main和Agent的allowlist/referenceLimits是真实接入预算，不是Atlas自行合成的依赖方向。smoke-public-api检查构建声明与值入口，CorePackage和公共API测试验证稳定门面，四项Core边界测试阻止delivery/tool/agent/Codex/MCP等运行时职责混入源码或exports。\n\nwire、故障taxonomy、结果预算、旧字段兼容和命名/退役符号也有各自脚本及测试。构建、类型检查、lint和Vitest分别验证不同性质；通过其中一个不能推导图文语义正确、外层完整接通或发布成功。dist是ignored产物，root npm files白名单决定发布内容；这个独立Atlas应在自己的package与.build中生成阅读产物。\n\n## 维护时怎样解释证据\n\n本专题是验证责任图，箭头代表配置输入、检查与报告，不表示产品运行时执行这些开发脚本。这里引用的是现有脚本实现与既有测试断言，产品测试结果保留原运行时间。Atlas的来源指纹、图渲染回执与浏览器检查只证明自己的来源/阅读面；没有重新运行的产品门必须明确写未运行，不能借静态“当前”标签刷新历史验证。更改API或层矩阵仍需遵守Core原有兼容与真实消费者规则，本次不改变产品合同。\n\n## 视图与术语\n\n本页手工图描述已核对的关系与关键分叉；F1 也承担所列调用范围的业务纵切（V0）阅读，不能推出未画出的宿主自动调度。F0 文件依赖精选由同页选择集和 TypeScript 导入图生成，不是运行时轨迹。S0/R0 只描述正文指定的 owner、状态和恢复前提。公开 API、全部文件及变更影响见阅读器的对应入口。\n\n`source` 为代码来源，`direct` 为直接绑定调用及断言，`indirect` 为经 helper/fixture 或间接行为的断言，`none` 为明确未覆盖。正文中的“宿主”指真实外层装配，不属于 Core 内部运行时。\n\n## 模块协作与恢复边界深化\n\n验证链也有调用和失败恢复责任。smoke与预算门消费dist，release-readiness再消费npm pack dry-run清单；源码类型检查通过不代表构建声明存在，更不代表声明进入发布包。API政策门和层矩阵门回答允许什么，smoke回答可以导入什么，产品测试才回答所断言的行为。图谱本身的静态证据与阅读器验证是另外两轴。\n\nrelease-readiness并不发布。它组合元数据、依赖、必需文件与精确export检查，issues非零时退出失败，异常同样失败。wildcard目标在逐文件段跳过，因此通过不能外推每一个通配实例都检查过；dirty工作区被报告而不单独形成issue。修复应回到相应构建/包合同owner，不能让文档脚本改源码或发布政策。\n\n输出预算与归档helper刻意只提供可复用合同。一个artifact-ref字符串不会保存原payload，一个非空archiveRef也不会被此函数读盘验证。恢复能力应由实际生产和消费这些引用的宿主验证；本轮没有调用发布、重置或修改外层接线。",
     "freshness": "matched"
   }
 ]

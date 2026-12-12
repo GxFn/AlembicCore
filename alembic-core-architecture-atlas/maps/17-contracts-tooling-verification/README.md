@@ -1,7 +1,19 @@
 ---
 topicId: "17"
 title: 契约、工具与验证
-question: exports/wire/层规则、维护脚本和发布边界怎样验证？
+question: 本地能导入，发布后也能用吗？
+compare:
+  - id: case-17-1
+    title: 准备接入一个公开方法，该看哪一关？
+    choices:
+      - when: 确认入口类别
+        result: 查询正式策略
+        why: 分类器对照公开入口表区分稳定、暂定和迁移路径。入口可解析不等于允许任意新依赖。
+        edge: consumer-import-verification/CI-03
+      - when: 确认发布包内容
+        result: 核对导出目标和打包清单
+        why: 发布检查逐一比对入口与打包产物，避免本地存在的文件在包中缺失。
+        edge: r3-release-readiness-gates/r3-release-exports
 sourcePaths:
   - config/layer-contract.json
   - config/public-api-boundary.json
@@ -383,20 +395,24 @@ diagrams:
           relation: none
           reason: 本边为发布检查脚本调用/数据关系；本轮只审阅实现，未执行发布门或注入CLI反例，不借相近单元测试推导覆盖。
 configPaths:
+  - config/space-allowed-edges.json
+  - .github/workflows/ci.yml
+  - .github/workflows/release.yml
+  - .nvmrc
   - package.json
   - tsconfig.json
   - config/layer-contract.json
   - config/public-api-boundary.json
 truthKind: current-code
-baselineCommit: 35302912ac2efaa6a1bc65fdc112a16da75d845f
+baselineCommit: 84fa5b47a656e1fc4b0f93a069fc6ecd964f8cc5
 reviewDepth: L3
-reviewedAt: 2026-10-22
-reviewOrigin: architecture-atlas/reviews/2026-10-22-r3/semantic-review.md
+reviewedAt: 2026-12-12
+reviewOrigin: plans/review-2026-12-12/ledger.md
 dependencySelection:
   - scripts/probe-private-revision-rehydrate.mjs
   - src/database.ts
-sourceFingerprint: 7ace11f8d2e3656e7d8e0a33db84aebe35f8a83f5fee1e5a148ecbf996228663
-contextFingerprint: c1e78e86c716bf20a9b8553afe6c00a6bed83fc3b0fd5688e122b1f21a4f1225
+sourceFingerprint: 721884bb39cd6c865d4ea5f9f4b858ea039ed5ba02d777a92ccdc5814b13cf6a
+contextFingerprint: 7ed9f2eadd7a3594a41f4ee2216b79ecd9b5f943e1119ec0e8b10da323a9f854
 moduleDetails:
   - name: API政策门：分组、归属与收缩检查
     entry:
@@ -627,6 +643,8 @@ failureModes:
       - .
 ---
 
+调用方先看包的 exports，再查公开入口策略。还要检查构建后打包清单是否带上目标文件。当前 Core 要求 Node.js ≥ 26.13.1，CI 和发布流程都选择 Node 26。Atlas 有独立的构建和验证命令。
+
 ## 包入口与层规则是不同合同
 
 package.json的exports定义外层可解析的长期入口；config/public-api-boundary.json给这些入口分类为stable-public、provisional-public或transitional-internal，并约束收缩、删除入口复活、归属、弃用与审阅日期。scripts/public-api-boundary-policy.mjs是正式分类器，check-public-api-boundary读取真实exports与policy生成issues，非零issueCount返回失败。默认运行只读；--record-trend是显式写policy历史的另外动作。Atlas可以展示入口与分类，却不能修改这些权威文件来让图谱通过。
@@ -658,6 +676,15 @@ release-readiness并不发布。它组合元数据、依赖、必需文件与精
 输出预算与归档helper刻意只提供可复用合同。一个artifact-ref字符串不会保存原payload，一个非空archiveRef也不会被此函数读盘验证。恢复能力应由实际生产和消费这些引用的宿主验证；本轮没有调用发布、重置或修改外层接线。
 
 <!-- atlas:generated:start -->
+
+<a id="case-17-1"></a>
+
+## 情境对照 · 准备接入一个公开方法，该看哪一关？
+
+| 条件 | 结果 | 如何理解 | 依据 |
+| --- | --- | --- | --- |
+| 确认入口类别 | 查询正式策略 | 分类器对照公开入口表区分稳定、暂定和迁移路径。入口可解析不等于允许任意新依赖。 | [CI-03](#e-consumer-import-verification--CI-03) |
+| 确认发布包内容 | 核对导出目标和打包清单 | 发布检查逐一比对入口与打包产物，避免本地存在的文件在包中缺失。 | [r3-release-exports](#e-r3-release-readiness-gates--r3-release-exports) |
 
 ## 功能单元与调用接缝
 

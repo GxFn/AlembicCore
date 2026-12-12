@@ -17,12 +17,13 @@ const redact = (s) =>
     .replaceAll(core, '<core>')
     .replaceAll(os.tmpdir(), '<tmp>')
     .replaceAll(os.homedir(), '<home>');
-export function executeScenario(spec) {
+export function executeScenario(spec, local = false) {
   if (!/^V\d\d$/.test(spec.id)) throw Error('invalid-scenario-id');
   const stamp = new Date().toISOString().replace(/[:.]/g, '-'),
     runId = `${spec.id.toLowerCase()}-${stamp}`;
   const temp = resolve(atlas, '.build/runs', runId),
-    rawDir = resolve(ledger, 'architecture-atlas/runs', stamp.slice(0, 10), runId);
+    rawBase = local ? 'local-runs' : 'architecture-atlas/runs',
+    rawDir = resolve(local ? resolve(atlas, '.build') : ledger, rawBase, stamp.slice(0, 10), runId);
   mkdirSync(temp, { recursive: true });
   mkdirSync(rawDir, { recursive: true });
   const files = productPaths(),
@@ -108,7 +109,7 @@ export function executeScenario(spec) {
   assessment.errors.push(...evidence.errors);
   const observationsText = JSON.stringify(probeObservations, null, 2) + '\n';
   writeFileSync(resolve(rawDir, 'observations.json'), observationsText);
-  const rawRef = `architecture-atlas/runs/${stamp.slice(0, 10)}/${runId}/report.json`;
+  const rawRef = `${rawBase}/${stamp.slice(0, 10)}/${runId}/report.json`;
   const record = {
     schemaVersion: 1,
     observationsRef: rawRef.replace('report.json', 'observations.json'),
@@ -170,6 +171,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const scenarios = runScenarios().filter((s) => id === 'all' || s.id === id);
   if (!scenarios.length) throw Error('unknown-scenario');
   let failed = false;
-  for (const s of scenarios) if (executeScenario(s).status !== 'passed') failed = true;
+  for (const s of scenarios)
+    if (executeScenario(s, process.argv.includes('--local')).status !== 'passed') failed = true;
   if (failed) process.exitCode = 1;
 }

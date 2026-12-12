@@ -1,7 +1,23 @@
 ---
 topicId: "08"
 title: 认证项目事实
-question: 冻结输入、readiness、不可变工件和消费者回执怎样互相绑定？
+question: 换一个进程，怎样确认看到的是同一批事实？
+compare:
+  - id: case-08-1
+    title: 捕获和重开分别会在哪里停下？
+    choices:
+      - when: 输入稳定
+        result: 校验冻结工件
+        why: 通过结束时的源码检查后，构造工件并校验其结构与身份。
+        edge: certified-capture-freeze/fence-artifact
+      - when: 读取期间源码变化
+        result: 拒绝这次捕获
+        why: 输入前后不一致时抛出漂移错误。应重新捕获，避免把混合版本交给评审。
+        edge: certified-capture-freeze/capture-drift-reject
+      - when: 另一轮要求接手
+        result: 拒绝跨轮复用
+        why: 已有租约绑定了其他 runId，不能凭相同的准备记录接手。
+        edge: foundation-lease-state-and-replay/LEASE-5
 sourcePaths:
   - src/projectContextFoundation.ts
   - src/service/project-context/foundation/canonical.ts
@@ -414,10 +430,10 @@ configPaths:
   - config/layer-contract.json
   - config/public-api-boundary.json
 truthKind: current-code
-baselineCommit: 35302912ac2efaa6a1bc65fdc112a16da75d845f
+baselineCommit: 84fa5b47a656e1fc4b0f93a069fc6ecd964f8cc5
 reviewDepth: L3
-reviewedAt: 2026-10-22
-reviewOrigin: architecture-atlas/reviews/2026-10-22-r3/semantic-review.md
+reviewedAt: 2026-12-12
+reviewOrigin: plans/review-2026-12-12/ledger.md
 dependencySelection:
   - src/projectContextFoundation.ts
   - src/service/project-context/foundation/capture.ts
@@ -430,7 +446,7 @@ dependencySelection:
   - src/service/project-context/foundation/requestV2.ts
   - src/service/project-context/foundation/scope.ts
 sourceFingerprint: d4683ef1673a20d189799a7a1e20fb844beb84abd5a7bdd640563435296890c8
-contextFingerprint: 67b21ff0a1c4e3950bfcb41ab5cfbd4688c0c7e871043c39240a375f56a8c58c
+contextFingerprint: e32dd719e09fd92eccc1054f351dab594006602ed3874195b5ef800a84576f3a
 moduleDetails:
   - name: Scope manifest与runtime root绑定
     entry:
@@ -822,6 +838,10 @@ failureModes:
       - ./project-context-foundation
 ---
 
+严格分析要让后续评审能核对当时的输入。捕获阶段记录读取内容并在结束前重查变化，生成带身份的工件。消费者凭绑定重开，租约再约束谁能在这一轮使用它。
+
+## 实现与调用边界
+
 认证入口是 ./project-context-foundation 的 captureCertifiedProjectFactsV2。它先从调用输入取得脱离可变访问器的 scope/requestMatrix 快照，校验已接受 scope、源码绑定和矩阵身份，再进入内部 capture。V1 兼容路径与严格 V2 分开，不能只向旧对象追加字段便获得严格权限。核心输入包括 repository 库存、detail policy、请求计划和宿主端口；Core 负责守恒与身份规则，真实源码读取、Git 快照证明和分析会话由 host ports 接入。
 
 捕获先枚举并读取库存，构建 inventory/detail 与字节 chunks；recording reader 记录请求实际依赖的目录、stat、realpath、配置及负读取。请求执行后 assertComplete，重新观察支持输入与源码终态，漂移即拒绝当前捕获。闭包冻结时记录这轮输出的 replayOutputHash，不在每次 capture 内额外重放一遍；离线 replay 能独立核验，但这个能力不能被写成每次生产捕获已执行第二轮分析。
@@ -847,6 +867,16 @@ artifact、certification、preparation和run lease不是四个可以互换的ID�
 ConsumerPort取得lease之后才open和project，adapter异常不会回退成live ProjectContext，也不自动complete租约。requestMatrix/readiness解决的是已接受输入与请求结果守恒，不替代adapter真实成功或用户生产验收；frozen file/page和inputClosure都只读取工件已有字节，缺输入时必须停止。
 
 <!-- atlas:generated:start -->
+
+<a id="case-08-1"></a>
+
+## 情境对照 · 捕获和重开分别会在哪里停下？
+
+| 条件 | 结果 | 如何理解 | 依据 |
+| --- | --- | --- | --- |
+| 输入稳定 | 校验冻结工件 | 通过结束时的源码检查后，构造工件并校验其结构与身份。 | [fence-artifact](#e-certified-capture-freeze--fence-artifact) |
+| 读取期间源码变化 | 拒绝这次捕获 | 输入前后不一致时抛出漂移错误。应重新捕获，避免把混合版本交给评审。 | [capture-drift-reject](#e-certified-capture-freeze--capture-drift-reject) |
+| 另一轮要求接手 | 拒绝跨轮复用 | 已有租约绑定了其他 runId，不能凭相同的准备记录接手。 | [LEASE-5](#e-foundation-lease-state-and-replay--LEASE-5) |
 
 ## 功能单元与调用接缝
 

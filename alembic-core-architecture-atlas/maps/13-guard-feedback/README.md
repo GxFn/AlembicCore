@@ -1,7 +1,23 @@
 ---
 topicId: "13"
 title: Guard与反馈
-question: 规则筛选、分层检查、不确定结果与反馈怎样运行？
+question: 检查没有报错，代码就符合约定吗？
+compare:
+  - id: case-13-1
+    title: 违规列表变短了，能说明什么？
+    choices:
+      - when: 规则编译失败
+        result: 留下未能判断的记录
+        why: 无效表达式会被跳过，并登记不确定结果。不能把这次缺席当作修复。
+        edge: r3-guard-uncertainty/G3-E2
+      - when: 检查器不可用
+        result: 实际执行数可能为零
+        why: 需要同时看检查器可用性与不确定项，再解释“没有违规”。
+        edge: r3-guard-uncertainty/G3-E3
+      - when: 上次的违规消失
+        result: 产生一条使用反馈
+        why: 反馈流程比较两次结果。还应核对规则和检查能力，差集本身无法证明修复原因。
+        edge: guard-audit-feedback/GD-06
 sourcePaths:
   - src/guard.ts
   - src/repository/guard/GuardViolationRepository.ts
@@ -269,10 +285,10 @@ configPaths:
   - config/layer-contract.json
   - config/public-api-boundary.json
 truthKind: current-code
-baselineCommit: 35302912ac2efaa6a1bc65fdc112a16da75d845f
+baselineCommit: 84fa5b47a656e1fc4b0f93a069fc6ecd964f8cc5
 reviewDepth: L3
-reviewedAt: 2026-10-22
-reviewOrigin: architecture-atlas/reviews/2026-10-22-r3/semantic-review.md
+reviewedAt: 2026-12-12
+reviewOrigin: plans/review-2026-12-12/ledger.md
 dependencySelection:
   - src/service/guard/GuardCheckEngine.ts
   - src/service/guard/GuardFeedbackLoop.ts
@@ -285,7 +301,7 @@ dependencySelection:
   - src/service/search/SearchEngine.ts
   - src/service/search/SearchTypes.ts
 sourceFingerprint: 7b79bd8342607ebd4fccfa01afacfc805d42e9a6d098f529ba521791f80a8031
-contextFingerprint: 350ea520b8109a5d7bf591cc4a13fae3921513d095e89b447f3239bbe1296cbb
+contextFingerprint: f8496230c8b5773e9bfcb2f8b03229206894dff3205b6d17be09b1ae13e50fdd
 moduleDetails:
   - name: 规则选择与regex执行
     entry:
@@ -484,6 +500,8 @@ failureModes:
       - ./guard
 ---
 
+Guard 选择适用于语言和检查范围的规则。规则无法编译或分析器不可用时，要把没有执行的部分与真正检查过的代码分开看。反馈还会比较前后两次报告。
+
 ## 规则与检查的分工
 
 `@alembic/core/guard`暴露GuardService、GuardCheckEngine、反馈循环与规则学习工具。GuardService管理kind=rule、knowledgeType=boundary-constraint的KnowledgeEntry，规则存在constraints.guards中；它的create/enable/disable和普通知识一样使用文件优先提交，成功后刷新引擎缓存。AST-only规则保存真实query和description，不要求伪造regex正文。宿主GuardModule负责合并基础与项目配置、注入knowledgeRepository、fileStore与signalBus。
@@ -511,6 +529,16 @@ R03：批次aggregateCollector只加入uncertain条目，没有合并单文件ex
 Guard需要分开“规则未进入执行”“规则执行但不命中”“执行无法确认”三种结果。scope/path/test筛选是预期排除，不必等价错误；编译失败和Layer1 parser不可用则有skip/uncertain；Layer2异常的现有路径日志后返回空数组，不能按统一collector推导覆盖完备。UncertaintyCollector保存计数事实，auditFiles重建时的R03会丢统计；R04则使全局正则lastIndex跨行泄漏。两者继续保留，不因新图增加了失败节点而假定已修复。反馈链依赖两次审计具有可比较性：违规消失可能源于代码修改，也可能源于规则关闭、范围变化或AST未执行。自动usage是现有启发式记录，并非宿主确认采用了修复。
 
 <!-- atlas:generated:start -->
+
+<a id="case-13-1"></a>
+
+## 情境对照 · 违规列表变短了，能说明什么？
+
+| 条件 | 结果 | 如何理解 | 依据 |
+| --- | --- | --- | --- |
+| 规则编译失败 | 留下未能判断的记录 | 无效表达式会被跳过，并登记不确定结果。不能把这次缺席当作修复。 | [G3-E2](#e-r3-guard-uncertainty--G3-E2) |
+| 检查器不可用 | 实际执行数可能为零 | 需要同时看检查器可用性与不确定项，再解释“没有违规”。 | [G3-E3](#e-r3-guard-uncertainty--G3-E3) |
+| 上次的违规消失 | 产生一条使用反馈 | 反馈流程比较两次结果。还应核对规则和检查能力，差集本身无法证明修复原因。 | [GD-06](#e-guard-audit-feedback--GD-06) |
 
 ## 功能单元与调用接缝
 

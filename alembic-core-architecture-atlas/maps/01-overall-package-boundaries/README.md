@@ -1,7 +1,23 @@
 ---
 topicId: "01"
 title: 总体、公开包与宿主边界
-question: Core提供什么，哪些能力由外层拥有？
+question: 宿主和 Core 各做哪一步？
+compare:
+  - id: case-01-1
+    title: 导入知识服务之后，约定保存了吗？
+    choices:
+      - when: 只导入模块
+        result: 得到可调用的服务
+        why: 导入只让宿主取得 KnowledgeService。还要装配仓储、传入候选并调用创建方法。
+        edge: core-package-facades/package-knowledge
+      - when: 文件写成，建索引失败
+        result: 文件存在，索引未确认
+        why: Core 抛出带条目身份的分歧错误。调用方可以据此定位文件，再显式同步。
+        edge: r3-core-recovery-owners/r3-owner-knowledge
+      - when: 工作流只保存了一部分
+        result: 保留恢复点
+        why: 宿主仍能读到未完整保存的诊断。工作流没有清除用于恢复的检查点。
+        edge: r3-core-recovery-owners/r3-owner-workflow
 sourcePaths:
   - src/capability.ts
   - src/config.ts
@@ -218,10 +234,10 @@ configPaths:
   - config/layer-contract.json
   - config/public-api-boundary.json
 truthKind: current-code
-baselineCommit: 35302912ac2efaa6a1bc65fdc112a16da75d845f
+baselineCommit: 84fa5b47a656e1fc4b0f93a069fc6ecd964f8cc5
 reviewDepth: L3
-reviewedAt: 2026-10-23T16:05:54.700Z
-reviewOrigin: architecture-atlas/implementation-2026-10-23-v0.3/semantic-review.md
+reviewedAt: 2026-12-12
+reviewOrigin: plans/review-2026-12-12/ledger.md
 dependencySelection:
   - src/index.ts
   - src/knowledge.ts
@@ -234,7 +250,7 @@ dependencySelection:
   - src/core/ast/extract/ImportRecord.ts
   - src/core/ast/extract/CallSiteNoisePolicy.ts
 sourceFingerprint: c26e60e3d889e25d88194f3f1d86eb44ac01ae8f57357c2a00db3d694a0034b1
-contextFingerprint: dedb2668adb179ab2e9c10277e954158df9c319a5a54f5cf5d2f8271ed03f255
+contextFingerprint: d603b1264aafae7e6a77890dcfcfec6acf56cda2186729489b2e7eb14af57652
 moduleDetails:
   - name: 公共门面：解析能力入口
     entry:
@@ -533,6 +549,10 @@ failureModes:
       - .
 ---
 
+团队想把“网络请求要设置超时”保存为项目约定。宿主决定检查哪个仓库、怎样提取候选和何时展示结果。Core 提供读取代码、校验知识、写入和查询的公共入口。沿着包名向下读，可以看清哪一步已经发生。
+
+## 实现与调用边界
+
 AlembicCore 是可运行的 Headless 内核库。它拥有配置与路径解析、数据库和仓储、源码分析、知识写入与检索、Guard、工作流及严格生产的确定性规则；宿主负责选择项目、装配依赖、执行模型和工具、CLI/MCP/UI 交互及发布运输。理解入口时先查 package.json 的 exports，再查对应门面的实际导出，不能把磁盘上存在的类视为可供外层直接引用的公共 API。
 
 根入口保留常用共享能力和明确收敛的兼容符号，完整业务能力通过子路径进入。公开 ProjectContext 在 ./project-context，认证持久工件在 ./project-context-foundation；后者实际映射到 projectContextFoundation 门面。./core/analysis 是冻结兼容入口，当前把调用点和导入记录类型转发到语法叶子。没有 ./source-graph 或 ./recipe-context 公共键，关系查询由 ProjectContext 门面提供，RecipeContext 的能力门面是 ./recipe-context-capabilities。
@@ -560,6 +580,16 @@ AlembicCore 是可运行的 Headless 内核库。它拥有配置与路径解析�
 file-first协调器也服务remove，但恢复入口因操作而不同。创建/更新分歧见F01-file-db-divergence；删除的文件/DB/后置事件分流见[知识删除](../10-knowledge-authoring-persistence/README.md#m-M10-06)。
 
 <!-- atlas:generated:start -->
+
+<a id="case-01-1"></a>
+
+## 情境对照 · 导入知识服务之后，约定保存了吗？
+
+| 条件 | 结果 | 如何理解 | 依据 |
+| --- | --- | --- | --- |
+| 只导入模块 | 得到可调用的服务 | 导入只让宿主取得 KnowledgeService。还要装配仓储、传入候选并调用创建方法。 | [package-knowledge](#e-core-package-facades--package-knowledge) |
+| 文件写成，建索引失败 | 文件存在，索引未确认 | Core 抛出带条目身份的分歧错误。调用方可以据此定位文件，再显式同步。 | [r3-owner-knowledge](#e-r3-core-recovery-owners--r3-owner-knowledge) |
+| 工作流只保存了一部分 | 保留恢复点 | 宿主仍能读到未完整保存的诊断。工作流没有清除用于恢复的检查点。 | [r3-owner-workflow](#e-r3-core-recovery-owners--r3-owner-workflow) |
 
 ## 功能单元与调用接缝
 

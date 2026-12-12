@@ -7,6 +7,7 @@ export function createInteractive(
   graph: Graph,
   target: HTMLElement,
   onEvidence: (id: string) => void,
+  onNode: (id: string) => void,
 ) {
   const cy = cytoscape({
     container: target,
@@ -55,6 +56,7 @@ export function createInteractive(
       },
     ],
   });
+  cy.on('tap', 'node', (event) => onNode(event.target.id()));
   cy.on('tap', 'edge', (event) => onEvidence(event.target.id()));
   cy.one('layoutstop', () => {
     if (cy.destroyed()) return;

@@ -1,3 +1,5 @@
+import designNotes from '../maps/00-design-principles.md?raw';
+import overviewNotes from '../maps/00-project-overview.md?raw';
 import {
   journeyIndex,
   journeyPage,
@@ -10,6 +12,17 @@ import { searchBook, affectedBookEntries } from './book-model.ts';
 import type { BookIndex } from '../schemas/book.ts';
 import { deepContentMarkdown } from './deep-content.ts';
 import './styles.css';
+import './reader.css';
+import {
+  mark,
+  home,
+  trail,
+  principles,
+  objectGuide,
+  caseIndex,
+  comparisons,
+  bindGuide,
+} from './guide.ts';
 import { siteConfig } from '../site.config.ts';
 import bootstrap from 'virtual:atlas-bootstrap';
 import type { AtlasDocument, Graph, SourceFile } from '../schemas/model.ts';
@@ -38,14 +51,22 @@ const statusLabel = (s: string) =>
     'source-drift': '源码已漂移',
     'context-drift': '上下文已漂移',
     stale: '待复审',
+    'historical-only': '历史摘要 · 原件未核验',
+    'source-changed': '字节已变化',
+    unreviewed: '暂无逐文件记录',
   })[s] ?? s;
 const badge = (s: string) =>
   `<span class="badge ${s === 'matched' ? '' : s === 'historical' ? 'neutral' : 'warn'}">${esc(statusLabel(s))}</span>`;
 const route = () => {
-  const [id = 'overview', anchor = ''] = decodeURIComponent(
-    location.hash.slice(1) || 'overview',
-  ).split('~');
-  return { id, anchor };
+  let hash = location.hash.slice(1) || 'overview';
+  try {
+    hash = decodeURIComponent(hash);
+  } catch {
+    console.warn('图谱链接编码无效，已回到总览。');
+    hash = 'overview';
+  }
+  const [id = 'overview', ...parts] = hash.split('~');
+  return { id, anchor: parts.join('~') };
 };
 let cleanups: Array<() => void> = [],
   generation = 0;
@@ -86,24 +107,139 @@ async function copy(value: string) {
 function sourceLink(path: string) {
   return `<a href="#files~${encodeURIComponent(path)}"><code>${esc(path)}</code></a>`;
 }
+
+const favorites = new Map<string, string>();
+function persist(key: string, value: string) {
+  try {
+    localStorage.setItem('core.atlas.' + key, value);
+  } catch {
+    toast('无法使用本地存储，本次设置只在当前页面保留');
+  }
+}
+function favoriteKey() {
+  const { id, anchor } = route();
+  return (
+    id +
+    (anchor && ['journeys', 'objects', 'files', 'api', 'runs'].includes(id) ? '~' + anchor : '')
+  );
+}
+function syncFavorite() {
+  const button = document.querySelector<HTMLButtonElement>('#favorite')!;
+  const saved = favorites.has(favoriteKey());
+  button.textContent = saved ? '★ 已收藏' : '☆ 收藏';
+  button.setAttribute('aria-pressed', String(saved));
+  button.hidden = route().id === 'saved' || !document.querySelector('#main[data-content-ready]');
+}
+function savedPage() {
+  return `<h1>我的收藏</h1><p class="lead">收藏保存在当前浏览器，选择标题回到对应页面。</p><div class="catalog list">${[...favorites].map(([key, title]) => `<article class="topic-row"><a href="#${esc(encodeURIComponent(key))}">${esc(title)}</a><button data-forget="${esc(key)}">移除</button></article>`).join('') || '<p>还没有收藏。打开专题或旅程后，点击右上角的「收藏」。</p>'}</div>`;
+}
 function shell() {
-  app.innerHTML = `<header class="topbar"><a class="brand" href="#overview"><span class="brandmark">Ac</span><span>AlembicCore <small>ARCHITECTURE ATLAS</small></span></a><div class="top-actions"><span class="snapshot">ATLAS ${summary.atlasVersion} · SOURCE ${summary.baselineCommit.slice(0, 7)}</span><button id="theme" aria-label="切换明暗主题">明暗</button><button class="mobile-nav" id="menu" aria-label="打开专题导航" aria-expanded="false">目录</button></div></header><div class="layout"><nav class="sidebar" aria-label="专题导航"><input id="search" aria-label="搜索专题、路径或符号" placeholder="搜索专题、路径、符号…"/><div id="search-results" class="search-results"></div><div id="nav-content"><div class="nav-label">工作台 / EXPLORE</div>${[
-    ['overview', '总览与阅读路线'],
+  try {
+    document.documentElement.classList.toggle(
+      'dark',
+      localStorage.getItem('core.atlas.theme') === 'dark',
+    );
+    for (const [key, title] of JSON.parse(localStorage.getItem('core.atlas.saved') ?? '[]')) {
+      if (typeof key === 'string' && typeof title === 'string') favorites.set(key, title);
+    }
+  } catch {
+    toast('无法读取本地偏好，已打开默认视图');
+  }
+  const pages = [
+    ['overview', '项目总览'],
     ['journeys', '业务旅程'],
     ['objects', '核心对象'],
+    ['principles', '设计取舍'],
+    ['cases', '情境对照'],
+    ['saved', '我的收藏'],
+  ];
+  const tools = [
     ['failures', '失败与恢复'],
     ['runs', '运行证据'],
     ['files', '逐文件索引'],
     ['api', '公共包入口'],
     ['impact', '变更影响'],
     ['history', '历史与来源'],
-  ]
-    .map(([id, label]) => `<a class="nav-item" data-route="${id}" href="#${id}">${label}</a>`)
-    .join(
-      '',
-    )}<div class="nav-label">专题 / ${topicIndex.length} TOPICS</div>${topicIndex.map((t) => `<a class="nav-item" data-route="${t.id}" href="#${t.id}"><span>${t.id}</span>${esc(t.title)}</a>`).join('')}<div class="footer-note">独立文档工具<br/>不进入 @alembic/core 发布包</div></div></nav><main id="main" tabindex="-1"></main><aside class="aside" id="aside" aria-label="来源与目录"></aside></div>`;
+  ];
+  const nav = (items: string[][]) =>
+    items
+      .map(([id, label]) => `<a class="nav-item" data-route="${id}" href="#${id}">${label}</a>`)
+      .join('');
+  app.innerHTML = `<a class="skip-main" href="#main">跳到正文</a><header class="topbar"><a class="brand" href="#overview">${mark}<span>AlembicCore <small>Atlas</small></span></a><div class="top-actions"><a class="snapshot" href="#history">v${summary.atlasVersion} <span>/</span> ${summary.baselineCommit.slice(0, 7)}</a>
+ <button id="favorite" hidden>☆ 收藏</button><button id="focus" aria-pressed="false">专注</button><button id="theme" aria-label="切换明暗主题" title="切换明暗主题">◐</button><button class="mobile-nav" id="menu" aria-label="打开专题导航" aria-expanded="false">目录</button></div></header>
+ <div class="layout"><nav class="sidebar" aria-label="专题导航"><label class="global-search"><input id="search" type="search" aria-label="搜索专题、路径或符号" placeholder="搜索图谱" autocomplete="off"/><kbd>⌘ K</kbd></label><div id="search-results" class="search-results"></div><div id="nav-content">
+ <div class="nav-label">入门 / GUIDE</div>${nav(pages)}<div class="nav-label">专题 / ${topicIndex.length} TOPICS</div>${topicIndex.map((t) => `<a class="nav-item" data-route="${t.id}" href="#${t.id}"><span>${t.id}</span>${esc(t.title)}</a>`).join('')}<div class="nav-label">查证 / REFERENCE</div>${nav(tools)}<a class="footer-note" href="#history">独立阅读器 · 查看来源</a></div></nav><main id="main" tabindex="-1"></main><aside class="aside" id="aside" aria-label="来源与目录"></aside></div>`;
+  const input = document.querySelector<HTMLInputElement>('#search')!;
+  const focus = document.querySelector<HTMLButtonElement>('#focus')!;
+  const setFocus = (on: boolean) => {
+    document.documentElement.classList.toggle('focus-mode', on);
+    focus.setAttribute('aria-pressed', String(on));
+    focus.textContent = on ? '退出专注' : '专注';
+  };
+  focus.onclick = () => setFocus(!document.documentElement.classList.contains('focus-mode'));
+  const drawer = (show: boolean) => {
+    document.querySelector('.sidebar')!.classList.toggle('open', show);
+    document.querySelector('#menu')!.setAttribute('aria-expanded', String(show));
+  };
+  document.addEventListener('keydown', (e) => {
+    if (document.querySelector('dialog[open]')) return;
+    const typing = (e.target as Element)?.closest?.('input,textarea,select,[contenteditable]');
+    if (
+      ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') ||
+      (!typing && e.key === '/' && !e.metaKey && !e.ctrlKey)
+    ) {
+      e.preventDefault();
+      setFocus(false);
+      drawer(matchMedia('(max-width: 760px)').matches);
+      input.focus();
+      input.select();
+    } else if (
+      e.key === 'Escape' &&
+      !document.fullscreenElement &&
+      !document.querySelector('dialog[open]')
+    ) {
+      if (input.value) {
+        input.value = '';
+        search('');
+      } else {
+        drawer(false);
+        setFocus(false);
+        input.blur();
+      }
+    }
+  });
+  document.querySelector<HTMLAnchorElement>('.skip-main')!.onclick = (e) => {
+    e.preventDefault();
+    document.querySelector<HTMLElement>('#main')!.focus();
+  };
+  document.querySelector<HTMLButtonElement>('#favorite')!.onclick = () => {
+    const key = favoriteKey();
+    if (favorites.has(key)) favorites.delete(key);
+    else
+      favorites.set(
+        key,
+        document.querySelector('#main h1')?.textContent +
+          (key.startsWith('files~') || key.startsWith('api~') ? ' · ' + key.split('~')[1] : ''),
+      );
+    persist('saved', JSON.stringify([...favorites]));
+    syncFavorite();
+  };
+  app.addEventListener('click', (e) => {
+    const target = e.target as Element;
+    const key = target.closest<HTMLElement>('[data-forget]')?.dataset.forget;
+    if (key) {
+      favorites.delete(key);
+      persist('saved', JSON.stringify([...favorites]));
+      void renderPage('saved');
+    }
+    if (target.closest('#search-results a')) {
+      input.value = '';
+      search('');
+    }
+    if (!target.closest('.sidebar,#menu')) drawer(false);
+  });
   document.querySelector('#theme')!.addEventListener('click', () => {
-    document.documentElement.classList.toggle('dark');
+    persist('theme', document.documentElement.classList.toggle('dark') ? 'dark' : 'light');
   });
   document.querySelector('#menu')!.addEventListener('click', () => {
     const opened = document.querySelector('.sidebar')!.classList.toggle('open');
@@ -123,6 +259,12 @@ function shell() {
   });
   app.addEventListener('click', (e) => {
     const target = (e.target as Element).closest<HTMLElement>('[data-copy]');
+    const back = (e.target as Element).closest<HTMLElement>('[data-return-edge]')?.dataset
+      .returnEdge;
+    if (back) {
+      app.querySelectorAll('.edge-links .selected').forEach((b) => b.classList.remove('selected'));
+      app.querySelector('[data-edge="' + CSS.escape(back) + '"]')?.classList.add('selected');
+    }
     if (target) void copy(target.dataset.copy!);
     const a = (e.target as Element).closest<HTMLAnchorElement>('a');
     if (a?.hash) {
@@ -185,23 +327,11 @@ function search(query: string) {
 
 function aside(doc?: AtlasDocument) {
   const s = document.querySelector('#aside')!;
-  s.innerHTML = `<h3>来源快照</h3><p class="status-line">核验时间<br/>${esc(summary.checkedAt)}<br/>Core ${summary.baselineCommit.slice(0, 12)}</p>${doc ? badge(doc.freshness) : '<span class="badge neutral">静态阅读快照</span>'}<p class="status-line">此页显示已核验的来源快照，不实时读取工作树。</p>${doc ? `<h3>本页依据</h3><p>${doc.sourcePaths.length} 个源码输入<br/>${doc.testPaths.length} 个测试 / helper<br/>${doc.consumerRefs.length} 个外层接线<br/>复核深度 ${esc(doc.reviewDepth)}</p><h3>验证含义</h3><p class="status-line">direct / indirect 描述断言关系。断言关系与实际运行分开，选定场景见“运行证据”。none 为明确缺口。</p><div class="toc"><h3>本页目录</h3><div id="toc"></div></div>` : '<h3>阅读约定</h3><p>先看业务问题，再沿图边查看源码与测试证据。</p><p class="status-line">F0 = 静态文件依赖<br/>F1 = 已复核符号关系<br/>S0 = 状态变化<br/>R0 = 失败与恢复</p>'}<h3>原始记录</h3><p class="status-line">当前浏览器未重新核验原始材料。快照生成时：${review.originalAvailability === 'matched' ? '原始记录匹配' : '原始记录不可用'}。完整workspace可用check:provenance重新检查。</p><a href="#history">查看继承与未验证范围 →</a>`;
-}
-function overview() {
-  return `<section class="hero"><div class="eyebrow">HEADLESS KERNEL / SOURCE ATLAS</div><h1>沿着代码，理解 Core。</h1><p class="lead">连接公开入口、确定性内核与真实持久化。从一次请求出发，读懂它经过什么、何时停止，以及每个判断的依据。</p></section><div class="metrics">${[
-    [summary.documentCount, '架构专题'],
-    [summary.moduleCount, '功能单元'],
-    [summary.failureCount, '失败与恢复情形'],
-    [summary.diagramCount, '关系与流程视图'],
-  ]
-    .map(([n, label]) => `<div class="metric"><strong>${n}</strong><span>${label}</span></div>`)
-    .join(
-      '',
-    )}</div><div class="routes"><a class="route" href="#01"><small>01 / UNDERSTAND</small><strong>理解架构 →</strong><p>从包边界和事实责任开始。</p></a><a class="route" href="#10"><small>02 / TRACE</small><strong>排查写入失败 →</strong><p>跟随文件优先提交与显式恢复。</p></a><a class="route" href="#impact"><small>03 / CHANGE</small><strong>评估修改影响 →</strong><p>找出依赖、消费者和复核范围。</p></a></div><div class="note"><a href="#journeys">${summary.journeyCount}条业务旅程 →</a> · <a href="#objects">核心对象与生命周期 →</a> · <a href="#failures">精确失败定位 →</a> · <a href="#runs">独立运行证据 →</a></div><h2>从问题进入专题</h2><div class="topic-grid">${topicIndex.map((t) => `<a class="topic-card" href="#${t.id}"><span class="topic-num">${t.id}</span><div><h3>${esc(t.title)}</h3><p>${esc(t.question)}</p><small>${t.ownedFileCount} 个主归属文件 · ${esc(t.reviewDepth)}</small></div></a>`).join('')}</div><div class="note warning">${review.knownRisks.length} 项已知源码问题保留在受影响专题中。来源匹配不等于功能无缺陷，也不表示本轮重跑产品测试。</div>`;
+  s.innerHTML = `<h3>来源快照</h3><p class="status-line">核验时间<br/>${esc(summary.checkedAt)}<br/>Core ${summary.baselineCommit.slice(0, 12)}</p>${doc ? badge(doc.freshness) : '<span class="badge neutral">静态阅读快照</span>'}<p class="status-line">此页显示已核验的来源快照，不实时读取工作树。</p>${doc ? `<h3>本页依据</h3><p>${doc.sourcePaths.length} 个源码输入<br/>${doc.testPaths.length} 个测试 / helper<br/>${doc.consumerRefs.length} 个外层接线<br/>复核深度 ${esc(doc.reviewDepth)}</p><h3>验证含义</h3><p class="status-line">direct / indirect 描述断言关系。断言关系与实际运行分开，选定场景见“运行证据”。none 为明确缺口。</p><div class="toc"><h3>本页目录</h3><div id="toc"></div></div>` : '<h3>阅读约定</h3><p>先看业务问题，再沿图边查看源码与测试证据。</p><p class="status-line">F0 = 静态文件依赖<br/>F1 = 已复核符号关系<br/>S0 = 状态变化<br/>R0 = 失败与恢复</p>'}<h3>原始记录</h3><p class="status-line">当前浏览器未重新核验原始材料。快照生成时：${review.originalAvailability === 'matched' ? '原始记录匹配' : '旧台账原件缺失，未核验'}。完整workspace可用check:provenance重新检查。</p><a href="#history">查看继承与未验证范围 →</a>`;
 }
 function fileIndex(anchor: string) {
   const selected = files.find((f) => f.path === anchor);
-  return `<div class="eyebrow">INVENTORY / ${files.length} FILES</div><h1>逐文件索引</h1><p class="lead">${summary.ownershipCount} 个源码、脚本与 native worker 有唯一导航主归属。测试、配置与资源单独列示。</p>${selected ? `<section class="evidence"><h3>${esc(selected.path)}</h3><p>${esc(selected.responsibility)}</p><p>${esc(selected.flow)}</p><p class="status-line">阅读级别 ${esc(selected.readLevel)} · ${esc(selected.reviewStatus)} · SHA ${selected.sha256.slice(0, 16)}</p>${selected.reviewRecordId ? `<p>本字节复核：${esc(selected.reviewRecordId)} · ${esc(selected.reviewedAt)}<br/>${esc(selected.reviewMethod)}<br/><code>${esc(selected.reviewOrigin)}</code></p>` : ''}${selected.topicId ? `<a href="#${selected.topicId}">打开主专题 ${selected.topicId} →</a>` : ''}<button data-copy="${esc(selected.path)}">复制路径</button></section>` : ''}<div class="filter-row"><input id="file-filter" aria-label="筛选文件" placeholder="输入路径或职责关键词"/><select id="file-category" aria-label="筛选文件类别"><option value="">全部类别</option>${['source', 'test', 'script', 'resource', 'config', 'support'].map((c) => `<option>${c}</option>`).join('')}</select></div><div id="file-results"></div>`;
+  return `<div class="eyebrow">INVENTORY / ${files.length} FILES</div><h1>逐文件索引</h1><p class="lead">${summary.ownershipCount} 个源码、脚本与 native worker 有唯一导航主归属。测试、配置与资源单独列示。</p>${selected ? `<section class="evidence"><h3>${esc(selected.path)}</h3><p>${esc(selected.responsibility)}</p><p>${esc(selected.flow)}</p><p class="status-line">阅读级别 ${esc(selected.readLevel)} · ${esc(statusLabel(selected.reviewStatus))} · SHA ${selected.sha256.slice(0, 16)}</p>${selected.reviewRecordId ? `<p>本字节复核：${esc(selected.reviewRecordId)} · ${esc(selected.reviewedAt)}<br/>${esc(selected.reviewMethod)}<br/><code>${esc(selected.reviewOrigin)}</code></p>` : ''}${selected.topicId ? `<a href="#${selected.topicId}">打开主专题 ${selected.topicId} →</a>` : ''}<button data-copy="${esc(selected.path)}">复制路径</button></section>` : ''}<div class="filter-row"><input id="file-filter" aria-label="筛选文件" placeholder="输入路径或职责关键词"/><select id="file-category" aria-label="筛选文件类别"><option value="">全部类别</option>${['source', 'test', 'script', 'resource', 'config', 'support'].map((c) => `<option>${c}</option>`).join('')}</select></div><div id="file-results"></div>`;
 }
 function fileRows(query = '', category = '') {
   const found = files.filter(
@@ -214,7 +344,7 @@ function fileRows(query = '', category = '') {
       .slice(0, 150)
       .map(
         (f) =>
-          `<tr><td>${sourceLink(f.path)}<br/><small>${esc(f.responsibility.slice(0, 120))}</small></td><td>${f.topicId ? `<a href="#${f.topicId}">${f.topicId}</a>` : '支持'} / ${f.category}</td><td>${esc(f.readLevel)}<br/><small>${esc(f.reviewStatus)}</small></td></tr>`,
+          `<tr><td>${sourceLink(f.path)}<br/><small>${esc(f.responsibility.slice(0, 120))}</small></td><td>${f.topicId ? `<a href="#${f.topicId}">${f.topicId}</a>` : '支持'} / ${f.category}</td><td>${esc(f.readLevel)}<br/><small>${esc(statusLabel(f.reviewStatus))}</small></td></tr>`,
       )
       .join('')}</tbody></table></div>`;
 }
@@ -294,12 +424,13 @@ function evidence(g: Graph, navigation?: TopicAsset['navigation']) {
   return g.edges
     .map((e) => {
       const t = e.test;
-      return `<article class="evidence" id="e-${esc(g.id)}--${esc(e.id)}"><header><h4>${esc(e.id)} · ${esc(e.label)}</h4><span class="badge ${t.relation === 'none' ? 'warn' : 'neutral'}">${t.relation}</span></header><p class="locator">${esc(e.source.path)}#${esc(e.source.symbol)} <button data-copy="${esc(e.source.path)}#${esc(e.source.symbol)}">复制定位</button></p><details><summary>源码与断言依据</summary><pre>${esc(e.source.excerpt)}</pre>${(navigation?.backlinks[`${g.id}/${e.id}`] ?? []).map((b) => `<a class="pill" href="${esc(b.route)}">返回 ${esc(b.title)}</a>`).join('')}${t.relation === 'none' ? `<p class="note warning">${esc(t.reason)}</p>` : `<p>${sourceLink(t.path!)}<br/><code>${esc(t.caseTitle)}</code></p><p>${esc(t.assertedBehavior)} · ${esc(t.scenarioKind)}</p><pre>${esc(t.assertionExcerpt)}</pre><p class="status-line">${esc(t.anchorSymbol)} · 断言定位；实际执行范围单列。</p>`}</details></article>`;
+      return `<article class="evidence" id="e-${esc(g.id)}--${esc(e.id)}"><header><h4>${esc(e.id)} · ${esc(e.label)}</h4><a class="graph-back" href="#${route().id}~graph-${esc(g.id)}" data-return-edge="${esc(g.id)}--${esc(e.id)}">↖ 返回原图</a><span class="badge ${t.relation === 'none' ? 'warn' : 'neutral'}">${t.relation}</span></header><p class="locator">${sourceLink(e.source.path)}#${esc(e.source.symbol)} <button data-copy="${esc(e.source.path)}#${esc(e.source.symbol)}">复制定位</button></p><details><summary>源码与断言依据</summary><pre>${esc(e.source.excerpt)}</pre>${(navigation?.backlinks[`${g.id}/${e.id}`] ?? []).map((b) => `<a class="pill" href="${esc(b.route)}">返回 ${esc(b.title)}</a>`).join('')}${t.relation === 'none' ? `<p class="note warning">${esc(t.reason)}</p>` : `<p>${sourceLink(t.path!)}<br/><code>${esc(t.caseTitle)}</code></p><p>${esc(t.assertedBehavior)} · ${esc(t.scenarioKind)}</p><pre>${esc(t.assertionExcerpt)}</pre><p class="status-line">${esc(t.anchorSymbol)} · 断言定位；实际执行范围单列。</p>`}</details></article>`;
     })
     .join('');
 }
 function documentPage(d: AtlasDocument, graphs: Graph[], navigation: TopicAsset['navigation']) {
-  return `<div class="hero"><div class="eyebrow">TOPIC ${d.topicId} / ${esc(d.truthKind.toUpperCase())}</div><h1>${esc(d.title)}</h1><p class="lead">${esc(d.question)}</p>${badge(d.freshness)} <span class="badge neutral">${d.reviewDepth} · 逐边复核</span></div><div class="prose">${renderMarkdown(d.body + deepContentMarkdown(d, 'modules', navigation))}</div><h2 id="graphs">流程与关系</h2><p class="status-line">图上按钮和边均可定位唯一证据。阅读模式保留字形大小；大图可拖动平移，使用“全图”查看整体。</p>${graphs.map(graphCard).join('')}<div class="prose">${renderMarkdown(deepContentMarkdown(d, 'failures', navigation))}</div><h2 id="limitations">已知限制</h2>${d.risks.length ? d.risks.map((r) => `<div class="note warning">${esc(r)}</div>`).join('') : '<p>本页未新增已复现问题；静态证据不代表所有运行环境均通过。</p>'}<h2 id="consumers">真实外层接线</h2>${d.consumerRefs.length ? d.consumerRefs.map((c) => `<div class="evidence"><p><code>${esc(c.repository)}/${esc(c.path)}</code></p><p>${esc(c.meaning)}</p><pre>${esc(c.excerpt)}</pre></div>`).join('') : '<div class="note">没有为此页声明已核对的外层直接调用。内部能力/测试存在不自动证明宿主已接线。</div>'}<h2 id="evidence">逐边证据</h2><p class="status-line">direct 为直接绑定调用与断言；indirect 通过fixture/helper或间接行为；none是明确未覆盖。三者均不自动代表本轮执行。</p>${graphs.map((g) => evidence(g, navigation)).join('')}<h2 id="files">文件阅读范围</h2><details class="evidence"><summary>${d.sourcePaths.length} 个源码输入与 ${d.testPaths.length} 个测试/helper</summary>${[...d.sourcePaths, ...d.testPaths].map((p) => `<p>${sourceLink(p)}</p>`).join('')}</details><div class="footer-note">来源指纹 ${d.sourceFingerprint.slice(0, 20)} · 复核 ${esc(d.reviewedAt)} · 原始记录 ${esc(d.reviewOrigin)}</div>`;
+  const [intro, ...body] = d.body.split('\n\n');
+  return `<div class="hero topic-head"><div class="eyebrow">TOPIC ${d.topicId} / ${esc(d.truthKind.toUpperCase())}</div><h1>${esc(d.title)}</h1><p class="lead">${esc(intro)}</p>${badge(d.freshness)} <span class="badge neutral">${d.reviewDepth} · 逐边复核</span></div><nav class="jump"><a href="#${d.topicId}~graphs">看图</a><a href="#${d.topicId}~details">实现细节</a><a href="#${d.topicId}~recovery">失败与恢复</a><a href="#${d.topicId}~evidence">源码依据</a></nav>${comparisons(d)}<h2 id="graphs">流程与关系</h2><nav class="jump">${graphs.map((g) => `<a href="#${d.topicId}~graph-${esc(g.id)}">${esc(g.title)}</a>`).join('')}</nav><p class="status-line">选择节点查看关联，选择连线文字或图下的按钮查证。大图可拖动，也可以切换到逐条阅读。</p>${graphs.map(graphCard).join('')}<div class="prose" id="details">${renderMarkdown(body.join('\n\n') + deepContentMarkdown(d, 'modules', navigation))}</div><div id="recovery" class="prose">${renderMarkdown(deepContentMarkdown(d, 'failures', navigation))}</div><h2 id="limitations">已知限制</h2>${d.risks.length ? d.risks.map((r) => `<div class="note warning">${esc(r)}</div>`).join('') : '<p>本页未新增已复现问题；静态证据不代表所有运行环境均通过。</p>'}<h2 id="consumers">真实外层接线</h2>${d.consumerRefs.length ? d.consumerRefs.map((c) => `<div class="evidence"><p><code>${esc(c.repository)}/${esc(c.path)}</code></p><p>${esc(c.meaning)}</p><pre>${esc(c.excerpt)}</pre></div>`).join('') : '<div class="note">没有为此页声明已核对的外层直接调用。内部能力/测试存在不自动证明宿主已接线。</div>'}<h2 id="evidence">逐边证据</h2><p class="status-line">direct 为直接绑定调用与断言；indirect 通过fixture/helper或间接行为；none是明确未覆盖。三者均不自动代表本轮执行。</p>${graphs.map((g) => evidence(g, navigation)).join('')}<h2 id="files">文件阅读范围</h2><details class="evidence"><summary>${d.sourcePaths.length} 个源码输入与 ${d.testPaths.length} 个测试/helper</summary>${[...d.sourcePaths, ...d.testPaths].map((p) => `<p>${sourceLink(p)}</p>`).join('')}</details><div class="footer-note">来源指纹 ${d.sourceFingerprint.slice(0, 20)} · 复核 ${esc(d.reviewedAt)} · 原始记录 ${esc(d.reviewOrigin)}</div>`;
 }
 function focusEvidence(id: string) {
   const element = document.getElementById(`e-${id}`);
@@ -307,16 +438,26 @@ function focusEvidence(id: string) {
   document.querySelectorAll('.evidence.selected').forEach((e) => e.classList.remove('selected'));
   element.classList.add('selected');
   element.querySelector('details')?.setAttribute('open', '');
-  element.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  history.replaceState(null, '', `#${route().id}~e-${id}`);
+  if (document.fullscreenElement) void document.exitFullscreen();
+  const graphId = id.split('--')[0];
+  const from = '#' + route().id + '~graph-' + graphId;
+  if (location.hash !== from) history.replaceState(null, '', from);
+  location.hash = `#${route().id}~e-${id}`;
 }
 function restorePosition(id: string) {
   const current = route();
   if (current.id !== id) return;
   if (current.anchor && id !== 'files') {
+    if (id === 'journeys' && /^J\d\d$/.test(current.anchor)) {
+      window.scrollTo(0, 0);
+      return;
+    }
     const element = document.getElementById(current.anchor);
     element?.scrollIntoView();
     if (current.anchor.startsWith('e-')) {
+      document
+        .querySelectorAll('.evidence.selected')
+        .forEach((e) => e.classList.remove('selected'));
       element?.classList.add('selected');
       element?.querySelector('details')?.setAttribute('open', '');
     }
@@ -335,9 +476,12 @@ async function renderPage(id: string) {
     positioned = true;
     main.dataset.contentReady = id;
     document.title = `${d?.title ?? main.querySelector('h1')?.textContent ?? '总览'} · ${siteConfig.name}`;
+    syncFavorite();
     restorePosition(id);
   };
   const descriptor = topicIndex.find((t) => t.id === id);
+  document.querySelector('.layout')!.classList.toggle('wide', !descriptor);
+  document.querySelector('#favorite')!.setAttribute('hidden', '');
   let d: AtlasDocument | undefined, topic: TopicAsset | undefined;
   document
     .querySelectorAll('.nav-item')
@@ -374,6 +518,17 @@ async function renderPage(id: string) {
   if (d && topic) {
     const graphs = [...d.diagrams, ...(topic.dependency ? [topic.dependency] : [])];
     main.innerHTML = documentPage(d, graphs, topic.navigation);
+    bindGuide(main);
+    // Markdown 里保留可供 Git 使用的相对链接；浏览器切到同一文档对应的稳定路由。
+    for (const a of main.querySelectorAll<HTMLAnchorElement>('.prose a[href]')) {
+      const ref = a.getAttribute('href') ?? '';
+      const topic = ref.match(/^\.\.\/(\d\d)-[^/]+\/README\.md(?:#(.+))?$/);
+      if (topic) a.href = '#' + topic[1] + (topic[2] ? '~' + topic[2] : '');
+      else if (ref.startsWith('#')) a.href = '#' + id + '~' + ref.slice(1);
+      else if (ref === '../../evidence/README.md') a.href = '#runs';
+      else if (ref.startsWith('../../journeys/'))
+        a.href = '#journeys~' + ref.split('/').pop()!.split('.')[0].toUpperCase();
+    }
     main.querySelectorAll('.prose table').forEach((table) => {
       const wrap = document.createElement('div');
       wrap.className = 'table-wrap';
@@ -386,6 +541,7 @@ async function renderPage(id: string) {
     const headings = new Map<string, number>();
     const explicitIds = new Set([...main.querySelectorAll('[id]')].map((n) => n.id));
     main.querySelectorAll<HTMLHeadingElement>('.prose h1,.prose h2,.prose h3').forEach((h) => {
+      if (h.id) return;
       const slug = headingSlug(h.textContent ?? ''),
         i = headings.get(slug) ?? 0;
       headings.set(slug, i + 1);
@@ -431,8 +587,11 @@ async function renderPage(id: string) {
     }
   } else if (id === 'journeys' && book) {
     const j = book.journeys.find((j) => j.id === anchor || j.steps.some((s) => s.id === anchor));
-    main.innerHTML = j ? journeyPage(book, j) : journeyIndex(book);
-  } else if (id === 'objects' && book) main.innerHTML = objectsPage(book, anchor);
+    main.innerHTML = j
+      ? (j.id === 'J01' ? trail(1) : '') + journeyPage(book, j)
+      : journeyIndex(book);
+  } else if (id === 'objects' && book)
+    main.innerHTML = (!anchor ? objectGuide() : '') + objectsPage(book, anchor);
   else if (id === 'runs' && book) main.innerHTML = runsPage(book);
   else if (id === 'failures' && book) {
     main.innerHTML =
@@ -468,12 +627,17 @@ async function renderPage(id: string) {
       .querySelector<HTMLInputElement>('#impact-input')!
       .addEventListener('input', (e) => impactRows((e.target as HTMLInputElement).value));
   } else if (id === 'history') main.innerHTML = historyPage();
-  else main.innerHTML = overview();
+  else if (id === 'principles') main.innerHTML = principles(designNotes);
+  else if (id === 'cases') main.innerHTML = caseIndex(topicIndex);
+  else if (id === 'saved') main.innerHTML = savedPage();
+  else main.innerHTML = home(bootstrap, overviewNotes.split(/\r?\n\r?\n/)[1]);
+  if (!d) bindGuide(main);
   if (['journeys', 'objects', 'failures', 'runs'].includes(id))
     document.title = `${main.querySelector('h1')?.textContent ?? 'Core'} · ${siteConfig.name}`;
   if (token !== generation) return;
   position();
   main.dataset.ready = id;
+  if (d && anchor && anchor === route().anchor) restorePosition(id);
 }
 if (new URLSearchParams(location.search).has('verify')) {
   void import('./verify.ts').then((m) => m.startVerification(app));

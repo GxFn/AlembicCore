@@ -1,16 +1,16 @@
 {
   "schemaVersion": 1,
-  "observationsRef": "architecture-atlas/runs/2026-10-23/v04-2026-10-23T16-41-12-845Z/observations.json",
+  "observationsRef": "local-runs/2026-12-12/v04-2026-12-12T12-45-10-018Z/observations.json",
   "observationsSha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
   "id": "V04",
   "title": "向量WAL：快照写失败后显式flush与重开",
   "status": "passed",
-  "observedAt": "2026-10-23T16:41:13.618Z",
+  "observedAt": "2026-12-12T12:45:10.880Z",
   "exitCode": 0,
-  "sourceDigest": "703639bb9783aa465b86cfa42f5ae666b0e1efac84c0c37f225f6dcc9a7b9f45",
+  "sourceDigest": "de1c019f0793622d4b7b3e00b83f8b956a510b1231efadbe334bc32f604f471d",
   "sourceScope": "完整Core产品库存，变化时保守要求重验",
   "environment": {
-    "node": "v24.19.0",
+    "node": "v26.13.1",
     "platform": "darwin",
     "arch": "arm64",
     "vitest": "4.1.6"
@@ -18,23 +18,27 @@
   "harnessFiles": [
     {
       "path": "scripts/run-evidence.mjs",
-      "sha256": "dbff637c0c5ce356a04bba532f18925c812a49dfd93ef96278e4bde12553809d"
+      "sha256": "cb10b7de84103aa64103f952cd01b49bc14226ae74eff87686a8cae4de0559e5"
     },
     {
       "path": "scripts/run-contracts.mjs",
-      "sha256": "e31542b4e15277f81cda8b5a835489b8495b2cd04a2570d022f60e2b71e883ec"
+      "sha256": "73098124bdb24666e11858800b23259eebf798c491fa23e7b96aa2ebfacc893b"
     },
     {
       "path": "scripts/run-records.mjs",
-      "sha256": "a0fcddbce1b344b68fcc9f3ec676db40163fd8d525b78c4487f8ec2cbe1b613c"
+      "sha256": "227d99867546faffbd9662273c4e8b8c5edec9437a2b61feab8315cfb29d51b1"
     },
     {
       "path": "scripts/book.mjs",
-      "sha256": "c60c55064caa734245f38ff5614bb8fc9b1191587ebef163d304360579b662f6"
+      "sha256": "44e9a69363c1cbdce438fc829060e93ec95a03c2b73adc59076d5529dc87c43c"
     },
     {
       "path": "scripts/atlas.mjs",
-      "sha256": "6e082755d283db73707167455e47317eab2d8d010c0fba2225f84cc8c710ea27"
+      "sha256": "a16b6b6aeb1ae90770b7142dd6a714c67fa96b062a1edb5abf8fb822b68afb73"
+    },
+    {
+      "path": "scripts/review-archive.mjs",
+      "sha256": "1dcf02d629d396678ef869ae26a7d51300b26711c788063a53cd3e9e55e08845"
     },
     {
       "path": "scripts/contracts.mjs",
@@ -65,29 +69,29 @@
     {
       "title": "HnswVectorAdapter WAL integration rejects flush and retains WAL when the HNSW snapshot cannot be written",
       "status": "passed",
-      "duration": 11.048333000000014,
+      "duration": 13.850957999999991,
       "testFile": "test/VectorPersistence.test.ts"
     },
     {
       "title": "HnswVectorAdapter WAL integration retains recovered WAL when the first startup snapshot fails",
       "status": "passed",
-      "duration": 3.530167000000006,
+      "duration": 3.4012500000000045,
       "testFile": "test/VectorPersistence.test.ts"
     },
     {
       "title": "HnswVectorAdapter WAL integration replays WAL entries newer than the persisted snapshot",
       "status": "passed",
-      "duration": 4.74716699999999,
+      "duration": 5.403832999999963,
       "testFile": "test/VectorPersistence.test.ts"
     }
   ],
   "caseResults": [],
   "probeObservations": [],
   "errors": [],
-  "rawRef": "architecture-atlas/runs/2026-10-23/v04-2026-10-23T16-41-12-845Z/report.json",
-  "rawSha256": "5b4b3647bcb9f6a977ed6d7b86d3ce8350976477b184d190493b2d3b4e1edaf0",
-  "consoleRef": "architecture-atlas/runs/2026-10-23/v04-2026-10-23T16-41-12-845Z/console.txt",
-  "consoleSha256": "4e31041260b04a11e533ce98efd90d5cb427b03bf8d5aaa60e8cd4eabc035f79",
+  "rawRef": "local-runs/2026-12-12/v04-2026-12-12T12-45-10-018Z/report.json",
+  "rawSha256": "b9ec666d9f0907350e185b8d46e9dd03916a19caaec8b2e7d4486adee1f0345c",
+  "consoleRef": "local-runs/2026-12-12/v04-2026-12-12T12-45-10-018Z/console.txt",
+  "consoleSha256": "f5226623490f366b237d268600f2004d411dc80a820c632b17c4c5c0bb68a9d1",
   "command": {
     "executable": "node",
     "args": [
@@ -102,6 +106,6 @@
       "--outputFile=<fixed-atlas-build-report>"
     ]
   },
-  "receiptRef": "architecture-atlas/runs/2026-10-23/v04-2026-10-23T16-41-12-845Z/receipt.json",
-  "receiptSha256": "771eb1834b8c7c4289d7f01351633bba41aae7946b6ae40ee374722e569a6a0b"
+  "receiptRef": "local-runs/2026-12-12/v04-2026-12-12T12-45-10-018Z/receipt.json",
+  "receiptSha256": "c8cf6c8aa384816b9c97036beee82b7825d47b2d5b15d91262fb79ec86cddf0a"
 }

@@ -1,7 +1,27 @@
 ---
 topicId: "07"
 title: 源码图：代际构建、关系查询与新鲜度
-question: 源码变化后哪部分事实可继承，何时必须重建，引用何时还能带回正文？
+question: 文件已经改了，旧关系还能用吗？
+compare:
+  - id: case-07-1
+    title: 启动检查发现了什么？
+    choices:
+      - when: 没有旧快照
+        result: 建立完整索引
+        why: 没有复用基础，需要先收集文件、分析符号并链接关系。
+        edge: sg-refresh/sg-r2
+      - when: 有改动或待处理文件
+        result: 请求增量更新
+        why: 传入变化与删除清单。若索引身份已经改变，实际构建仍可能转为全量。
+        edge: sg-refresh/sg-r3
+      - when: 没有变化
+        result: 沿用现有代际
+        why: 新鲜度检查确认没有待处理变化后，返回 fresh-noop。
+        edge: sg-refresh/sg-r5
+      - when: 查询旧引用，正文已改
+        result: 不给出旧范围的正文
+        why: 引用仍能标明索引身份。只有当前内容匹配且范围有效，才可以附上正文。
+        edge: sg-evidence/sg-e4
 sourcePaths:
   - resources/codegraph/native-worker.mjs
   - src/domain/source-graph/SourceGraphContracts.ts
@@ -571,10 +591,10 @@ configPaths:
   - config/layer-contract.json
   - config/public-api-boundary.json
 truthKind: current-code
-baselineCommit: 35302912ac2efaa6a1bc65fdc112a16da75d845f
+baselineCommit: 84fa5b47a656e1fc4b0f93a069fc6ecd964f8cc5
 reviewDepth: L3
-reviewedAt: 2026-10-22
-reviewOrigin: architecture-atlas/reviews/2026-10-22-r3/semantic-review.md
+reviewedAt: 2026-12-12
+reviewOrigin: plans/review-2026-12-12/ledger.md
 dependencySelection:
   - src/service/project-context/relations/ProjectRelations.ts
   - src/service/source-graph/SourceGraphIndexer.ts
@@ -587,7 +607,7 @@ dependencySelection:
   - src/service/source-graph/SourceGraphInventory.ts
   - src/project-context.ts
 sourceFingerprint: af94628f509fa7de22a449a055d93b5e8f08ae60918314d669d661985a8b7740
-contextFingerprint: 347461ddb8656a8c7cf6f91f506efa68856c1bc259ad33b22d1dad832b0f4642
+contextFingerprint: 278b33d00d7d7040291778bc8445c315527dc4568fb59f9f546cb654bba857bc
 moduleDetails:
   - name: SourceGraphIndexer：完整与增量代际owner
     entry:
@@ -978,6 +998,8 @@ failureModes:
     apiRefs: []
 ---
 
+源码图把同一轮解析的文件、符号和连线保存为一代。查图可以知道上次建立的关系，展示引用正文还要确认磁盘内容与那一代一致。启动时的追赶操作才决定是否构建新的一代。
+
 ## 公开接缝与内部 owner
 
 公开 `/project-context` 的 `createProjectRelations` 消费注入的 SourceGraphRepositoryImpl；`openProjectRelationsStore` 则在宿主指定路径打开独立 source-index SQLite，并返回 relations 与 close。宿主负责目录选择和关闭。这里没有独立 `/source-graph` package export；内部 SourceGraphIndexer、Lifecycle 和 QueryService 共同实现能力，图中内部类不能被误读成另一个公开子路径。
@@ -1017,6 +1039,17 @@ R06已确认：SourceGraphFileAnalyzer检查flow是否存在及unavailableReason
 R06是这套分类中已经确认的例外：提取器的callSitesComplete=false尚未进入SourceGraphFileAnalyzer缺口判定。Atlas保留它为当前限制，不用其他partial正例替代反例，也不宣称本轮已修复。
 
 <!-- atlas:generated:start -->
+
+<a id="case-07-1"></a>
+
+## 情境对照 · 启动检查发现了什么？
+
+| 条件 | 结果 | 如何理解 | 依据 |
+| --- | --- | --- | --- |
+| 没有旧快照 | 建立完整索引 | 没有复用基础，需要先收集文件、分析符号并链接关系。 | [sg-r2](#e-sg-refresh--sg-r2) |
+| 有改动或待处理文件 | 请求增量更新 | 传入变化与删除清单。若索引身份已经改变，实际构建仍可能转为全量。 | [sg-r3](#e-sg-refresh--sg-r3) |
+| 没有变化 | 沿用现有代际 | 新鲜度检查确认没有待处理变化后，返回 fresh-noop。 | [sg-r5](#e-sg-refresh--sg-r5) |
+| 查询旧引用，正文已改 | 不给出旧范围的正文 | 引用仍能标明索引身份。只有当前内容匹配且范围有效，才可以附上正文。 | [sg-e4](#e-sg-evidence--sg-e4) |
 
 ## 功能单元与调用接缝
 

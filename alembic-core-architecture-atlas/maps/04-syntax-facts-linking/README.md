@@ -1,7 +1,19 @@
 ---
 topicId: "04"
 title: 语法、文件事实与链接
-question: 解析、单文件证据和跨文件绑定分别能证明什么？
+question: 看到了函数，能断定它调用了谁吗？
+compare:
+  - id: case-04-1
+    title: 找不到调用关系，有哪几种解释？
+    choices:
+      - when: 绑定唯一
+        result: 可以继续解析目标
+        why: 引用位置能对应唯一绑定时，才沿导出链查找目标声明。
+        edge: import-binding-resolution/link-resolve-site
+      - when: 调用提取不完整
+        result: 本次文件流不可用
+        why: 文件流检查调用位置的完整性。不能用缺失的调用集合证明这个函数没有调用方。
+        edge: syntax-partial-propagation/PART-4
 sourcePaths:
   - src/core/AstAnalyzer.ts
   - src/core/analysis/index.ts
@@ -356,10 +368,10 @@ configPaths:
   - config/layer-contract.json
   - config/public-api-boundary.json
 truthKind: current-code
-baselineCommit: 35302912ac2efaa6a1bc65fdc112a16da75d845f
+baselineCommit: 84fa5b47a656e1fc4b0f93a069fc6ecd964f8cc5
 reviewDepth: L3
-reviewedAt: 2026-10-22
-reviewOrigin: architecture-atlas/reviews/2026-10-22-r3/semantic-review.md
+reviewedAt: 2026-12-12
+reviewOrigin: plans/review-2026-12-12/ledger.md
 dependencySelection:
   - src/core/ast/analyzeFile.ts
   - src/core/ast/languageRegistry.ts
@@ -372,7 +384,7 @@ dependencySelection:
   - src/core/ast/astTypes.ts
   - src/core/ast/extract/CallSiteExtractor.ts
 sourceFingerprint: 81d7b6e1a44d5cfbfd8f24a645194e34514580b74509b34adb93c818c378dea5
-contextFingerprint: 6e9abff74f305052ca46acc143ee8684b1df405794f34e198ce1a59a68775a3d
+contextFingerprint: 77a145ee3ed9435fc115719d05ffefcfbaee44eaacf4a627e57ed880338b786d
 moduleDetails:
   - name: AST插件初始化：in-flight合流与reload代际
     entry:
@@ -643,6 +655,10 @@ failureModes:
     apiRefs: []
 ---
 
+解析器先在单个文件里找声明与调用位置。链接器再沿导入和导出寻找目标。一个名字可能对应多个声明，某个语言插件也可能只完成了一部分提取。读结果时要区分声明、调用位置和已确认的跨文件关系。
+
+## 实现与调用边界
+
 语法层负责把源码文本变成结构化观察，事实层把观察投影成消费者可用的 symbols/flow，链接层用明确规则连接声明。readFileSyntaxEvidence 共用一次 readFileAst，避免 symbols 和 calls 来自不同文本版本；includeCalls 控制调用点提取。FileAstFacts 区分 unsupported、runtime-unavailable、empty、failed 与 ready，ready 只说明返回摘要，不代表每一种语义观察都完整。
 
 analyzeFile 取得语言插件与共享 parser，parse 得到短生命周期 Tree，运行 walker、模块语法、补充声明及可选 call-site pass，再聚合模式和指标，finally 删除 Tree。调用点提取失败允许返回已有摘要，但 complete=false 会交给观察者；没有语言 producer 也不能把空 calls 写成已确认完整。Parser 是每语言共享资源，重新注册会替换并释放旧 parser，已返回 Tree 的拥有者仍负责释放。Tree 与 parser 生命周期不能混为同一缓存。
@@ -668,6 +684,15 @@ Grammar初始化和增强包初始化不能混淆：前者有loading Promise和r
 完整性在三个消费者处不同：普通file-flow宽容返回legacy摘要，严格backend把不完整flow变成不可用并保留symbols，SourceGraph当前的R06会丢失complete=false这一防线。新图表达已有不一致，不伪画一条所有消费者都拒绝partial的理想链。
 
 <!-- atlas:generated:start -->
+
+<a id="case-04-1"></a>
+
+## 情境对照 · 找不到调用关系，有哪几种解释？
+
+| 条件 | 结果 | 如何理解 | 依据 |
+| --- | --- | --- | --- |
+| 绑定唯一 | 可以继续解析目标 | 引用位置能对应唯一绑定时，才沿导出链查找目标声明。 | [link-resolve-site](#e-import-binding-resolution--link-resolve-site) |
+| 调用提取不完整 | 本次文件流不可用 | 文件流检查调用位置的完整性。不能用缺失的调用集合证明这个函数没有调用方。 | [PART-4](#e-syntax-partial-propagation--PART-4) |
 
 ## 功能单元与调用接缝
 

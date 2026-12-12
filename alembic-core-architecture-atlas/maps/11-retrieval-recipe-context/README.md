@@ -1,7 +1,23 @@
 ---
 topicId: "11"
 title: 检索与RecipeContext
-question: 候选召回如何经过live truth、过滤、排序与预算？
+question: 向量命中了，为什么结果里没有这条约定？
+compare:
+  - id: case-11-1
+    title: 检索的哪一步出了问题？
+    choices:
+      - when: 只有一路召回失败
+        result: 保留可用的一路
+        why: 失败的一路按空结果处理，健康的一路仍要经过当前记录校验。
+        edge: r3-retrieval-stop-and-degrade/Q3-E2
+      - when: 数据库回读失败
+        result: 不返回未核对的命中
+        why: 读取失败会留下诊断。未经核对的原始候选不能当作有效知识返回。
+        edge: r3-retrieval-stop-and-degrade/Q3-E4
+      - when: 扩大窗口达到预算
+        result: 停止继续召回
+        why: 即使结果没有填满，也不能无限扩大查询。检查预算和终止原因。
+        edge: r3-retrieval-stop-and-degrade/Q3-E6
 sourcePaths:
   - src/domain/recipe-context/RecipeContextContracts.ts
   - src/domain/recipe-context/RecipeContextMap.ts
@@ -343,10 +359,10 @@ configPaths:
   - config/layer-contract.json
   - config/public-api-boundary.json
 truthKind: current-code
-baselineCommit: 35302912ac2efaa6a1bc65fdc112a16da75d845f
+baselineCommit: 84fa5b47a656e1fc4b0f93a069fc6ecd964f8cc5
 reviewDepth: L3
-reviewedAt: 2026-10-22
-reviewOrigin: architecture-atlas/reviews/2026-10-22-r3/semantic-review.md
+reviewedAt: 2026-12-12
+reviewOrigin: plans/review-2026-12-12/ledger.md
 dependencySelection:
   - src/service/search/KnowledgeRetrieval.ts
   - src/service/recipe-context/handlers/search.ts
@@ -359,7 +375,7 @@ dependencySelection:
   - src/infrastructure/database/drizzle/index.ts
   - src/infrastructure/database/drizzle/schema.ts
 sourceFingerprint: b7e01909348c6fe84d47873a450801b5c1fb15b3bf6f5a8e2a1d520d7b6f8b71
-contextFingerprint: 1e5aec2399d09fd6b75db48655b22c8a8abd19cf67d6fd9095acddd7e597c528
+contextFingerprint: 77e01d873cadec6d41e2b95ea2cd3986a47fe0de92d68b22242b36765a0b535a
 moduleDetails:
   - name: 召回会话与embedding熔断
     entry:
@@ -574,6 +590,8 @@ failureModes:
       - ./search
 ---
 
+搜索先用关键词或向量找出可能相关的条目，再按身份读取数据库中的当前记录，执行过滤、排序和数量限制。旧向量仍可能指向已经删除的内容，因此命中只提供候选。
+
 ## 两层查询入口
 
 `@alembic/core/search`公开SearchEngine兼容入口和统一检索原语；`@alembic/core/recipe-context-capabilities`提供RecipeContext所需能力。没有`@alembic/core/recipe-context`包入口。SearchEngine仍支持keyword/weighted/semantic/auto、缓存、详情补齐与source drift降权；canonical检索结果跳过旧的粗排/多信号重排。RecipeContext的search和prime优先使用注入的KnowledgeRetrievalPort，否则分别使用旧search/vector端口；后者是兼容绑定，不证明所有宿主已经采用新组合。
@@ -601,6 +619,16 @@ R07仍存在：仓储裸文件查询能命中带行范围sourcePath，但handler
 召回故障需按三层判断。embedding失联、空向量或熔断是dense准备层的降级；dense/sparse端口失败由allSettled隔离，剩余lane仍须经过live truth；truth失败则停止可信候选投影并返回空集，而不能沿用raw候选。取消是独立终止路径，传播请求signal的reason，不是一次成功的稀疏回退。Policy以排序稳定性、来源耗尽和预算三个条件结束，budget fallback下有候选并不等于全局Top-K已稳定。RecipeContext与SearchEngine是消费面，是否连接canonical port由宿主决定；来源有界引用丢失R07和list的module/tags语义丢失R08继续作为已知限制，本轮不修复。
 
 <!-- atlas:generated:start -->
+
+<a id="case-11-1"></a>
+
+## 情境对照 · 检索的哪一步出了问题？
+
+| 条件 | 结果 | 如何理解 | 依据 |
+| --- | --- | --- | --- |
+| 只有一路召回失败 | 保留可用的一路 | 失败的一路按空结果处理，健康的一路仍要经过当前记录校验。 | [Q3-E2](#e-r3-retrieval-stop-and-degrade--Q3-E2) |
+| 数据库回读失败 | 不返回未核对的命中 | 读取失败会留下诊断。未经核对的原始候选不能当作有效知识返回。 | [Q3-E4](#e-r3-retrieval-stop-and-degrade--Q3-E4) |
+| 扩大窗口达到预算 | 停止继续召回 | 即使结果没有填满，也不能无限扩大查询。检查预算和终止原因。 | [Q3-E6](#e-r3-retrieval-stop-and-degrade--Q3-E6) |
 
 ## 功能单元与调用接缝
 

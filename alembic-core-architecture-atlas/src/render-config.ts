@@ -6,8 +6,16 @@ export const renderConfig = {
   theme: 'base' as const,
   fontFamily: 'system-ui, sans-serif',
   flowchart: { htmlLabels: false, curve: 'linear' as const, useMaxWidth: false },
+  sequence: {
+    useMaxWidth: false,
+    actorMargin: 24,
+    width: 140,
+    height: 52,
+    mirrorActors: false,
+    showSequenceNumbers: true,
+  },
   themeVariables: {
-    primaryColor: '#f0f5f7',
+    primaryColor: '#e7f0ff',
     primaryBorderColor: '#718a99',
     primaryTextColor: '#142935',
     lineColor: '#607d8b',

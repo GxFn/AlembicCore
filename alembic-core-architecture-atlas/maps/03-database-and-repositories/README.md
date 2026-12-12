@@ -1,7 +1,23 @@
 ---
 topicId: "03"
 title: 数据库与仓储
-question: 连接、迁移和仓储如何装配，失败后保留什么状态？
+question: 数据库已经连上，为什么还不能交给仓储？
+compare:
+  - id: case-03-1
+    title: 在哪一步失败，会留下什么？
+    choices:
+      - when: 默认打开成功
+        result: 迁移完成后交出连接
+        why: 默认打开流程等待版本迁移。仓储随后可以复用同一个连接，读取已建好的表。
+        edge: database-open-and-bind/open-migrate
+      - when: 打开时迁移失败
+        result: 关闭连接并抛出错误
+        why: 打开流程负责释放连接。调用方拿不到可用的数据库句柄。
+        edge: database-open-and-bind/migration-close
+      - when: 批次提交失败
+        result: 文件可能已经写成
+        why: 文件操作先完成，后续 SQLite 事务失败时文件仍在。读取分歧详情，按条目核对索引。
+        edge: knowledge-uow-partial-compensation/UOW-R4
 sourcePaths:
   - src/infrastructure/database/DatabaseConnection.ts
   - src/infrastructure/database/PreparedStatementCache.ts
@@ -351,10 +367,10 @@ configPaths:
   - config/layer-contract.json
   - config/public-api-boundary.json
 truthKind: current-code
-baselineCommit: 35302912ac2efaa6a1bc65fdc112a16da75d845f
+baselineCommit: 84fa5b47a656e1fc4b0f93a069fc6ecd964f8cc5
 reviewDepth: L3
-reviewedAt: 2026-10-22
-reviewOrigin: architecture-atlas/reviews/2026-10-22-r3/semantic-review.md
+reviewedAt: 2026-12-12
+reviewOrigin: plans/review-2026-12-12/ledger.md
 dependencySelection:
   - src/infrastructure/database/openAlembicDatabase.ts
   - src/infrastructure/database/DatabaseConnection.ts
@@ -367,7 +383,7 @@ dependencySelection:
   - src/shared/PathGuard.ts
   - src/shared/WorkspaceResolver.ts
 sourceFingerprint: 6e83cbd22c6d89ec6fc4ed4b25c4029f5670fc12decd2f10804e001181fe9f83
-contextFingerprint: f0a7033bcaf5ee1fc57bd929359fa8db35b50ced976750a39971316fb394b6b7
+contextFingerprint: 90b7817bd6c94ac6fe43497676fd61be99de5f197e4a241eb581e405a6b3f6ba
 moduleDetails:
   - name: openAlembicDatabase：成功对象与失败清理的边界
     entry:
@@ -657,6 +673,10 @@ failureModes:
       - ./repository/sync/*
 ---
 
+连接只说明 SQLite 已打开。默认打开流程还要完成迁移，再把可用的连接交给仓储。仓储工厂复用这个连接，文件写入和 SQL 事务各自有完成条件。
+
+## 实现与调用边界
+
 数据库公共入口把原生 SQLite、Drizzle 和生命周期收拢到一个 handle。openAlembicDatabase 创建 DatabaseConnection、await connect，默认跑迁移后返回 connection/sqlite/drizzle/migrated/close；runMigrations=false 是明确绕过迁移的调用选择。连接路径优先采用注入 WorkspaceResolver 的 dataRoot，宿主缺失多根数据根而落到排除项目时拒绝；普通排除项目有带诊断的临时库重定向，不能把所有路径都描述成默认项目数据库。
 
 连接初始化设 WAL、foreign_keys 和 3 秒 busy_timeout。其并发合同是一写多读和有限锁等待，没有应用层重试退避。Drizzle 与 root 登记全部成功才发布对象状态，初始化失败关闭尚未发布的 native handle；已连接实例重复 connect 被拒绝。close 释放缓存、数据库和 root 登记，外层仍负责选择关闭时机。
@@ -682,6 +702,16 @@ UoW的失败补偿尤其有限：write可能覆盖旧内容且没有字节快照
 数据库重连也不能用new实例或重复connect去隐藏活动句柄。当前实例在close后可重新连接；私有revision还另外拥有root撤销机制。PreparedStatementCache只是按连接对象复用prepare成本，不持有持久真相，不会让已关闭或被撤销的native对象恢复可用。
 
 <!-- atlas:generated:start -->
+
+<a id="case-03-1"></a>
+
+## 情境对照 · 在哪一步失败，会留下什么？
+
+| 条件 | 结果 | 如何理解 | 依据 |
+| --- | --- | --- | --- |
+| 默认打开成功 | 迁移完成后交出连接 | 默认打开流程等待版本迁移。仓储随后可以复用同一个连接，读取已建好的表。 | [open-migrate](#e-database-open-and-bind--open-migrate) |
+| 打开时迁移失败 | 关闭连接并抛出错误 | 打开流程负责释放连接。调用方拿不到可用的数据库句柄。 | [migration-close](#e-database-open-and-bind--migration-close) |
+| 批次提交失败 | 文件可能已经写成 | 文件操作先完成，后续 SQLite 事务失败时文件仍在。读取分歧详情，按条目核对索引。 | [UOW-R4](#e-knowledge-uow-partial-compensation--UOW-R4) |
 
 ## 功能单元与调用接缝
 
