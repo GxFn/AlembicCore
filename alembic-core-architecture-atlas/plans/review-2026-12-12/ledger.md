@@ -1,6 +1,6 @@
 # 专题重审台账
 
-基线 `84fa5b4`。复核的是每页业务问题、相关源码分支、调用与断言，不将原始逐文件阅读提升为本次完整阅读。专题图边的完整定位见各页生成表。
+基线 `84fa5b4`。下表 17 页及其投影统一在 `71f2011` 提交。复核的是每页业务问题、相关源码分支、调用与断言，不将原始逐文件阅读提升为本次完整阅读。专题图边的完整定位见各页生成表。
 
 | 专题 | 本轮复核问题 | 关键源码与断言依据 | 调用方 | 初始差异 |
 | --- | --- | --- | --- | --- |
@@ -21,3 +21,17 @@
 | [15 严格生产：事实分母、评审授权与发布恢复](../../maps/15-strict-production-authority/README.md) | 提交后连接中断，再试一次会多出一条吗？ | `RecipeProductionGateway.ts` · `StrictPreparedRecipeGateway.test.ts` · `ProductionPersistenceContracts.ts` · `ProductionPersistenceContracts.test.ts` · `persistence-recovery.test.ts` | Alembic | context-drift → 已复核 |
 | [16 运行时契约与观测](../../maps/16-runtime-events-lifecycle/README.md) | 任务取消了，迟到的成功消息还能改结果吗？ | `JobStore.ts` · `JobStore.test.ts` | Alembic | context-drift → 已复核 |
 | [17 契约、工具与验证](../../maps/17-contracts-tooling-verification/README.md) | 本地能导入，发布后也能用吗？ | `lint-consumer-core-imports.mjs` · `ConsumerImportScannerMultiline.test.ts` · `check-release-readiness.mjs` | AlembicAgent | source-drift → 已复核 |
+
+
+## 其他阅读入口
+
+| 路径 | 状态 | 依据 | 提交 |
+| --- | --- | --- | --- |
+| maps/README.md、00-diagram-standard.md | 已更新 | 稳定导航、图模型、关系和降级说明 | `71f2011` |
+| maps/00-project-overview.md、00-core-objects.md、00-design-principles.md | 新增 | 业务主线、九个对象和专题中的具名情境 | `71f2011` |
+| maps/01-file-index.md、02-diagram-register.md | 已再生成 | 944 项来源与 75 张图，历史材料另列 | `71f2011` |
+| journeys/j01.md 至 j05.md | 已复核 | 36 个步骤各自的输入、状态、源码与交接关系 | `71f2011` |
+| objects/o01.md 至 o09.md | 保留 | 对象身份与源码定位通过结构检查 | `71f2011` 中未改原文 |
+| evidence/README.md、runs/V01 至 V09 | 已再生成 | 实际执行 62 个用例与 8 条观察，复验原始报告 | `71f2011` |
+
+已完成逐页导读和引用核对。旧台账原件仍未核验，详见[交付说明](handoff.md)。
