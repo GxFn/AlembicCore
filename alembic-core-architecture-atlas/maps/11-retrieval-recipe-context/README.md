@@ -621,6 +621,51 @@ baselineCommit: 84fa5b47a656e1fc4b0f93a069fc6ecd964f8cc5
 reviewDepth: L3
 reviewedAt: 2026-12-12
 reviewOrigin: plans/review-2026-12-12/depth.md
+readingLab:
+  title: "搜索结果为什么没有这条约定？"
+  record: "索引只给候选。接入知识检索端口时，投影器按 ID 重读当前条目，再筛选和排名。示例 a、b 来自独立夹具。"
+  contract: "@alembic/core/search 接收查询条件和召回候选。KnowledgeTruthProjector 返回保留的条目及两路名次。宿主是否注入对应端口要查实际装配。"
+  rows: [["向量通道","候选ID","denseRank"],["关键词通道","候选ID","sparseRank"],["最终结果","尚未投影","candidates 与 diagnostics"]]
+  citations:
+    budgetTest:
+      path: "alembic-core-architecture-atlas/probes/decision-paths.test.ts"
+      symbol: "stops on the raw candidate budget even if no live item survives"
+      start: 411
+      end: 417
+      match: "windows: [4, 8, 10]"
+      relation: "indirect"
+  routes:
+    - id: "rank"
+      title: "去重与重排"
+      answer: "a 与 b 的加权分相同，按条目 ID 排序，a 在前。"
+      path: [["RANK-01","合并重复命中"],["RANK-03","按编号回读"],["RANK-05","过滤当前状态"],["RANK-06","重排有效名次"],["RANK-08","同分按ID排序"]]
+      values: ["a 第 1，b 第 2","b 第 1，a 第 2","a、b 各保留一次"]
+      stop: "向量命中 orphan、retired、a、a、b。孤立和弃用各去掉一个，两个 a 只贡献一次名次。"
+      check: "按当前记录核对 a 为 pending、b 为 active。本次过滤允许 a 留下，其他检索策略可另有限制。"
+      boundary: "V12-A 使用 α = 0.5、k = 60。断言核对过滤数量、名次、顺序和 a 的得分。"
+      assertion: "RANK-08"
+      run: "V12-A"
+      compare: "RANK-08"
+    - id: "budget"
+      title: "预算耗尽"
+      answer: "扩大窗口两次仍没有当前记录，最后返回 0 条。"
+      path: [["Q3-E1","取候选窗口"],["RANK-04","排除孤立项"],["Q3-E6","达到上限停止"]]
+      values: ["窗口 4 → 8 → 10","未补入有效项","0 条 · 预算已达"]
+      stop: "最后窗口有 10 个孤立 ID。三个窗口覆盖同一批候选的前缀，不能相加成 22。"
+      check: "检查原始候选预算、扩窗次数和回读缺失数。这里 K 为 1，初始下限为 1，预算为 10。"
+      boundary: "V12-B 是独立夹具。默认初始下限为 32，默认预算为 256。"
+      assertion: "budgetTest"
+      run: "V12-B"
+      compare: "Q3-E6"
+    - id: "read-error"
+      title: "回读异常"
+      answer: "无法读取当前事实时，不把原始命中直接返回。"
+      path: [["Q3-E1","取得候选"],["Q3-E3","请求投影"],["Q3-E4","读取失败"]]
+      values: ["只保留候选语义","只保留候选语义","不能据此确认为命中"]
+      stop: "召回阶段可能已完成，当前记录的读取未成功。"
+      check: "先区分取消与一般读取错误。检查诊断和数据库后重新请求。"
+      boundary: "仅源码。健康通道保留的断言不能证明回读故障后的结果。"
+      compare: "Q3-E4"
 dependencyGuide:
   title: 候选命中经过哪些核对才能展示？
   lead: 从 SearchEngine 的类型边读检索端口。另一组仓储与表定义维护来源引用。两组之间没有直接导入，来源引用也不能替代当前条目。
@@ -941,6 +986,60 @@ R07仍存在：仓储裸文件查询能命中带行范围sourcePath，但handler
 | --- | --- | --- | --- |
 | 两路各占一半 | 分数相同，a 在 b 前 | 向量名次和关键词名次分别为 1、2 与 2、1。两条的总分都为 0.5/61 + 0.5/62，最终按 ID 比较。 | [RANK-08](#e-rank-after-readback--RANK-08) |
 | 重复命中同一条知识 | 保留名次，不重复加分 | 同一路的多个片段归到同一个条目。合并前先剔除无效条目，再连续编号。 | [RANK-06](#e-rank-after-readback--RANK-06) |
+
+## 5 秒超时约定 · 搜索结果为什么没有这条约定？
+
+索引只给候选。接入知识检索端口时，投影器按 ID 重读当前条目，再筛选和排名。示例 a、b 来自独立夹具。
+
+@alembic/core/search 接收查询条件和召回候选。KnowledgeTruthProjector 返回保留的条目及两路名次。宿主是否注入对应端口要查实际装配。
+
+### 去重与重排
+
+a 与 b 的加权分相同，按条目 ID 排序，a 在前。
+
+[合并重复命中](#e-rank-after-readback--RANK-01) → [按编号回读](#e-rank-after-readback--RANK-03) → [过滤当前状态](#e-rank-after-readback--RANK-05) → [重排有效名次](#e-rank-after-readback--RANK-06) → [同分按ID排序](#e-rank-after-readback--RANK-08)
+
+| 核对对象 | 此前或输入 | 当前结果 | 回读位置 |
+| --- | --- | --- | --- |
+| 向量通道 | 候选ID | a 第 1，b 第 2 | denseRank |
+| 关键词通道 | 候选ID | b 第 1，a 第 2 | sparseRank |
+| 最终结果 | 尚未投影 | a、b 各保留一次 | candidates 与 diagnostics |
+
+向量命中 orphan、retired、a、a、b。孤立和弃用各去掉一个，两个 a 只贡献一次名次。 按当前记录核对 a 为 pending、b 为 active。本次过滤允许 a 留下，其他检索策略可另有限制。
+
+V12-A 使用 α = 0.5、k = 60。断言核对过滤数量、名次、顺序和 a 的得分。 [V12-A](../../evidence/README.md#case-V12-A)
+
+### 预算耗尽
+
+扩大窗口两次仍没有当前记录，最后返回 0 条。
+
+[取候选窗口](#e-r3-retrieval-stop-and-degrade--Q3-E1) → [排除孤立项](#e-rank-after-readback--RANK-04) → [达到上限停止](#e-r3-retrieval-stop-and-degrade--Q3-E6)
+
+| 核对对象 | 此前或输入 | 当前结果 | 回读位置 |
+| --- | --- | --- | --- |
+| 向量通道 | 候选ID | 窗口 4 → 8 → 10 | denseRank |
+| 关键词通道 | 候选ID | 未补入有效项 | sparseRank |
+| 最终结果 | 尚未投影 | 0 条 · 预算已达 | candidates 与 diagnostics |
+
+最后窗口有 10 个孤立 ID。三个窗口覆盖同一批候选的前缀，不能相加成 22。 检查原始候选预算、扩窗次数和回读缺失数。这里 K 为 1，初始下限为 1，预算为 10。
+
+V12-B 是独立夹具。默认初始下限为 32，默认预算为 256。 [V12-B](../../evidence/README.md#case-V12-B)
+
+### 回读异常
+
+无法读取当前事实时，不把原始命中直接返回。
+
+[取得候选](#e-r3-retrieval-stop-and-degrade--Q3-E1) → [请求投影](#e-r3-retrieval-stop-and-degrade--Q3-E3) → [读取失败](#e-r3-retrieval-stop-and-degrade--Q3-E4)
+
+| 核对对象 | 此前或输入 | 当前结果 | 回读位置 |
+| --- | --- | --- | --- |
+| 向量通道 | 候选ID | 只保留候选语义 | denseRank |
+| 关键词通道 | 候选ID | 只保留候选语义 | sparseRank |
+| 最终结果 | 尚未投影 | 不能据此确认为命中 | candidates 与 diagnostics |
+
+召回阶段可能已完成，当前记录的读取未成功。 先区分取消与一般读取错误。检查诊断和数据库后重新请求。
+
+仅源码。健康通道保留的断言不能证明回读故障后的结果。
 
 ## 功能单元与调用接缝
 

@@ -7,9 +7,11 @@ import { LatestRequest } from './loader.ts';
 
 const guide = [
   ['intro', '项目总览'],
-  ['journeys', '业务旅程'],
+  ['10~timeout', '业务主线'],
   ['objects', '核心对象'],
-  ['principles', '设计取舍'],
+  ['principles', '设计原则'],
+  ['topics', '专题目录'],
+  ['journeys', '业务旅程'],
   ['cases', '情境对照'],
 ];
 const reference = [
@@ -18,7 +20,7 @@ const reference = [
   ['api', '公共入口'],
   ['impact', '变更影响'],
   ['failures', '失败与恢复'],
-  ['runs', '运行证据'],
+  ['runs', '证据台账'],
   ['history', '核验与边界'],
 ];
 const mark = `<svg aria-hidden="true" width="30" height="30" viewBox="0 0 32 32"><path fill="#43d6c0" d="M1 18l15 8 15-8v4l-15 8-15-8z"/><path fill="#8585fb" d="M1 12l15 8 15-8v4l-15 8-15-8z"/><path fill="#9a93ff" d="M1 9l15-7 15 7-15 8z"/><path fill="#ebe9ff" d="m8 9 8-4 8 4-8 4z"/></svg>`;
@@ -36,7 +38,7 @@ const saved = new Map<string, string>();
 const requests = new LatestRequest();
 const current = () => {
   try {
-    return decodeURIComponent(location.hash.slice(1) || 'overview');
+    return decodeURIComponent(location.hash.slice(1).split('?')[0] || 'overview');
   } catch {
     console.warn('图谱链接格式无效，已选择首页。');
     return 'overview';
@@ -80,8 +82,9 @@ export function shell(
         t,
       ) => `<details class="navigation-group"><summary><span>${t.id}</span>${h(t.title)}${icon('right', 15)}</summary>
  <a class="navigation-item" href="#${t.id}">${h(t.question)}</a>
+ ${['10', '11', '13', '14', '15'].includes(t.id) ? `<a class="navigation-item" href="#${t.id}~${t.id === '14' ? 'details' : 'timeout'}">5 秒超时约定</a>` : ''}
  <a class="navigation-item" href="#${t.id}~graphs">图解与分支</a>
- <a class="navigation-item" href="#${t.id}~code-walk">沿源码核对</a>\n <a class="navigation-item" href="#${t.id}~graph-dependencies-${t.id}">文件依赖图</a>\n <a class="navigation-item" href="#${t.id}~details">实现与调用</a>
+ <a class="navigation-item" href="#${t.id}~code-walk">沿源码核对</a>\n <a class="navigation-item" href="#${t.id}~graph-dependencies-${t.id}">文件依赖图</a>\n <a class="navigation-item" href="#${t.id}~${t.id === '14' ? 'implementation' : 'details'}">实现与调用</a>
  <a class="navigation-item" href="#${t.id}~recovery">失败后怎么办</a></details>`,
     )
     .join('');
@@ -91,7 +94,7 @@ export function shell(
   <div class="utilities"><button id="search-open" aria-label="搜索图谱" data-find="maps">${icon('search', 16)}<span>搜索图谱</span><kbd>⌘ K</kbd></button>
   ${action('saved-open', 'bookmark', '我的收藏')}${action('theme-toggle', 'moon', '切换到深色主题')}</div></div></header>
   <div class="workspace"><div id="nav-scrim" hidden></div>
-  <aside id="sidebar" class="sidebar" aria-label="图谱导航"><div class="sidebar-heading">图谱导航${action('nav-close', 'close', '关闭导航')}</div><nav id="doc-navigation">${list('标准与总览', 'book', [['topics', '专题目录'], ...guide])}${sections}${list('查证与维护', 'tool', reference)}</nav></aside>
+  <aside id="sidebar" class="sidebar" aria-label="图谱导航"><div class="sidebar-heading">图谱导航${action('nav-close', 'close', '关闭导航')}</div><nav id="doc-navigation">${list('阅读路线', 'book', guide)}${sections}${list('查证与维护', 'tool', reference)}</nav></aside>
   <main class="main-content"><div id="doc-bar"><nav class="crumbs" aria-label="当前位置"></nav><div class="doc-actions">${action('favorite', 'bookmark', '收藏本页')}${action('copy-url', 'link', '复制页面链接')}${action('focus-mode', 'panel', '专注阅读')}${action('outline-toggle', 'list', '本页目录')}</div></div><article class="article" id="main" tabindex="-1"></article></main>
   <aside id="aside" class="context-panel" aria-label="本页目录"><section class="context-section"><h2>本页目录</h2><nav class="toc" id="toc"></nav></section></aside></div>
   <dialog id="finder" aria-label="查找图谱"><div class="search-wrap">${icon('search')}<input id="doc-search" type="search" aria-label="搜索专题、路径或符号" autocomplete="off" placeholder="搜索专题、文件、符号或证据编号"><button id="finder-close" aria-label="关闭搜索">Esc</button></div>

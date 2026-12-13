@@ -16,7 +16,7 @@
 
 1. `maps`、`journeys`、`objects`维护解释与显式关系；Core源码/测试/配置及声明的消费者提供只读依据，原审阅和执行材料位于workspace ledger。
 2. `scripts/atlas.mjs`调用AST分析、来源规则、复审和书籍投影。`inventory:write`才显式更新派生JSON、Markdown生成区及索引；普通检查不签发新运行结论。
-3. Vite插件读取已保存的十类浏览器数据，生成轻量bootstrap及按摘要命名的资源。`dev`在内存提供资源，`build`写入`.build/site/`。
+3. Vite插件读取已保存的十一类浏览器数据，生成轻量bootstrap及按摘要命名的资源。`dev`在内存提供资源，`build`写入`.build/site/`。
 4. `src/main.ts`按需通过loader读取资源，校验路径、身份、字节数与SHA。进入专题后才加载 Mermaid 与文件依赖模块。文件依赖画布直接显示，首页不加载图形引擎。
 5. 运行证据有另一条显式路径：场景定义 → Core Vitest与Atlas probe → ledger原始材料 → 仓内便携回执 → 维护复验 → book快照。执行结果不能由页面颜色或构建产生。
 
@@ -104,7 +104,7 @@
 | `scripts/snapshot-state.mjs` | 幂等写、checkedAt保持、唯一归属与原材料固定摘要 |
 | `scripts/book.mjs` | 读旅程/对象/场景，复验运行记录；导航和阅读稿投影 |
 | `scripts/projections.mjs` | 模块/失败/图/文件库存的Markdown生成 |
-| `scripts/browser-assets.mjs` | 十类data输入到分用途哈希资源与bootstrap |
+| `scripts/browser-assets.mjs` | 十一类data输入到分用途哈希资源与bootstrap |
 | `scripts/browser-plugin.mjs` | Vite虚拟模块、资源服务、bundle输出和重载策略 |
 | `scripts/check-build.mjs` | 只读实际构建产物，检查入口预算与资源身份 |
 | `scripts/check-portable.mjs` | 临时脱离Core/ledger/消费者构建；写tmp与`.build/portable-*` |
@@ -177,3 +177,10 @@ npm run check:provenance
 文件依赖由 `addImportSites` 在同一 TypeScript Program 内解析。只对专题选择集中的实际导入语句附加绑定。声明位置、源文件和同名符号的引用位置分别核对。导入类型、转导出或静态引用都不自动证明运行调用。可选的 `dependencyNotes` 按源路径、目标路径和绑定名匹配，还必须指向同页的业务边。检查器拒绝歧义或失去目标的说明。修改选择集时仍需核对既有 dep 编号，避免改变旧链接的含义。
 
 `withExactLines` 只为指纹匹配且摘录在所指文件中唯一的源码或断言添加行号。静态投影不能把不唯一的片段伪装成精确定位。运行链接按测试文件、用例名称和断言摘录匹配，还要满足运行通过且单项结果受支持。测试通过和风险复现是两个独立字段。新探针在 `probes/decision-paths.test.ts`，改变共享验证输入或场景清单后需显式重跑全组。
+
+## 11. 0.6.0 条件、图中路径和实际回读
+
+- 五页 `readingLab` 在相应 `maps/*/README.md` 的 frontmatter 中维护。`routes` 保存可选条件和它实际经过的步骤，`rows` 分开列出观察对象、输入与回读位置。已有 `compare`、业务边和验证用例沿用原 ID。新说明会投影到 Git 中的专题 Markdown。
+- `scripts/reading-sources.mjs` 只接受当前专题指纹覆盖的源文件和测试。`inventory:write` 生成 `data/reading-sources.json`，`inventory:check` 比较源码和断言摘录。多行断言只锚定尾部时，沿 TypeScript 语法树找到对应表达式。重复命中无法消歧时终止生成。不得用另一种条件的运行结果替代缺少的断言。
+- `src/reading-lab.ts` 负责条件、步骤、回读和跨页定位，`src/graph-position.ts` 处理文件图状态。链接的片段参数可保存选中分支、步骤、缩放和位置。宽度改变时重新适配，旧版无参数锚点继续可用。
+- 静态图使用原专用验证服务。交互另在真实预览逐页验证。文件图交叉对比以 905px 可用画布、全图和首次布局为准。详见[验收台账](plans/review-2026-12-12/timeout.md)。

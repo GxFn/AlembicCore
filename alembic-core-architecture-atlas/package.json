@@ -1,6 +1,6 @@
 {
   "name": "@alembic/core-architecture-atlas",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -11,8 +11,8 @@
     "build": "vite build",
     "typecheck": "tsc --noEmit",
     "test": "node --test test/*.test.mjs",
-    "inventory:write": "node scripts/atlas.mjs inventory --write && node scripts/dependency-exports.mjs --write",
-    "inventory:check": "node scripts/atlas.mjs inventory && node scripts/dependency-exports.mjs",
+    "inventory:write": "node scripts/atlas.mjs inventory --write && node scripts/dependency-exports.mjs --write && node scripts/reading-sources.mjs --write",
+    "inventory:check": "node scripts/atlas.mjs inventory && node scripts/dependency-exports.mjs && node scripts/reading-sources.mjs",
     "check:structure": "node scripts/atlas.mjs structure",
     "check:current": "node scripts/atlas.mjs current",
     "check:provenance": "node scripts/atlas.mjs provenance",

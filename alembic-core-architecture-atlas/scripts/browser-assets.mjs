@@ -9,6 +9,7 @@ export const browserInputFiles = {
   inventory: 'source-inventory',
   imports: 'import-graph',
   fileExports: 'dependency-exports',
+  readingSources: 'reading-sources',
   api: 'public-api',
   topics: 'topic-index',
   summary: 'validation-summary',
@@ -39,12 +40,14 @@ export function buildBrowserAssets(input) {
     assets.set(url, text);
   }
   // 只有同文件、同测试名、同断言摘录且逐项观察已复核的运行结果才可回链。
-  const verified = new Map();
+  const verified = new Map(),
+    observedCases = {};
   const key = (e) => JSON.stringify([e.path, e.caseTitle, e.assertionExcerpt]);
   for (const run of input.book?.runs ?? []) {
     if (run.status !== 'passed') continue;
     for (const c of run.caseEvidence ?? []) {
       if (!run.caseResults?.some((r) => r.id === c.id && r.status === 'supported')) continue;
+      observedCases[c.id] = { time: run.observedAt, digest: run.sourceDigest };
       const k = key(c.assertion);
       if (!verified.has(k)) verified.set(k, []);
       verified.get(k).push({ id: c.id, claim: c.claim, outcome: c.outcome });
@@ -82,7 +85,15 @@ export function buildBrowserAssets(input) {
         if (runs?.length) runsByEdge[graph.id + '/' + edge.id] = runs;
       }
     add(`topic:${d.topicId}`, 'topic', d.topicId, {
-      document: d,
+      document: {
+        ...d,
+        readingSources: input.readingSources?.[d.topicId],
+        observedCases: Object.fromEntries(
+          (d.readingLab?.routes ?? []).flatMap((r) =>
+            r.run && observedCases[r.run] ? [[r.run, observedCases[r.run]]] : [],
+          ),
+        ),
+      },
       navigation: input.book
         ? { ...topicNavigation(input.book, d.topicId), runsByEdge }
         : { links: {}, backlinks: {} },

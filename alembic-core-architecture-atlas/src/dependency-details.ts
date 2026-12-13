@@ -64,9 +64,23 @@ export function inspect(id: string, g: Graph, d: AtlasDocument) {
   const n = g.nodes.find((n) => n.id === id)!;
   const [role, task] = d.dependencyGuide!.files[id];
   const edges = g.edges.filter((e) => e.from === id || e.to === id);
+  // 只报告当前选集中的真实往返。间接协作仍从业务证据核对。
+  const seen = new Set([id]);
+  const back = new Set<string>();
+  for (const at of seen)
+    for (const edge of g.edges)
+      if (edge.from === at) {
+        if (edge.to === id) back.add(edge.id);
+        seen.add(edge.to);
+      }
+  const consumers = [...new Set(edges.filter((e) => e.to === id).map((e) => shortName(e.from, g)))];
+  const branches = d.diagrams.flatMap((graph) =>
+    graph.edges.filter((e) => e.source.path === id).map((e) => ({ e, graph })),
+  );
+  const context = `${consumers.length ? `<p>直接引用方　${h(consumers.join('、'))}</p>` : ''}${back.size ? `<p>本页存在回到该文件的路径。回边 ${[...back].join('、')}。类型和再导出也可能形成静态环。</p>` : ''}${branches.length ? `<details><summary>本文件的业务依据 · ${branches.length} 条</summary>${branches.map(({ e, graph }) => `<p><a href="#${d.topicId}~e-${graph.id}--${e.id}">${e.id} · ${h(e.label)}</a> · ${h(e.source.symbol)}</p>`).join('')}</details>` : ''}`;
   return `${top}<strong>${h(shortName(id, g))} · ${h(task)}</strong>
  <div class="fd-meta">${roles[role][0]} · 本页直接导入 ${edges.filter((e) => e.from === id).length} 条 · 被引用 ${edges.filter((e) => e.to === id).length} 条</div>
  <a href="#files~${encodeURIComponent(id)}">${tag(id)}</a> <button data-copy="${h(id)}">复制路径</button>
  <p>文件导出　${n.exports?.map(tag).join(' ') || '无具名导出'}</p>
- <div class="fd-relations">${edges.map((e) => relation(e, g)).join('')}</div>`;
+ ${context}<div class="fd-relations">${edges.map((e) => relation(e, g)).join('')}</div>`;
 }

@@ -1,3 +1,5 @@
+import { viewQuery, readPosition, type Position as View } from './graph-position.ts';
+import { query } from './reading-lab.ts';
 import { escapeHtml as h } from './content.ts';
 import { icon, type IconName } from './visuals.ts';
 import type { AtlasDocument, Graph, GraphEdge, FileRole } from '../schemas/model.ts';
@@ -26,16 +28,6 @@ const tool = (act: string, name: string, glyph: IconName) =>
   `<button data-act="${act}" aria-label="${name}" title="${name}">${icon(glyph, 16)}</button>`;
 const legend = (role: FileRole) =>
   `<span style="--tone:var(--diagram-${roles[role][1]}-stroke)">${roles[role][0]}</span>`;
-type View = {
-  mode: Mode;
-  focus: string;
-  selected: string;
-  list: boolean;
-  zoom: number;
-  x: number;
-  y: number;
-  seed: number;
-};
 function shell(g: Graph, d: AtlasDocument) {
   const guide = d.dependencyGuide!;
   return `<div class="fd-panel">
@@ -137,6 +129,100 @@ export async function mountDependencies(g: Graph, host: HTMLElement, d: AtlasDoc
     width = 0,
     full = false;
   const compact = () => panel.clientWidth < 640;
+  // 只在读者操作当前图后保存相机。异步布局完成不得改写已经跳到的证据或下一专题。
+  let tracked = false;
+  const address = '#' + d.topicId + '~graph-' + g.id;
+  function storeView() {
+    if (
+      !tracked ||
+      !host.isConnected ||
+      abort.signal.aborted ||
+      full ||
+      (map.getAttribute('aria-busy') === 'true' && !view.list)
+    )
+      return;
+    const q = viewQuery(view, width, query());
+    history.replaceState(history.state, '', address + '?' + q);
+  }
+  function focusTarget() {
+    const target = svg.querySelector<SVGGElement>('.fd-current');
+    if (!target || view.list) return;
+    // 取最长段的中点，避免折线包围盒中心恰好落在空白处。
+    const route = drawing.edges.find((e) => e.id === view.selected);
+    const box = drawing.nodes.find((n) => n.id === view.selected);
+    let x = box ? box.x + box.w / 2 : 0,
+      y = box ? box.y + box.h / 2 : 0;
+    if (route) {
+      let longest = -1;
+      for (let i = 1; i < route.points.length; i++) {
+        const a = route.points[i - 1],
+          b = route.points[i],
+          length = Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
+        if (length > longest) {
+          longest = length;
+          x = (a.x + b.x) / 2;
+          y = (a.y + b.y) / 2;
+        }
+      }
+    }
+    const dx = (x - drawing.width / 2) * view.zoom + view.x,
+      dy = (y - drawing.height / 2) * view.zoom + view.y;
+    if (Math.abs(dx) > map.clientWidth / 2 - 20) view.x -= dx;
+    if (Math.abs(dy) > map.clientHeight / 2 - 20) view.y -= dy;
+    transform();
+    const rect = map.getBoundingClientRect();
+    const screenY = rect.top + map.clientHeight / 2 + (y - drawing.height / 2) * view.zoom + view.y;
+    if (screenY < 90 || screenY > window.innerHeight - 42)
+      window.scrollBy(0, screenY - window.innerHeight / 2);
+    target.focus({ preventScroll: true });
+  }
+  async function locateFromUrl(q: URLSearchParams) {
+    const next = readPosition(g, q, panel.clientWidth, scope.start);
+    if (!next) return;
+    const source = location.hash;
+    tracked = false;
+    view = next.view;
+    const visible = scope.visible(
+      view.mode,
+      view.mode === 'overview' ? scope.start : view.focus,
+      compact(),
+    );
+    if (
+      view.selected &&
+      ![...visible.nodes, ...visible.edges].some((n) => n.id === view.selected)
+    ) {
+      view.mode = 'near';
+      view.focus = g.edges.find((e) => e.id === view.selected)?.from ?? view.selected;
+      next.same = false;
+    }
+    await render(next.same);
+    if (source !== location.hash || !host.isConnected || abort.signal.aborted) return;
+    focusTarget();
+    tracked = true;
+  }
+  panel.addEventListener(
+    'click',
+    (event) => {
+      const link = (event.target as Element).closest<HTMLAnchorElement>('a[href^="#"]');
+      if (link) {
+        const href = link.hash.split('?')[0];
+        if (href.startsWith('#' + d.topicId + '~e-' + g.id + '--'))
+          link.href = href + '?' + viewQuery(view, width, query());
+        else if (query().has('via'))
+          link.href = href + '?via=' + encodeURIComponent(query().get('via')!);
+        tracked = false;
+      } else if ((event.target as Element).closest('button,[data-pick]')) tracked = true;
+    },
+    { ...opt, capture: true },
+  );
+  window.addEventListener(
+    'hashchange',
+    () => {
+      tracked = location.hash.startsWith(address);
+    },
+    opt,
+  );
+
   const modeControls = [...panel.querySelectorAll<HTMLButtonElement>('[data-mode]')];
   const name = (id: string) => shortName(id, g);
   const closeSearch = () => {
@@ -291,6 +377,7 @@ export async function mountDependencies(g: Graph, host: HTMLElement, d: AtlasDoc
     controls();
     if (view.list) {
       paint();
+      storeView();
       return;
     }
     map.setAttribute('aria-busy', 'true');
@@ -318,6 +405,7 @@ export async function mountDependencies(g: Graph, host: HTMLElement, d: AtlasDoc
       map.dataset.crossings = String(crossings(drawing.edges));
       map.dataset.layout = view.mode;
       map.setAttribute('aria-busy', 'false');
+      storeView();
     } catch (err) {
       if (stamp !== generation || abort.signal.aborted) return;
       view.list = true;
@@ -373,6 +461,7 @@ export async function mountDependencies(g: Graph, host: HTMLElement, d: AtlasDoc
       if (hidden) view.mode = 'near';
       await render();
     } else paint();
+    storeView();
     if (!fromTable) revealInfo();
   }
   function mode(next: Mode) {
@@ -461,17 +550,17 @@ export async function mountDependencies(g: Graph, host: HTMLElement, d: AtlasDoc
       if (target?.matches('a')) exit();
       if (!target) return;
       const { act, mode: next, pick: id } = target.dataset;
-      if (id) pick(id);
+      if (id) void pick(id);
       else if (act) actions[act]?.();
       else if (next) mode(next as Mode);
+      if (act === 'plus' || act === 'minus' || act === 'fit') storeView();
     },
     opt,
   );
   host.addEventListener(
-    'atlas:reveal',
-    (e) => {
-      void pick((e as CustomEvent<string>).detail, true);
-      returnTop = undefined;
+    'atlas:locate',
+    (event) => {
+      void locateFromUrl((event as CustomEvent<URLSearchParams>).detail);
     },
     opt,
   );
@@ -501,6 +590,7 @@ export async function mountDependencies(g: Graph, host: HTMLElement, d: AtlasDoc
         return;
       }
       if (!map.contains(e.target as Element)) return;
+      tracked = true;
       const id = (e.target as HTMLElement).dataset.pick;
       if (id && ['Enter', ' '].includes(e.key)) {
         e.preventDefault();
@@ -508,11 +598,13 @@ export async function mountDependencies(g: Graph, host: HTMLElement, d: AtlasDoc
       }
       if (e.key === '+' || e.key === '=') zoom(1.2);
       if (e.key === '-') zoom(1 / 1.2);
+      if (['-', '+', '='].includes(e.key)) storeView();
       if (e.key.startsWith('Arrow')) {
         e.preventDefault();
         view.x += e.key === 'ArrowLeft' ? 32 : e.key === 'ArrowRight' ? -32 : 0;
         view.y += e.key === 'ArrowUp' ? 32 : e.key === 'ArrowDown' ? -32 : 0;
         transform();
+        storeView();
       }
     },
     opt,
@@ -535,11 +627,13 @@ export async function mountDependencies(g: Graph, host: HTMLElement, d: AtlasDoc
       if (!e.ctrlKey && !e.metaKey) return;
       e.preventDefault();
       const b = map.getBoundingClientRect();
+      tracked = true;
       zoom(
         Math.exp(-e.deltaY * 0.003),
         e.clientX - b.left - b.width / 2,
         e.clientY - b.top - b.height / 2,
       );
+      storeView();
     },
     { passive: false, signal: abort.signal },
   );
@@ -560,6 +654,10 @@ export async function mountDependencies(g: Graph, host: HTMLElement, d: AtlasDoc
     transform();
   };
   map.onpointerup = map.onpointercancel = () => {
+    if (drag?.active) {
+      tracked = true;
+      storeView();
+    }
     drag = undefined;
   };
   const observer = new ResizeObserver(() => {

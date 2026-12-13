@@ -1946,6 +1946,62 @@ baselineCommit: 84fa5b47a656e1fc4b0f93a069fc6ecd964f8cc5
 reviewDepth: L3
 reviewedAt: 2026-12-12
 reviewOrigin: plans/review-2026-12-12/depth.md
+readingLab:
+  title: "写入完成后，谁能切换公开版本？"
+  record: "严格生产使用已评审的内容、版本和准备好的 ID。这是独立流程，普通提案维护不会自动进入这条路线。"
+  contract: "宿主把已准备的候选和授权端口交给 @alembic/core/knowledge 的 RecipeProductionGateway，取得持久化回执或拒绝原因。@alembic/core/production 提供清单构造函数，宿主负责安装和切换。"
+  rows: [["目标记录","已准备ID","inspection"],["持久化","尚待核实","回执与条目ID"],["公开读取","原版本","宿主路由与清单"]]
+  citations:
+    replayTest:
+      path: "test/StrictPreparedRecipeGateway.test.ts"
+      symbol: "replays a persist-before-journal-consumed crash without a second Recipe"
+      start: 544
+      end: 546
+      match: "expect(create).toHaveBeenCalledTimes(1)"
+      relation: "direct"
+  routes:
+    - id: "created"
+      title: "目标不存在"
+      answer: "只有授权通过且确认目标不存在，才创建并按准备好的 ID 回读。"
+      path: [["pr-2","核对内容"],["pr-3","授权"],["pr-5","确认缺失"],["pr-7","创建后回读"]]
+      values: ["按原 ID 创建","created","未据此切换"]
+      stop: "创建结果与事先确认的 ID 一致，未分配新 UUID。"
+      check: "核对回执和版本，再检查公开清单与宿主安装结果。"
+      boundary: "V08-P1 验证端口合同内的 ID 与返回值，未执行真实公开切换。"
+      assertion: "pr-7"
+      run: "V08-P1"
+      compare: "pr-5"
+    - id: "replay"
+      title: "写入后中断"
+      answer: "按原身份重试，已有记录完全一致时复用，不再次创建。"
+      path: [["pr-11","写后抛错"],["pr-13","原请求重试"],["pr-3","再次授权"],["pr-4","核对已有记录"]]
+      values: ["同一条记录","recovered · 共创建 1 次","未据此切换"]
+      stop: "第一次创建已经留下可检查的记录，第二次只核对并返回 recovered。"
+      check: "保留准备好的 ID、私有版本与内容摘要。不能换新 ID 绕过冲突。"
+      boundary: "V08-P3 在内存端口模拟写后抛错，没有验证进程崩溃时的物理落盘。"
+      assertion: "replayTest"
+      run: "V08-P3"
+      compare: "pr-4"
+    - id: "conflict"
+      title: "版本冲突"
+      answer: "读回身份与批准版本不同，停止复用，也不覆盖旧记录。"
+      path: [["pr-2","核对内容"],["pr-3","核验授权"],["pr-10","发现版本冲突"]]
+      values: ["保留冲突记录","未取得有效回执","未据此切换"]
+      stop: "检查发现旧版本，拒绝继续。"
+      check: "核对版本、ID 与评审材料。确认原因前不要循环重试。"
+      boundary: "V08-P4 分别验证授权拒绝和旧版本冲突，这里只读后一个分支。"
+      assertion: "pr-10"
+      run: "V08-P4"
+      compare: "pr-10"
+    - id: "serving"
+      title: "核对公开切换"
+      answer: "清单绑定验证结果。是否真的可读，要从宿主当前路由确认。"
+      path: [["st-c2","核对同链绑定"],["st-c4","核对完整集合"],["st-c5","生成服务清单"],["st-c6","交给宿主"]]
+      values: ["有持久化凭据","清单绑定验证摘要","仍需宿主确认"]
+      stop: "本仓可核对清单身份与验证输入。实际安装和活动版本切换在外层。"
+      check: "按当前公开入口读取活动版本，比较 manifestHash 和 lineage。"
+      boundary: "直接断言覆盖验证摘要改变时清单身份改变。没有跨仓联合运行。"
+      assertion: "st-c5"
 dependencyGuide:
   title: 严格生产如何从事实走到写入授权？
   lead: 从 StrictProductionAuthority 追到事实执行、语义复核和持久化合同。写入网关消费授权，最终可服务状态还要另行核验。
@@ -3183,6 +3239,76 @@ WAL checkpoint由调用者在同context中显式请求。V09用真实双连接�
 | --- | --- | --- | --- |
 | 检查点被读取者阻挡 | 暂不能签发 | FULL 返回 busy 或日志帧尚未全部写回时，已提交的数据仍在。由持有者释放读取事务。 | [wc-2](#e-strict-wal-checkpoint--wc-2) |
 | 已追赶且校验通过 | 可以绑定主文件摘要 | 使用同一上下文显式重试，核对外键、主文件字节和初始化凭据，再生成检查点回执。 | [wc-8](#e-strict-wal-checkpoint--wc-8) |
+
+## 5 秒超时约定 · 写入完成后，谁能切换公开版本？
+
+严格生产使用已评审的内容、版本和准备好的 ID。这是独立流程，普通提案维护不会自动进入这条路线。
+
+宿主把已准备的候选和授权端口交给 @alembic/core/knowledge 的 RecipeProductionGateway，取得持久化回执或拒绝原因。@alembic/core/production 提供清单构造函数，宿主负责安装和切换。
+
+### 目标不存在
+
+只有授权通过且确认目标不存在，才创建并按准备好的 ID 回读。
+
+[核对内容](#e-strict-prepared-replay--pr-2) → [授权](#e-strict-prepared-replay--pr-3) → [确认缺失](#e-strict-prepared-replay--pr-5) → [创建后回读](#e-strict-prepared-replay--pr-7)
+
+| 核对对象 | 此前或输入 | 当前结果 | 回读位置 |
+| --- | --- | --- | --- |
+| 目标记录 | 已准备ID | 按原 ID 创建 | inspection |
+| 持久化 | 尚待核实 | created | 回执与条目ID |
+| 公开读取 | 原版本 | 未据此切换 | 宿主路由与清单 |
+
+创建结果与事先确认的 ID 一致，未分配新 UUID。 核对回执和版本，再检查公开清单与宿主安装结果。
+
+V08-P1 验证端口合同内的 ID 与返回值，未执行真实公开切换。 [V08-P1](../../evidence/README.md#case-V08-P1)
+
+### 写入后中断
+
+按原身份重试，已有记录完全一致时复用，不再次创建。
+
+[写后抛错](#e-strict-prepared-replay--pr-11) → [原请求重试](#e-strict-prepared-replay--pr-13) → [再次授权](#e-strict-prepared-replay--pr-3) → [核对已有记录](#e-strict-prepared-replay--pr-4)
+
+| 核对对象 | 此前或输入 | 当前结果 | 回读位置 |
+| --- | --- | --- | --- |
+| 目标记录 | 已准备ID | 同一条记录 | inspection |
+| 持久化 | 尚待核实 | recovered · 共创建 1 次 | 回执与条目ID |
+| 公开读取 | 原版本 | 未据此切换 | 宿主路由与清单 |
+
+第一次创建已经留下可检查的记录，第二次只核对并返回 recovered。 保留准备好的 ID、私有版本与内容摘要。不能换新 ID 绕过冲突。
+
+V08-P3 在内存端口模拟写后抛错，没有验证进程崩溃时的物理落盘。 [V08-P3](../../evidence/README.md#case-V08-P3)
+
+### 版本冲突
+
+读回身份与批准版本不同，停止复用，也不覆盖旧记录。
+
+[核对内容](#e-strict-prepared-replay--pr-2) → [核验授权](#e-strict-prepared-replay--pr-3) → [发现版本冲突](#e-strict-prepared-replay--pr-10)
+
+| 核对对象 | 此前或输入 | 当前结果 | 回读位置 |
+| --- | --- | --- | --- |
+| 目标记录 | 已准备ID | 保留冲突记录 | inspection |
+| 持久化 | 尚待核实 | 未取得有效回执 | 回执与条目ID |
+| 公开读取 | 原版本 | 未据此切换 | 宿主路由与清单 |
+
+检查发现旧版本，拒绝继续。 核对版本、ID 与评审材料。确认原因前不要循环重试。
+
+V08-P4 分别验证授权拒绝和旧版本冲突，这里只读后一个分支。 [V08-P4](../../evidence/README.md#case-V08-P4)
+
+### 核对公开切换
+
+清单绑定验证结果。是否真的可读，要从宿主当前路由确认。
+
+[核对同链绑定](#e-strict-final-serving--st-c2) → [核对完整集合](#e-strict-final-serving--st-c4) → [生成服务清单](#e-strict-final-serving--st-c5) → [交给宿主](#e-strict-final-serving--st-c6)
+
+| 核对对象 | 此前或输入 | 当前结果 | 回读位置 |
+| --- | --- | --- | --- |
+| 目标记录 | 已准备ID | 有持久化凭据 | inspection |
+| 持久化 | 尚待核实 | 清单绑定验证摘要 | 回执与条目ID |
+| 公开读取 | 原版本 | 仍需宿主确认 | 宿主路由与清单 |
+
+本仓可核对清单身份与验证输入。实际安装和活动版本切换在外层。 按当前公开入口读取活动版本，比较 manifestHash 和 lineage。
+
+直接断言覆盖验证摘要改变时清单身份改变。没有跨仓联合运行。
 
 ## 功能单元与调用接缝
 

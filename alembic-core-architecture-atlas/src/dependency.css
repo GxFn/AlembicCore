@@ -260,13 +260,13 @@
 }
 .fd-file:is(.fd-current, :focus-visible, :hover) rect {
   stroke-width: 2.6;
-  stroke: var(--tone);
+  stroke: var(--primary);
 }
 .fd-file.fd-current rect {
-  fill: color-mix(in srgb, var(--tone) 24%, var(--fill));
+  fill: color-mix(in srgb, var(--primary) 24%, var(--fill));
 }
 .fd-link:is(.fd-lit, :focus-visible, :hover) .fd-wire {
-  stroke: var(--primary);
+  stroke: var(--accent);
   stroke-width: 2.25;
 }
 .fd-link:is(.fd-current, :focus-visible, :hover) .fd-wire {

@@ -105,8 +105,8 @@ const runStatus: Record<string, string> = {
   missing: '原始材料缺失',
   unavailable: '无法核验',
 };
-export function runsPage(book: BookIndex) {
-  return `<h1>运行证据</h1><p class="lead">下面记录每个场景实际运行过的用例和观察结果。它们只覆盖所列输入和故障条件。</p>${book.runs
+export function runsPage(book: BookIndex, baseline?: string) {
+  return `<h1>运行证据</h1>${baseline ? `<p>来源基线 <code>${esc(baseline.slice(0, 7))}</code> · 各组实验独立执行，按各自的输入与故障条件解读。</p>` : ''}<p class="lead">下面记录每个场景实际运行过的用例和观察结果。它们只覆盖所列输入和故障条件。</p>${book.runs
     .filter((r) => !['missing', 'unavailable', 'not-run'].includes(r.status))
     .map(
       (r) =>

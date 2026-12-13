@@ -934,6 +934,101 @@ baselineCommit: 84fa5b47a656e1fc4b0f93a069fc6ecd964f8cc5
 reviewDepth: L3
 reviewedAt: 2026-12-12
 reviewOrigin: plans/review-2026-12-12/depth.md
+readingLab:
+  title: "提案已执行，超时真的改成 5 秒了吗？"
+  record: "提案、知识条目和正文分开保存。示例从已发布的旧约定开始，假定状态转换成功，文件端口已接入。"
+  contract: "宿主通过 @alembic/core/sustain 给 ProposalExecutor 注入状态机和补丁服务。executeOne 接收提案 ID，返回执行或拒绝清单。要确认正文，仍需按条目 ID 回读。"
+  rows: [["提案","待处理","proposalRepo.findById"],["知识条目","active","knowledge_entries.lifecycle"],["Markdown","旧条款","sourceFile 里的条款"],["数据库","旧条款","knowledge_entries.doClause"],["来源引用","原有集合","recipe_source_refs"]]
+  citations:
+    save:
+      path: "src/service/sustain/ContentPatcher.ts"
+      symbol: "ContentPatcher.#persistRecipe"
+      start: 426
+      end: 444
+      match: "await persistKnowledgeUpdate("
+    bridge:
+      path: "src/service/sustain/ContentPatcher.ts"
+      symbol: "ContentPatcher.#persistRecipe"
+      start: 462
+      end: 475
+      match: "this.#sourceRefRepo.upsert("
+    skip:
+      path: "src/service/sustain/ContentPatcher.ts"
+      symbol: "ContentPatcher.applyProposal"
+      start: 126
+      end: 130
+      match: "No suggestedChanges in proposal evidence"
+    patchTest:
+      path: "test/KnowledgeProductizationLifecycle.test.ts"
+      symbol: "persists patched content and authoritative reasoning sources through sync and reconciliation"
+      start: 296
+      end: 308
+      match: "expect(refreshed.content.markdown)"
+      relation: "direct"
+    skipTest:
+      path: "test/unit/ContentPatcher.test.ts"
+      symbol: "skips when no suggestedChanges in evidence"
+      start: 336
+      end: 340
+      match: "expect(result.skipped).toBe(true)"
+      relation: "direct"
+    mergeTest:
+      path: "test/ProposalExecutorBounding.test.ts"
+      symbol: "U5 #3 退伪成功：consolidation 提案空 suggestedChanges → rejected（非 executed+reverted）"
+      start: 370
+      end: 374
+      match: "expect(proposalRepo.findById"
+      relation: "indirect"
+  routes:
+    - id: "refused"
+      title: "文件拒写"
+      answer: "提案已执行，文件和数据库都还是旧条款。"
+      path: [["PR-01","进入演化"],["PR-02","调用补丁"],["PR-04","捕获异常"],["PR-05","恢复已发布"],["PR-06","记录已执行"]]
+      values: ["executed · 已执行","active · 已恢复","旧条款","旧条款","未观测"]
+      stop: "写入被拒后，执行器恢复 active，并记录跳过补丁。"
+      check: "比对同一 ID 的 sourceFile 和 doClause，排除文件拒写原因后再决定是否重提。"
+      boundary: "V11-C 只拒绝一次新条款持久化。实验断言提案、状态与两份正文，未查来源表。"
+      assertion: "PR-04"
+      run: "V11-C"
+      compare: "PR-04"
+    - id: "changed"
+      title: "正文写入成功"
+      answer: "补丁和状态转换都成功，条目进入暂存，等待复核。"
+      path: [["PR-01","进入演化"],["PR-02","调用补丁"],["save","写入正文"],["PR-03","进入暂存"],["PR-09","记录改动"]]
+      values: ["executed · 记录字段","staging · 暂存","5 秒条款","5 秒条款","按补丁核对来源"]
+      stop: "写入补丁并成功转到 staging 后，执行器记录改过的字段。"
+      check: "先读暂存文件和数据库条款，再读暂存期限。明确修改来源时，还要核对 reasoning.sources 和桥表。"
+      boundary: "5 秒是教学值。测试直接验证另一份补丁在同步后保留新正文和来源，未覆盖本例全部执行步骤。"
+      assertion: "patchTest"
+      compare: "PR-09"
+    - id: "noop"
+      title: "普通更新无改动"
+      answer: "没有可应用的修改，普通更新仍可记为已执行。"
+      path: [["PR-01","进入演化"],["PR-02","调用补丁"],["skip","跳过空补丁"],["PR-07","恢复已发布"],["PR-06","记录已执行"]]
+      values: ["executed · 跳过补丁","active · 已恢复","旧条款","旧条款","补丁未触及"]
+      stop: "缺少 suggestedChanges，补丁服务直接返回 skipped。状态恢复后，执行器写入提案结果。"
+      check: "按 ID 查跳过原因。若仍需要 5 秒，先准备结构化修改，不能凭 executed 推断条款已生效。"
+      boundary: "单测只直接断言补丁跳过。普通更新的最终标记由执行器源码说明，文件拒写实验属于另一条件。"
+      assertion: "skipTest"
+      compare: "PR-06"
+    - id: "merge"
+      title: "合并无改动"
+      answer: "合并必须改动内容。没有有效补丁时，提案被拒绝。"
+      path: [["PR-01","进入演化"],["PR-02","调用补丁"],["skip","跳过空补丁"],["PR-07","恢复已发布"],["PR-08","拒绝合并"]]
+      values: ["rejected · 已拒绝","active · 已恢复","旧条款（推演）","旧条款（推演）","补丁未触及"]
+      stop: "状态机先让条目回到 active，执行器再拒绝这份合并。"
+      check: "核对合并证据与 suggestedChanges，补齐有效改动后再评审。"
+      boundary: "观察期扫描用例核对 rejected 和 active，没有逐字读回两份正文。"
+      assertion: "mergeTest"
+      compare: "PR-08"
+    - id: "refs"
+      title: "来源写入中断"
+      answer: "正文可能已经变成 5 秒，来源表仍可能缺行。"
+      path: [["PR-02","调用补丁"],["save","正文已保存"],["bridge","来源写入中断"],["PR-04","捕获异常"],["PR-05","恢复已发布"],["PR-06","记已执行"]]
+      values: ["executed（条件成立时）","active · 假定恢复成功","5 秒（已写）","5 秒（已提交）","空或仅部分新行"]
+      stop: "假定普通更新显式修改来源。条目保存、旧引用删除都已成功，随后某次 upsert 抛错。执行器取得空结果并尝试恢复 active。"
+      check: "分别读回 Markdown、doClause、reasoning.sources 和桥表，先找出缺失来源。不要用再次写正文代替核对来源。"
+      boundary: "仅源码推演。未注入来源写入故障，V11-C 和正常同步用例都不能证明这个分支的最终库值。"
 dependencyGuide:
   title: 谁受理提案，谁改正文？
   lead: 网关受理提案，执行器处理已存提案。两者都依赖状态机，执行器另从宿主取得正文补丁服务。
@@ -1526,6 +1621,102 @@ dependencyNotes:
 | --- | --- | --- | --- |
 | 名额为 1 | 待定项本轮没有被处理 | 一条尚未到期的观察记录占满名额。执行器跳过它，待定清理只能取零条。 | [SWEEP-05](#e-proposal-budget--SWEEP-05) |
 | 名额为 2 | 本例的待定项被标为过期 | 同一时刻仍有一条观察记录。多出来的一个名额让待定清理读到了这条超过 14 天的记录。 | [SWEEP-07](#e-proposal-budget--SWEEP-07) |
+
+## 5 秒超时约定 · 提案已执行，超时真的改成 5 秒了吗？
+
+提案、知识条目和正文分开保存。示例从已发布的旧约定开始，假定状态转换成功，文件端口已接入。
+
+宿主通过 @alembic/core/sustain 给 ProposalExecutor 注入状态机和补丁服务。executeOne 接收提案 ID，返回执行或拒绝清单。要确认正文，仍需按条目 ID 回读。
+
+### 文件拒写
+
+提案已执行，文件和数据库都还是旧条款。
+
+[进入演化](#e-proposal-update-and-failure--PR-01) → [调用补丁](#e-proposal-update-and-failure--PR-02) → [捕获异常](#e-proposal-update-and-failure--PR-04) → [恢复已发布](#e-proposal-update-and-failure--PR-05) → [记录已执行](#e-proposal-update-and-failure--PR-06)
+
+| 核对对象 | 此前或输入 | 当前结果 | 回读位置 |
+| --- | --- | --- | --- |
+| 提案 | 待处理 | executed · 已执行 | proposalRepo.findById |
+| 知识条目 | active | active · 已恢复 | knowledge_entries.lifecycle |
+| Markdown | 旧条款 | 旧条款 | sourceFile 里的条款 |
+| 数据库 | 旧条款 | 旧条款 | knowledge_entries.doClause |
+| 来源引用 | 原有集合 | 未观测 | recipe_source_refs |
+
+写入被拒后，执行器恢复 active，并记录跳过补丁。 比对同一 ID 的 sourceFile 和 doClause，排除文件拒写原因后再决定是否重提。
+
+V11-C 只拒绝一次新条款持久化。实验断言提案、状态与两份正文，未查来源表。 [V11-C](../../evidence/README.md#case-V11-C)
+
+### 正文写入成功
+
+补丁和状态转换都成功，条目进入暂存，等待复核。
+
+[进入演化](#e-proposal-update-and-failure--PR-01) → [调用补丁](#e-proposal-update-and-failure--PR-02) → 写入正文 (`src/service/sustain/ContentPatcher.ts:426-444`) → [进入暂存](#e-proposal-update-and-failure--PR-03) → [记录改动](#e-proposal-update-and-failure--PR-09)
+
+| 核对对象 | 此前或输入 | 当前结果 | 回读位置 |
+| --- | --- | --- | --- |
+| 提案 | 待处理 | executed · 记录字段 | proposalRepo.findById |
+| 知识条目 | active | staging · 暂存 | knowledge_entries.lifecycle |
+| Markdown | 旧条款 | 5 秒条款 | sourceFile 里的条款 |
+| 数据库 | 旧条款 | 5 秒条款 | knowledge_entries.doClause |
+| 来源引用 | 原有集合 | 按补丁核对来源 | recipe_source_refs |
+
+写入补丁并成功转到 staging 后，执行器记录改过的字段。 先读暂存文件和数据库条款，再读暂存期限。明确修改来源时，还要核对 reasoning.sources 和桥表。
+
+5 秒是教学值。测试直接验证另一份补丁在同步后保留新正文和来源，未覆盖本例全部执行步骤。
+
+### 普通更新无改动
+
+没有可应用的修改，普通更新仍可记为已执行。
+
+[进入演化](#e-proposal-update-and-failure--PR-01) → [调用补丁](#e-proposal-update-and-failure--PR-02) → 跳过空补丁 (`src/service/sustain/ContentPatcher.ts:126-130`) → [恢复已发布](#e-proposal-update-and-failure--PR-07) → [记录已执行](#e-proposal-update-and-failure--PR-06)
+
+| 核对对象 | 此前或输入 | 当前结果 | 回读位置 |
+| --- | --- | --- | --- |
+| 提案 | 待处理 | executed · 跳过补丁 | proposalRepo.findById |
+| 知识条目 | active | active · 已恢复 | knowledge_entries.lifecycle |
+| Markdown | 旧条款 | 旧条款 | sourceFile 里的条款 |
+| 数据库 | 旧条款 | 旧条款 | knowledge_entries.doClause |
+| 来源引用 | 原有集合 | 补丁未触及 | recipe_source_refs |
+
+缺少 suggestedChanges，补丁服务直接返回 skipped。状态恢复后，执行器写入提案结果。 按 ID 查跳过原因。若仍需要 5 秒，先准备结构化修改，不能凭 executed 推断条款已生效。
+
+单测只直接断言补丁跳过。普通更新的最终标记由执行器源码说明，文件拒写实验属于另一条件。
+
+### 合并无改动
+
+合并必须改动内容。没有有效补丁时，提案被拒绝。
+
+[进入演化](#e-proposal-update-and-failure--PR-01) → [调用补丁](#e-proposal-update-and-failure--PR-02) → 跳过空补丁 (`src/service/sustain/ContentPatcher.ts:126-130`) → [恢复已发布](#e-proposal-update-and-failure--PR-07) → [拒绝合并](#e-proposal-update-and-failure--PR-08)
+
+| 核对对象 | 此前或输入 | 当前结果 | 回读位置 |
+| --- | --- | --- | --- |
+| 提案 | 待处理 | rejected · 已拒绝 | proposalRepo.findById |
+| 知识条目 | active | active · 已恢复 | knowledge_entries.lifecycle |
+| Markdown | 旧条款 | 旧条款（推演） | sourceFile 里的条款 |
+| 数据库 | 旧条款 | 旧条款（推演） | knowledge_entries.doClause |
+| 来源引用 | 原有集合 | 补丁未触及 | recipe_source_refs |
+
+状态机先让条目回到 active，执行器再拒绝这份合并。 核对合并证据与 suggestedChanges，补齐有效改动后再评审。
+
+观察期扫描用例核对 rejected 和 active，没有逐字读回两份正文。
+
+### 来源写入中断
+
+正文可能已经变成 5 秒，来源表仍可能缺行。
+
+[调用补丁](#e-proposal-update-and-failure--PR-02) → 正文已保存 (`src/service/sustain/ContentPatcher.ts:426-444`) → 来源写入中断 (`src/service/sustain/ContentPatcher.ts:462-475`) → [捕获异常](#e-proposal-update-and-failure--PR-04) → [恢复已发布](#e-proposal-update-and-failure--PR-05) → [记已执行](#e-proposal-update-and-failure--PR-06)
+
+| 核对对象 | 此前或输入 | 当前结果 | 回读位置 |
+| --- | --- | --- | --- |
+| 提案 | 待处理 | executed（条件成立时） | proposalRepo.findById |
+| 知识条目 | active | active · 假定恢复成功 | knowledge_entries.lifecycle |
+| Markdown | 旧条款 | 5 秒（已写） | sourceFile 里的条款 |
+| 数据库 | 旧条款 | 5 秒（已提交） | knowledge_entries.doClause |
+| 来源引用 | 原有集合 | 空或仅部分新行 | recipe_source_refs |
+
+假定普通更新显式修改来源。条目保存、旧引用删除都已成功，随后某次 upsert 抛错。执行器取得空结果并尝试恢复 active。 分别读回 Markdown、doClause、reasoning.sources 和桥表，先找出缺失来源。不要用再次写正文代替核对来源。
+
+仅源码推演。未注入来源写入故障，V11-C 和正常同步用例都不能证明这个分支的最终库值。
 
 ## 功能单元与调用接缝
 

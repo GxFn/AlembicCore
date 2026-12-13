@@ -481,6 +481,57 @@ baselineCommit: 84fa5b47a656e1fc4b0f93a069fc6ecd964f8cc5
 reviewDepth: L3
 reviewedAt: 2026-12-12
 reviewOrigin: plans/review-2026-12-12/depth.md
+readingLab:
+  title: "规则没有报错，是修好了吗？"
+  record: "正文里写了超时，仍要有可执行的 constraints.guards。比较同一数据库中的两种规则读取方式，再判断本次检查是否真的运行。"
+  contract: "@alembic/core/guard 中的 GuardCheckEngine 接受知识仓储或数据库适配器，getRules 返回选中的规则。规则列表、检查结果和反馈差集分别核对，宿主决定如何处理报告。"
+  rows: [["边界约束","active·pattern","知识类型与kind"],["普通规则","decaying·error","实际severity"],["规则状态","六种状态","GUARD_LIFECYCLES"]]
+  citations:
+    guardTest:
+      path: "alembic-core-architecture-atlas/probes/decision-paths.test.ts"
+      symbol: "distinguishes repository and raw rule selection on the same database"
+      start: 443
+      end: 449
+      match: "expect(injected)"
+      relation: "indirect"
+    RULE-03:
+      path: "src/repository/knowledge/KnowledgeRepositoryImpl.ts"
+      symbol: "KnowledgeRepositoryImpl.findGuardRulesSync"
+      start: 792
+      end: 801
+      match: "eq(knowledgeEntries.knowledgeType, 'boundary-constraint')"
+  routes:
+    - id: "repo"
+      title: "注入知识仓储"
+      answer: "边界约束会被选中。衰退中的 error 降为 warning。"
+      path: [["RULE-01","选择知识仓储"],["RULE-03","读取规则和边界"],["RULE-05","解析约束"],["RULE-08","衰退降级"]]
+      values: ["启用 · error","启用 · warning","4 种进入范围"]
+      stop: "知识仓储匹配 kind 为 rule 或 knowledgeType 为 boundary-constraint 的记录。"
+      check: "检查实际规则 ID、语言与文件范围。pending 和 deprecated 不在此集合内。"
+      boundary: "V12-C 用同一数据库比较两种 getRules 的返回值，未执行实际代码检查。"
+      assertion: "guardTest"
+      run: "V12-C"
+      compare: "RULE-03"
+    - id: "raw"
+      title: "只传数据库"
+      answer: "适配器只取 kind 为 rule 的记录，这条 pattern 边界约束不在结果里。"
+      path: [["RULE-02","选择数据库适配器"],["RULE-04","只读取规则"],["RULE-06","解析约束"],["RULE-08","衰退降级"]]
+      values: ["未选中","启用 · warning","4 种进入范围"]
+      stop: "数据库路径未选择 pattern 类型的边界约束。两条路径都读取 staging、active、evolving、decaying。"
+      check: "先查构造参数，再按同一 ID 对照规则列表。记录仍可能保存在数据库中。"
+      boundary: "V12-C 只证明所测两组输入的规则差异，不能把规则缺席当成问题已消失。"
+      assertion: "guardTest"
+      run: "V12-C"
+      compare: "RULE-04"
+    - id: "unknown"
+      title: "规则无法执行"
+      answer: "模式编译失败时保留不确定项。违规消失不足以确认修复。"
+      path: [["G3-E1","尝试编译"],["G3-E2","标记未知"],["G3-E4","汇总不确定项"]]
+      values: ["取决于读取路径","严重级别另核对","入选不保证执行"]
+      stop: "该规则未产生有效检查结论，报告仍可汇总其他规则的结果。"
+      check: "先修正表达式并核对检查能力，再用相同范围重查。"
+      boundary: "这里只追踪编译和报告源码。反馈差集的用例并不覆盖编译故障。"
+      compare: "G3-E2"
 dependencyGuide:
   title: Guard 怎样区分违规消失和检查缺失？
   lead: 从 guard.ts 进入检查引擎。引擎读取持久化约束，收集器保留无法判断的项目。反馈模块比较两份报告。
@@ -786,6 +837,60 @@ Guard需要分开“规则未进入执行”“规则执行但不命中”“执
 | 传入知识仓储 | 也能选中边界约束 | 对合法状态，仓储允许 kind 为 rule 或 knowledgeType 为 boundary-constraint。仍然要有可执行的 guards。 | [RULE-03](#e-guard-source-selection--RULE-03) |
 | 只传入数据库 | 按规则类型查询 | 兼容读取只查 kind 为 rule。测试中特意把边界约束的 kind 设为 pattern，因而没有被这一入口选中。 | [RULE-04](#e-guard-source-selection--RULE-04) |
 | 规则处于衰退观察 | 错误级别降为警告 | 两条路径都能加载 decaying 中的规则，组装时把 error 改为 warning。 | [RULE-08](#e-guard-source-selection--RULE-08) |
+
+## 5 秒超时约定 · 规则没有报错，是修好了吗？
+
+正文里写了超时，仍要有可执行的 constraints.guards。比较同一数据库中的两种规则读取方式，再判断本次检查是否真的运行。
+
+@alembic/core/guard 中的 GuardCheckEngine 接受知识仓储或数据库适配器，getRules 返回选中的规则。规则列表、检查结果和反馈差集分别核对，宿主决定如何处理报告。
+
+### 注入知识仓储
+
+边界约束会被选中。衰退中的 error 降为 warning。
+
+[选择知识仓储](#e-guard-source-selection--RULE-01) → [读取规则和边界](#e-guard-source-selection--RULE-03) → [解析约束](#e-guard-source-selection--RULE-05) → [衰退降级](#e-guard-source-selection--RULE-08)
+
+| 核对对象 | 此前或输入 | 当前结果 | 回读位置 |
+| --- | --- | --- | --- |
+| 边界约束 | active·pattern | 启用 · error | 知识类型与kind |
+| 普通规则 | decaying·error | 启用 · warning | 实际severity |
+| 规则状态 | 六种状态 | 4 种进入范围 | GUARD_LIFECYCLES |
+
+知识仓储匹配 kind 为 rule 或 knowledgeType 为 boundary-constraint 的记录。 检查实际规则 ID、语言与文件范围。pending 和 deprecated 不在此集合内。
+
+V12-C 用同一数据库比较两种 getRules 的返回值，未执行实际代码检查。 [V12-C](../../evidence/README.md#case-V12-C)
+
+### 只传数据库
+
+适配器只取 kind 为 rule 的记录，这条 pattern 边界约束不在结果里。
+
+[选择数据库适配器](#e-guard-source-selection--RULE-02) → [只读取规则](#e-guard-source-selection--RULE-04) → [解析约束](#e-guard-source-selection--RULE-06) → [衰退降级](#e-guard-source-selection--RULE-08)
+
+| 核对对象 | 此前或输入 | 当前结果 | 回读位置 |
+| --- | --- | --- | --- |
+| 边界约束 | active·pattern | 未选中 | 知识类型与kind |
+| 普通规则 | decaying·error | 启用 · warning | 实际severity |
+| 规则状态 | 六种状态 | 4 种进入范围 | GUARD_LIFECYCLES |
+
+数据库路径未选择 pattern 类型的边界约束。两条路径都读取 staging、active、evolving、decaying。 先查构造参数，再按同一 ID 对照规则列表。记录仍可能保存在数据库中。
+
+V12-C 只证明所测两组输入的规则差异，不能把规则缺席当成问题已消失。 [V12-C](../../evidence/README.md#case-V12-C)
+
+### 规则无法执行
+
+模式编译失败时保留不确定项。违规消失不足以确认修复。
+
+[尝试编译](#e-r3-guard-uncertainty--G3-E1) → [标记未知](#e-r3-guard-uncertainty--G3-E2) → [汇总不确定项](#e-r3-guard-uncertainty--G3-E4)
+
+| 核对对象 | 此前或输入 | 当前结果 | 回读位置 |
+| --- | --- | --- | --- |
+| 边界约束 | active·pattern | 取决于读取路径 | 知识类型与kind |
+| 普通规则 | decaying·error | 严重级别另核对 | 实际severity |
+| 规则状态 | 六种状态 | 入选不保证执行 | GUARD_LIFECYCLES |
+
+该规则未产生有效检查结论，报告仍可汇总其他规则的结果。 先修正表达式并核对检查能力，再用相同范围重查。
+
+这里只追踪编译和报告源码。反馈差集的用例并不覆盖编译故障。
 
 ## 功能单元与调用接缝
 

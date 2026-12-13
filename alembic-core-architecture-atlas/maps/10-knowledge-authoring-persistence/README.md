@@ -1306,6 +1306,60 @@ baselineCommit: 84fa5b47a656e1fc4b0f93a069fc6ecd964f8cc5
 reviewDepth: L3
 reviewedAt: 2026-12-12
 reviewOrigin: plans/review-2026-12-12/depth.md
+readingLab:
+  title: "超时约定写到了哪里？"
+  record: "以启用文件存储的普通创建为例。Markdown 保存正文，SQLite 保存可查询的记录，搜索和规则使用另有条件。"
+  contract: "宿主从 @alembic/core/knowledge 取得 KnowledgeService 并提交条目，Core 调用文件端口与数据库回调。成功返回条目，分歧返回 ID 和修复建议。审核与对外发布由调用方另行确认。"
+  rows: [["Markdown","无新文件","文件端口与条目ID"],["数据库","无新记录","knowledge_entries"],["查询入口","尚无新条目","按ID读回，再查索引"]]
+  citations:
+    syncTest:
+      path: "test/KnowledgeServicePersistence.test.ts"
+      symbol: "reports %s as divergence and sync can restore the durable file"
+      start: 164
+      end: 171
+      match: "await env.sync()"
+      relation: "indirect"
+  routes:
+    - id: "saved"
+      title: "两处写入成功"
+      answer: "先确认条目 ID 一致。写入成功后还要核对状态和检索策略。"
+      path: [["KW-01","发起创建"],["KW-02","保存文件"],["KW-03","提交数据库"],["KW-04","核对返回身份"]]
+      values: ["已写正文","读回相同 ID","等待独立核对"]
+      stop: "数据库回调返回的条目 ID 与输入一致。"
+      check: "从返回值取得 ID，检查文件路径与状态，再到检索页看当前记录。"
+      boundary: "同步持久性用例核对记录可恢复。没有同时验证线上检索或发布。"
+      assertion: "KR-06"
+      compare: "KW-04"
+    - id: "split"
+      title: "文件成功，库失败"
+      answer: "Markdown 已写。数据库结果需要按同一 ID 核对。"
+      path: [["KW-02","保存文件"],["KW-03","尝试提交"],["KR-02","报告分歧"]]
+      values: ["已写正文","未确认或缺行","可能读到旧值"]
+      stop: "文件操作已完成，数据库提交失败或读回身份不符。"
+      check: "确认写入失败原因已解除，再由调用方显式执行同步。reconcileVia 只提供建议。"
+      boundary: "故障注入用例执行了显式同步并重读。失败本身不会自动创建第二次写入。"
+      assertion: "syncTest"
+      compare: "KR-02"
+    - id: "blocked"
+      title: "文件拒写"
+      answer: "本次数据库回调没有执行，先处理文件端口故障。"
+      path: [["KW-01","发起创建"],["KW-02","请求写文件"],["KR-01","拒绝提交"]]
+      values: ["未确认落盘","本次未提交","仍无新记录"]
+      stop: "文件端口拒绝，协调器抛出 FileWriteError。"
+      check: "核对目录归属与权限并查找同 ID 文件。检查旧数据库记录后再重试。"
+      boundary: "测试核对数据库和事件列表未改变。不能由此证明任意文件端口都没有部分副作用。"
+      assertion: "KR-01"
+      compare: "KR-01"
+    - id: "repair"
+      title: "显式同步恢复"
+      answer: "排除数据库故障后，调用方重扫文件，再按 ID 查库。"
+      path: [["KR-03","读取修复提示"],["KR-04","主动发起同步"],["KR-05","扫描文件"],["KR-06","解析后入库"]]
+      values: ["已存在的正文","重建记录后读回","向量维护另查报告"]
+      stop: "这个分支从上一次写入留下的文件开始。同步读取文件并更新数据库。"
+      check: "重读条目并检查同步报告。syncAll 的维护端口完成也要继续检查嵌套报告。"
+      boundary: "测试用触发器模拟数据库失败，解除故障后才显式同步。向量维护另见 V07-S2。"
+      assertion: "syncTest"
+      before: ["文件已写","与文件分歧","可能仍旧"]
 dependencyGuide:
   title: 知识写入和文件同步在哪里分开？
   lead: 从 KnowledgeService 追到单条写入协调器，再看 KnowledgeSyncService 使用的文件写入器。两条路径都引用文件存储合同。
@@ -2022,6 +2076,76 @@ syncAll先改DB，再等待注入维护。completed只表示端口resolve，未�
 | 文件拒绝删除 | 数据库步骤尚未开始 | 先解决文件权限或归属问题，再核对该 ID。 | [kd-6](#e-knowledge-delete-recovery--kd-6) |
 | 文件已删，主行还在 | 可以按原 ID 显式重试 | 先确认数据库主行仍在。使用同一身份继续清理，避免把删除当成创建分歧去修复。 | [kd-10](#e-knowledge-delete-recovery--kd-10) |
 | 主行已无，监听器报错 | 检查后续消费者 | 主行不存在时重试删除会找不到条目。核对审计和事件消费，避免重复产生副作用。 | [kd-11](#e-knowledge-delete-recovery--kd-11) |
+
+## 5 秒超时约定 · 超时约定写到了哪里？
+
+以启用文件存储的普通创建为例。Markdown 保存正文，SQLite 保存可查询的记录，搜索和规则使用另有条件。
+
+宿主从 @alembic/core/knowledge 取得 KnowledgeService 并提交条目，Core 调用文件端口与数据库回调。成功返回条目，分歧返回 ID 和修复建议。审核与对外发布由调用方另行确认。
+
+### 两处写入成功
+
+先确认条目 ID 一致。写入成功后还要核对状态和检索策略。
+
+[发起创建](#e-knowledge-create--KW-01) → [保存文件](#e-knowledge-create--KW-02) → [提交数据库](#e-knowledge-create--KW-03) → [核对返回身份](#e-knowledge-create--KW-04)
+
+| 核对对象 | 此前或输入 | 当前结果 | 回读位置 |
+| --- | --- | --- | --- |
+| Markdown | 无新文件 | 已写正文 | 文件端口与条目ID |
+| 数据库 | 无新记录 | 读回相同 ID | knowledge_entries |
+| 查询入口 | 尚无新条目 | 等待独立核对 | 按ID读回，再查索引 |
+
+数据库回调返回的条目 ID 与输入一致。 从返回值取得 ID，检查文件路径与状态，再到检索页看当前记录。
+
+同步持久性用例核对记录可恢复。没有同时验证线上检索或发布。
+
+### 文件成功，库失败
+
+Markdown 已写。数据库结果需要按同一 ID 核对。
+
+[保存文件](#e-knowledge-create--KW-02) → [尝试提交](#e-knowledge-create--KW-03) → [报告分歧](#e-knowledge-recovery--KR-02)
+
+| 核对对象 | 此前或输入 | 当前结果 | 回读位置 |
+| --- | --- | --- | --- |
+| Markdown | 无新文件 | 已写正文 | 文件端口与条目ID |
+| 数据库 | 无新记录 | 未确认或缺行 | knowledge_entries |
+| 查询入口 | 尚无新条目 | 可能读到旧值 | 按ID读回，再查索引 |
+
+文件操作已完成，数据库提交失败或读回身份不符。 确认写入失败原因已解除，再由调用方显式执行同步。reconcileVia 只提供建议。
+
+故障注入用例执行了显式同步并重读。失败本身不会自动创建第二次写入。
+
+### 文件拒写
+
+本次数据库回调没有执行，先处理文件端口故障。
+
+[发起创建](#e-knowledge-create--KW-01) → [请求写文件](#e-knowledge-create--KW-02) → [拒绝提交](#e-knowledge-recovery--KR-01)
+
+| 核对对象 | 此前或输入 | 当前结果 | 回读位置 |
+| --- | --- | --- | --- |
+| Markdown | 无新文件 | 未确认落盘 | 文件端口与条目ID |
+| 数据库 | 无新记录 | 本次未提交 | knowledge_entries |
+| 查询入口 | 尚无新条目 | 仍无新记录 | 按ID读回，再查索引 |
+
+文件端口拒绝，协调器抛出 FileWriteError。 核对目录归属与权限并查找同 ID 文件。检查旧数据库记录后再重试。
+
+测试核对数据库和事件列表未改变。不能由此证明任意文件端口都没有部分副作用。
+
+### 显式同步恢复
+
+排除数据库故障后，调用方重扫文件，再按 ID 查库。
+
+[读取修复提示](#e-knowledge-recovery--KR-03) → [主动发起同步](#e-knowledge-recovery--KR-04) → [扫描文件](#e-knowledge-recovery--KR-05) → [解析后入库](#e-knowledge-recovery--KR-06)
+
+| 核对对象 | 此前或输入 | 当前结果 | 回读位置 |
+| --- | --- | --- | --- |
+| Markdown | 文件已写 | 已存在的正文 | 文件端口与条目ID |
+| 数据库 | 与文件分歧 | 重建记录后读回 | knowledge_entries |
+| 查询入口 | 可能仍旧 | 向量维护另查报告 | 按ID读回，再查索引 |
+
+这个分支从上一次写入留下的文件开始。同步读取文件并更新数据库。 重读条目并检查同步报告。syncAll 的维护端口完成也要继续检查嵌套报告。
+
+测试用触发器模拟数据库失败，解除故障后才显式同步。向量维护另见 V07-S2。
 
 ## 功能单元与调用接缝
 

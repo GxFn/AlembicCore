@@ -1,3 +1,4 @@
+import { sceneLink } from './reading-lab.ts';
 import type { TopicCard, AtlasBootstrap } from '../schemas/browser.ts';
 import type { AtlasDocument, Comparison } from '../schemas/model.ts';
 import type { Journey } from '../schemas/book.ts';
@@ -6,9 +7,9 @@ import { icon, layerIllustration, topicIcons } from './visuals.ts';
 
 export const reading = [
   ['intro', '项目总览', '宿主与内核各做什么'],
-  ['journeys~J01', '业务主线', '约定如何被搜到'],
+  ['10~timeout', '业务主线', '写入、检索与规则检查'],
   ['objects', '核心对象', '从一条记录追到源码'],
-  ['principles', '设计取舍', '为什么要分开确认'],
+  ['principles', '设计原则', '为什么要分开确认'],
 ];
 const groups = [
   ['01', '03', '架构基础'],
@@ -23,15 +24,15 @@ export function trail(at: number) {
 export function home(b: AtlasBootstrap) {
   const s = b.summary;
   return `<section class="mast"><div class="mast-copy"><div class="mast-edition"><span class="edition-line"></span>ARCHITECTURE ATLAS<span id="edition-version">v${s.atlasVersion}</span></div>
- <h1>架构与代码图谱</h1><p id="project-intro">AlembicCore 保存团队的代码经验。跟着一条约定，看它如何被提取、检索并用于检查。</p>
+ <h1>架构与代码图谱</h1><p id="project-intro">一条“请求超时 5 秒”的约定，写到了哪里？谁能读到？如果只写成了一半，怎样恢复？</p>
  <div class="mast-stats"><a href="#topics"><strong>${s.documentCount}</strong>专题</a><a href="#journeys"><strong>${s.journeyCount}</strong>旅程</a><a href="#diagrams"><strong>${s.diagramCount}</strong>图表</a></div>
- <div class="mast-links"><a class="action-primary" href="#intro">开始阅读 ${icon('arrow')}</a><a class="action-secondary" href="#01">${icon('layers')} 总体架构</a><button id="case-open" data-find="cases">${icon('branch', 16)} 情境对照</button></div></div>
+ <div class="mast-links"><a class="action-primary" href="#14~details">追踪 5 秒超时 ${icon('arrow')}</a><a class="action-secondary" href="#intro">${icon('layers')} 项目总览</a><button id="case-open" data-find="cases">${icon('branch', 16)} 情境对照</button></div></div>
  <div class="mast-art">${layerIllustration('#files')}</div></section>
  ${trail(-1)}
  <section><div class="browse-header"><h2>浏览专题</h2><div class="category-tabs" role="group" aria-label="专题分类">${[['', '', '全部'], ...groups].map(([first, last, label], i) => `<button data-low="${first}" data-high="${last}" aria-pressed="${!i}">${label}</button>`).join('')}</div>
  <div class="view-switch"><button aria-label="卡片视图" title="卡片视图" data-view="grid" aria-pressed="true">${icon('grid', 16)}</button><button aria-label="列表视图" title="列表视图" data-view="list" aria-pressed="false">${icon('list', 16)}</button></div></div>
  <div id="topic-grid" data-layout="grid">${b.topics.map((t, i) => `<a class="subject" data-color="${i % 6}" data-number="${t.id}" href="#${t.id}"><span class="topic-icon">${icon(topicIcons[i] ?? 'book', 22)}</span><span class="topic-number">${t.id}</span><h3>${h(t.title)}</h3><p>${h(t.question)}</p><span class="topic-counts">${icon('page', 14)} ${t.moduleCount} 个功能 ${icon('tree', 14)} ${t.graphCount} 图</span><span class="topic-go">${icon('northeast', 17)}</span></a>`).join('')}</div></section>
- <footer class="atlas-footer"><a href="#api">公共入口</a><a href="#impact">变更影响</a><a href="#runs">运行证据</a><a href="#history">${icon('git', 16)} Core ${s.baselineCommit.slice(0, 7)}</a></footer>`;
+ <footer class="atlas-footer"><a href="#api">公共入口</a><a href="#impact">变更影响</a><a href="#journeys">业务旅程</a><a href="#files">文件索引</a><a href="#runs">证据台账</a><a href="#history">${icon('git', 16)} Core ${s.baselineCommit.slice(0, 7)}</a></footer>`;
 }
 export function directory(topics: TopicCard[]) {
   return `<h1>专题目录</h1><p>从关心的问题进入。每个专题先解释实际结果，再展开调用过程和对应的源码。</p>${trail(-1)}${groups
@@ -91,7 +92,7 @@ export function comparisons(d: AtlasDocument) {
       (
         c,
       ) => `<section class="compare case-study" id="${h(c.id)}"><header>${icon('branch', 17)}<strong id="${h(c.id)}-title">${h(c.title)}</strong><button data-table aria-pressed="false">${icon('list', 15)}<span>全部对照</span></button></header>
- <div class="case-body"><div class="case-options" role="group" aria-labelledby="${h(c.id)}-title">${c.choices.map((v, i) => `<button aria-pressed="${i === 0}" data-option="${i}"><span>${n2(i + 1)}</span>${h(v.when)}${icon('right', 15)}</button>`).join('')}</div>
+ <div class="case-body"><div class="case-options" role="group" aria-labelledby="${h(c.id)}-title">${c.choices.map((v, i) => `<button aria-pressed="${i === 0}" data-option="${i}" data-ref="${h(v.edge.split('/')[1])}"><span>${n2(i + 1)}</span>${h(v.when)}${icon('right', 15)}</button>`).join('')}</div>
  <div aria-live="polite">${c.choices.map((v, i) => choice(d, c, v, i)).join('')}</div></div>
  <div class="table-wrap" hidden><table><thead><tr><th>条件</th><th>结果</th><th>为什么</th></tr></thead><tbody>${c.choices.map((v) => `<tr><td>${h(v.when)}</td><td>${h(v.result)}</td><td>${h(v.why)}</td></tr>`).join('')}</tbody></table></div></section>`,
     )
@@ -101,7 +102,8 @@ function choice(d: AtlasDocument, c: Comparison, v: Comparison['choices'][number
   const [graph, id] = v.edge.split('/');
   const edge = d.diagrams.find((g) => g.id === graph)?.edges.find((e) => e.id === id);
   if (!edge) throw Error('未解析情境依据 ' + c.id + '/' + v.edge);
-  return `<article class="case-answer" ${i ? 'hidden' : ''} data-result="${i}"><div class="case-result"><small>结果</small><strong>${h(v.result)}</strong></div><div><small>为什么</small>${h(v.why)}</div><div class="case-links"><small>查证</small><a href="#${d.topicId}~e-${h(graph)}--${h(id)}">${h(edge.source.symbol)} ↗</a><a href="#${d.topicId}~graph-${h(graph)}">在图中查看</a></div></article>`;
+  const scene = d.readingLab?.routes.find((r) => r.compare === id);
+  return `<article class="case-answer" ${i ? 'hidden' : ''} data-result="${i}"><div class="case-result"><small>结果</small><strong>${h(v.result)}</strong></div><div><small>为什么</small>${h(v.why)}</div><div class="case-links"><small>查证</small><a href="#${d.topicId}~e-${h(graph)}--${h(id)}">${h(edge.source.symbol)} ↗</a><a href="#${d.topicId}~graph-${h(graph)}">在图中查看</a>${scene ? `<a href="${sceneLink(d.topicId, scene.id)}">按此条件逐项核对 →</a>` : ''}</div></article>`;
 }
 
 export function walk(j: Journey) {
@@ -153,8 +155,31 @@ export function bindGuide(main: HTMLElement) {
     };
     const options = Array.from(card.querySelectorAll<HTMLButtonElement>('[data-option]'));
     for (const b of options)
-      b.onclick = () => {
+      b.onclick = (event) => {
         press(options, b);
+        const ref = b.dataset.ref;
+        if (ref && event.isTrusted) {
+          const id = main.dataset.contentReady;
+          if (id)
+            history.replaceState(
+              null,
+              '',
+              '#' + id + '~' + card.id + '?condition=' + encodeURIComponent(ref),
+            );
+          for (const a of card.querySelectorAll<HTMLAnchorElement>('.case-links a')) {
+            const route = a.hash.split('?')[0];
+            if (!/~(?:graph-|e-)/.test(route)) continue;
+            const key = a.closest<HTMLElement>('[data-result]')?.dataset.result;
+            const edge = options[Number(key)]?.dataset.ref;
+            if (edge)
+              a.href =
+                route +
+                '?condition=' +
+                encodeURIComponent(edge) +
+                '&edge=' +
+                encodeURIComponent(edge);
+          }
+        }
         card
           .querySelectorAll<HTMLElement>('[data-result]')
           .forEach((r) => (r.hidden = r.dataset.result !== b.dataset.option));

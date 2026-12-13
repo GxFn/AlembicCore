@@ -72,26 +72,59 @@ function input(g: Graph, vertical: boolean, seed: number, tight: boolean): ElkNo
 }
 export async function arrange(g: Graph, width: number, seed = 1): Promise<Drawing> {
   const vertical = width < 640;
-  async function run(random: number) {
-    const raw = await elk.layout(input(g, vertical, random, width < 760));
+  // 仅当自然布局有交叉才搜索其他层序。使用反向图求坐标时同时镜像坐标与折点序列，
+  // 返回给画布的仍是原始导入方向、原端口和原始语句 ID。
+  async function run(
+    random: number,
+    order: 'auto' | 'balance' | 'spread' | 'mirror' | 'reverse' = 'auto',
+  ) {
+    const mirror = order === 'mirror';
+    const model = mirror
+      ? { ...g, edges: g.edges.map((e) => ({ ...e, from: e.to, to: e.from })) }
+      : g;
+    const root = input(model, vertical, random, width < 760 || order !== 'auto');
+    if (order !== 'auto') {
+      root.layoutOptions!['elk.layered.layering.strategy'] = mirror
+        ? 'COFFMAN_GRAHAM'
+        : order === 'reverse'
+          ? 'LONGEST_PATH'
+          : 'STRETCH_WIDTH';
+      if (order !== 'spread') {
+        root.layoutOptions!['elk.layered.crossingMinimization.forceNodeModelOrder'] = 'true';
+        root.layoutOptions!['elk.layered.considerModelOrder.strategy'] = 'NODES_AND_EDGES';
+        // 先放被引用数较大的文件，扇入多的公共依赖聚向同侧，ELK 按层内顺序重排端口。
+        const degree = (id: string) => g.edges.reduce((n, e) => n + Number(e.to === id), 0);
+        if (order === 'balance') root.children!.sort((a, b) => degree(b.id) - degree(a.id));
+        else root.children!.reverse();
+      }
+    }
+    const raw = await elk.layout(root);
     // 只压缩横向间距和卡宽，文字在目标宽度内独立测量换行。高密度全图允许平移。
     const sx = Math.min(vertical ? 1.26 : 1.06, Math.max(0.72, (width - 44) / raw.width!));
-    const sy = vertical ? 1 : Math.min(1, Math.max(0.83, 343 / raw.height!));
+    const sy = vertical
+      ? 1
+      : Math.min(1, Math.max(order === 'auto' ? 0.83 : 0.79, 343 / raw.height!));
     const point = ({ x, y }: Point) => ({ x: +(x * sx).toFixed(3), y: +(y * sy).toFixed(3) });
     const nodes = raw.children!.map((n) => ({
       id: n.id,
-      ...point(n as Point),
+      ...point({ x: mirror ? raw.width! - n.x! - n.width! : n.x!, y: n.y! }),
       w: n.width! * sx,
       h: n.height! * sy,
     }));
     const edges = (raw.edges ?? []).map((e) => {
       const s = e.sections?.[0];
       if (!s || e.sections!.length !== 1) throw Error('缺少独立导入路径 ' + e.id);
-      return { id: e.id, points: [s.startPoint, ...(s.bendPoints ?? []), s.endPoint].map(point) };
+      const route = [s.startPoint, ...(s.bendPoints ?? []), s.endPoint];
+      return {
+        id: e.id,
+        points: mirror
+          ? route.reverse().map((p) => point({ x: raw.width! - p.x, y: p.y }))
+          : route.map(point),
+      };
     });
     const drawing = { nodes, edges, width: raw.width! * sx, height: raw.height! * sy, vertical };
     const cost =
-      crossings(edges) * 100 +
+      crossings(edges) * 180 +
       edges.reduce((s, e) => s + e.points.length, 0) +
       Math.max(0, drawing.width - width) / 8 +
       Math.max(0, drawing.height - 390) / 18;
@@ -99,8 +132,11 @@ export async function arrange(g: Graph, width: number, seed = 1): Promise<Drawin
   }
   let best = await run(seed);
   if (crossings(best.drawing.edges) > 0) {
-    for (const offset of [7, 24]) {
-      const alt = await run(seed + offset);
+    const trials = vertical
+      ? (['auto'] as const)
+      : (['balance', 'spread', 'mirror', 'reverse', 'auto'] as const);
+    for (const order of trials) {
+      const alt = await run(order === 'auto' ? seed + 7 : seed, order);
       if (alt.cost < best.cost) best = alt;
       if (!crossings(best.drawing.edges)) break;
     }

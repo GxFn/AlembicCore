@@ -1,0 +1,499 @@
+/* 同一组动作在桌面按方向排列，窄屏按执行次序阅读。 */
+.timeout {
+  container-type: inline-size;
+  margin: 30px 0 38px;
+  color: var(--foreground);
+  font-size: 14px;
+  line-height: 1.65;
+}
+.trace-stops,
+.trace-caption,
+.trace-links,
+.trace-kicker,
+.trace-options,
+.trace-read-head,
+.trace-conclusion,
+.trace-chain,
+.trace-file,
+.trace-rrf {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.trace-stops {
+  gap: 0;
+  border-bottom: 1px solid var(--border);
+  justify-content: space-between;
+}
+.trace-stops a {
+  font-size: 14px;
+  font-weight: 550;
+  color: var(--muted);
+  text-decoration: none;
+  padding: 8px 6px 11px;
+  border-bottom: 2px solid transparent;
+  white-space: nowrap;
+}
+.trace-stops a:first-child {
+  padding-left: 0;
+}
+.trace-stops a:is(:hover, [aria-current="page"]) {
+  color: var(--primary);
+  border-color: var(--primary);
+}
+.trace-stops a span {
+  font: 500 12px var(--mono);
+  margin-right: 7px;
+  opacity: 0.85;
+}
+.trace-heading {
+  margin: 18px 0 14px;
+}
+.trace-kicker {
+  font-size: 13px;
+  color: var(--primary);
+  font-weight: 600;
+  gap: 6px;
+}
+.trace-kicker span {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+.article .timeout h2 {
+  margin: 5px 0 7px !important;
+  padding: 0;
+  border: 0;
+  font-size: 24px !important;
+  line-height: 1.45;
+}
+.article .timeout p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.75;
+}
+.trace-panel,
+.trace-read {
+  border-radius: 13px;
+  border: 1px solid var(--border);
+  overflow: hidden;
+  background: var(--surface);
+}
+.trace-options {
+  gap: 6px;
+  padding: 9px 13px;
+  background: var(--surface-subtle);
+  border-bottom: 1px solid var(--border);
+}
+.trace-options button,
+.trace-file button {
+  background: transparent;
+  cursor: pointer;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  padding: 7px 12px;
+  font-weight: 500;
+  color: var(--muted);
+  font-size: 14px;
+}
+.trace-options button:hover,
+.trace-options button[aria-pressed="true"] {
+  background: var(--primary-soft);
+  color: var(--primary);
+  border-color: color-mix(in srgb, var(--primary) 35%, transparent);
+}
+.trace-conclusion {
+  padding: 14px 18px 12px;
+  justify-content: space-between;
+}
+.trace-conclusion b {
+  color: var(--heading);
+  font-size: 16px;
+}
+.trace-conclusion span,
+.trace-read-head span {
+  font-size: 12px;
+  color: var(--accent);
+  font-weight: 550;
+}
+.trace-path {
+  display: flex;
+  align-items: stretch;
+  gap: 28px;
+  background:
+    radial-gradient(var(--grid) 1.1px, transparent 1.4px) center center / 16px 16px,
+    var(--background);
+  border-block: 1px solid var(--border);
+  padding: 18px;
+}
+.trace-path button {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  background: color-mix(in srgb, var(--accent) 6%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--accent) 53%, var(--surface));
+  border-radius: 9px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  line-height: 1.4;
+  gap: 3px;
+  padding: 8px 4px;
+  min-height: 61px;
+  color: var(--heading);
+  font-size: 14px;
+  cursor: pointer;
+}
+.trace-path button small {
+  font: 500 11px var(--mono);
+  color: var(--accent);
+}
+.trace-path button strong {
+  font-weight: 550;
+}
+.trace-path button:is(:hover, [aria-pressed="true"]) {
+  background: var(--primary-soft);
+  border-color: var(--primary);
+}
+.trace-path button[aria-pressed="true"] small {
+  color: var(--primary);
+}
+.trace-path button:not(:last-child)::before,
+.trace-path button:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  left: calc(100% + 1px);
+  top: 50%;
+  background: var(--accent);
+  height: 2px;
+  width: 27px;
+}
+.trace-path button:not(:last-child)::after {
+  left: calc(100% + 21px);
+  height: 9px;
+  width: 8px;
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+  transform: translateY(-40%);
+}
+.trace-caption {
+  color: var(--muted);
+  font-size: 12px;
+  gap: 14px;
+  padding: 7px 18px;
+  border-bottom: 1px solid var(--border);
+}
+.trace-caption span {
+  margin-right: auto;
+}
+.trace-caption a,
+.trace-chain a,
+.trace-links a,
+.trace-contract a,
+.trace-read-head a,
+.article .trace-back {
+  text-decoration: none;
+  color: var(--primary);
+  font-size: 13px;
+}
+.timeout a:hover,
+.trace-back:hover {
+  text-decoration: underline;
+}
+.trace-rows {
+  padding: 4px 18px;
+  background: var(--surface);
+}
+.trace-rows > div {
+  display: grid;
+  grid-template-columns: 1fr 1.23fr 1.55fr 1.65fr;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 0;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.trace-rows > div + div {
+  border-top: 1px solid color-mix(in srgb, var(--border) 80%, transparent);
+}
+.trace-rows .trace-column {
+  color: var(--muted);
+  font-size: 12px;
+}
+.trace-rows span {
+  color: var(--muted);
+}
+.trace-rows b {
+  font-weight: 540;
+  color: var(--heading);
+}
+.trace-rows strong {
+  font-weight: 530;
+}
+.article .timeout .trace-rows code {
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: normal;
+  word-break: break-word;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  padding: 0;
+}
+.trace-next {
+  padding: 12px 18px;
+  background: color-mix(in srgb, var(--surface-subtle) 52%, var(--surface));
+  border-top: 1px solid var(--border);
+}
+.article .trace-next p {
+  display: grid;
+  grid-template-columns: 100px 1fr;
+  font-size: 13.5px;
+  margin: 2px 0;
+}
+.trace-next b {
+  color: var(--accent);
+  font-weight: 550;
+}
+.trace-next p + p b {
+  color: var(--primary);
+}
+.trace-chain {
+  gap: 10px 24px;
+  padding: 10px 18px;
+  border-top: 1px solid var(--border);
+}
+.trace-contract {
+  padding: 14px 0;
+  color: var(--muted);
+}
+.trace-contract summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  color: var(--primary);
+  width: fit-content;
+}
+.trace-contract summary:after {
+  content: "＋";
+}
+.trace-contract[open] summary:after {
+  content: "−";
+}
+.article .trace-contract p,
+.article .trace-test p {
+  margin: 8px 0;
+}
+.trace-read {
+  padding: 15px 18px;
+}
+.trace-read-head {
+  justify-content: space-between;
+}
+.trace-read-head strong,
+.trace-links a,
+.trace-back,
+.arrow-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.trace-file {
+  margin: 9px 0;
+  gap: 4px;
+  line-height: 1.4;
+}
+.trace-file button {
+  padding: 4px;
+  color: var(--primary);
+  font-size: 12px;
+}
+.article .trace-file code {
+  white-space: normal;
+  word-break: break-word;
+  font-size: 12px;
+}
+.trace-symbol {
+  font: 500 13px / 1.5 var(--mono);
+  overflow-wrap: anywhere;
+}
+.trace-read pre {
+  font-size: 13px;
+  margin: 9px 0 !important;
+  max-height: 290px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.trace-links {
+  gap: 8px 22px;
+  color: var(--muted);
+}
+.trace-test {
+  border-top: 1px solid var(--border);
+  padding-top: 16px;
+  margin-top: 17px;
+}
+.trace-warning {
+  color: var(--warning);
+}
+.trace-rrf {
+  padding: 12px 18px;
+  border-top: 1px solid var(--border);
+  gap: 20px;
+}
+.trace-rrf select {
+  font-size: 14px;
+  padding: 6px;
+}
+.trace-formula {
+  display: grid;
+  font-size: 13px;
+  line-height: 1.6;
+  gap: 3px;
+}
+.trace-formula span {
+  color: var(--muted);
+}
+.article .trace-formula code {
+  font-size: 13px;
+  word-break: normal;
+  white-space: normal;
+}
+.trace-back {
+  display: flex;
+  width: fit-content;
+  gap: 6px;
+  background: var(--primary-soft);
+  border-radius: 6px;
+  padding: 6px 10px;
+  margin: 5px 0 12px;
+}
+.arrow-hint {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.55;
+  margin: 0 0 10px;
+}
+.svg-canvas svg .trace-branch:is(.flowchart-link, path) {
+  stroke: var(--accent) !important;
+  stroke-width: 2.5px !important;
+}
+.mobile-relations .trace-branch {
+  box-shadow: inset 3px 0 var(--accent);
+}
+@container (max-width: 680px) {
+  .trace-stops {
+    justify-content: flex-start;
+    gap: 4px 12px;
+  }
+  .trace-stops a {
+    font-size: 13px;
+    padding: 6px 0;
+  }
+  .trace-stops a span {
+    margin-right: 4px;
+  }
+  .trace-path {
+    display: grid;
+    gap: 14px;
+    padding: 12px;
+  }
+  .trace-path button {
+    min-height: 39px;
+    flex-direction: row;
+    gap: 12px;
+    justify-content: flex-start;
+    padding: 7px 13px;
+  }
+  .trace-path button:not(:last-child)::before {
+    width: 2px;
+    height: 13px;
+    top: calc(100% + 1px);
+    left: 19px;
+  }
+  .trace-path button:not(:last-child)::after {
+    left: 16px;
+    top: calc(100% + 8px);
+    transform: rotate(90deg);
+    height: 8px;
+  }
+  .trace-options {
+    padding: 10px;
+    gap: 6px;
+  }
+  .trace-options button {
+    font-size: 13px;
+    padding: 8px;
+  }
+  .trace-caption {
+    gap: 5px 14px;
+    padding: 9px 12px;
+  }
+  .trace-caption span {
+    width: 100%;
+  }
+  .trace-rows {
+    padding: 4px 12px;
+  }
+  .trace-rows > div {
+    grid-template-columns: 1fr 1fr;
+    gap: 4px;
+  }
+  .trace-rows > div:not(.trace-column) > span:before {
+    content: "原值　";
+  }
+  .trace-rows .trace-column {
+    display: none;
+  }
+  .trace-rows > div > code:before {
+    content: "查　";
+  }
+  .trace-next,
+  .trace-read,
+  .trace-conclusion,
+  .trace-rrf {
+    padding: 12px;
+  }
+  .article .trace-next p {
+    display: block;
+  }
+  .trace-next b {
+    display: block;
+  }
+  .article .timeout h2 {
+    font-size: 20px !important;
+  }
+  .trace-kicker span {
+    margin-left: 0;
+  }
+  .trace-chain {
+    gap: 5px;
+  }
+}
+
+@container (max-width: 680px) {
+  .trace-rows > div {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .trace-rows > div > code {
+    grid-column: 1 / -1;
+  }
+  .trace-rows > div > span {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .trace-rows > div > b {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  .trace-rows > div > b:before {
+    content: "结果　";
+    color: var(--accent);
+  }
+  .trace-caption {
+    padding-right: 36px;
+  }
+}

@@ -71,6 +71,7 @@ export async function mountDiagram(
   meter.className = 'meter';
   const setZoom = (scale: number) => {
     zoom = Math.max(0.15, Math.min(3, scale));
+    host.dataset.graphZoom = zoom.toFixed(4);
     meter.textContent = Math.round(100 * zoom) + '%';
     canvas.style.width = `${observation.width * zoom}px`;
     canvas.style.height = `${observation.height * zoom}px`;
@@ -345,6 +346,32 @@ export async function mountDiagram(
     if (automatic && narrow() === list.hidden) toggleList.click();
   };
   adapt();
+  host.addEventListener(
+    'atlas:locate',
+    (event) => {
+      const q = (event as CustomEvent<URLSearchParams>).detail;
+      const edge = q.get('edge');
+      if (!graph.edges.some((e) => e.id === edge)) return;
+      if (q.has('zoom')) {
+        automatic = false;
+        if (q.has('list') === list.hidden) toggleList.click();
+        const scale = Number(q.get('zoom'));
+        if (Number.isFinite(scale) && scale > 0) {
+          selectSize('custom');
+          setZoom(scale);
+        }
+      }
+      const candidates = [...card.querySelectorAll<HTMLElement>('[data-rel]')];
+      const selected = candidates.filter((el) => el.dataset.rel === graph.id + '--' + edge);
+      for (const el of candidates) el.classList.toggle('selected', selected.includes(el));
+      const target = selected.find((el) => el.getClientRects().length);
+      if (target) {
+        target.scrollIntoView({ block: 'center', inline: 'center' });
+        target.focus({ preventScroll: true });
+      }
+    },
+    { signal: abort.signal },
+  );
   let width = 0;
   let drag: { x: number; y: number; left: number; top: number } | null = null;
   stage.addEventListener(

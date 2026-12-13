@@ -1,11 +1,12 @@
 {
-  "uiDigest": "d0046de073f317c7965bea08816e9f282195bef218c9eeacdaae4ae07730c977",
+  "uiDigest": "b743a62dd19b93d4106a14eccfad63334de752cfce0dfbaa8a10d5943bf05cf1",
   "inputObservationDigest": "18d35c50d147269cd89ca17454fae3e1d4688dc407e475829bf34319490c6262",
-  "contentDigest": "f50c1eb1095e33c3b714eeceb3d5e68f09eb330c3163f9fd5eba2261a768f4b8",
-  "observedAt": "2026-12-12T14:57:18.542Z",
+  "contentDigest": "3dfcf5ad7870f520d616b5c27183de15223d67445042089fb125826003127ea5",
+  "observedAt": "2026-12-12T16:41:05.183Z",
   "browser": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
-  "method": "内嵌浏览器读取本机预览。先核对两张 Wakeflow 参考图与旧版 14，再查 14 样板，随后逐页打开 17 张文件依赖图。测量实际 SVG 节点及文字边界、可见文件、导入数、画布缩放和横向溢出，核对 ELK 折点交叉计数并查看截图。静态 Mermaid 渲染独立记录。",
+  "method": "本机静态预览。复看 0.5.0 提案页，先在 905px 画布上测量六份全图。0.6.0 在四种窗口逐页读取实际 SVG 与文本边界，核对折点相交、原始 ID、断言内容、键盘焦点和缩放。逐项切换 5 个专题的 19 种条件。另抽查带侧栏的 1024 窗口。",
   "fileExportDigest": "bdff660bb732743cce7cd94f2a09f2cfe1e2ec46c602bd75b734b05a965ed4a1",
+  "readingSourceDigest": "094d66007a7c91b41494f172eff62d7748545401561526de0d8b9b6e4b7105d4",
   "samples": [
     {
       "viewport": {
@@ -13,41 +14,61 @@
         "height": 720
       },
       "theme": "dark",
-      "page": "01–17 / #14~details / #14~graph-dependencies-14",
+      "page": "首页、01–17、14~details、11~timeout、V11-C、V12-A",
       "checks": [
         {
           "id": "navigation",
-          "observation": "导航提供独立文件依赖入口，#14~details 直接显示提案关系。17 页都直接显示画布，阅读宽度 905px，91 个节点和 95 条关系，初始比例 100%。",
+          "observation": "首页九层图和四个初读入口可见。追踪 5 秒超时进入 14，页签跳到 10、11、13、15。保留 5 条独立旅程与旧情境入口。",
           "passed": true
         },
         {
-          "id": "cytoscape-counts",
-          "observation": "逐页切换全图，17 页 132 个节点实例和 175 条静态关系。专题 14 从 8 个文件 9 条边切换到 10 个文件 16 条边，折叠边全部指向 Logger。选执行器后相邻 5/4，上游 1/0，下游 6/7。",
-          "passed": true
-        },
-        {
-          "id": "search-path",
-          "observation": "在画布输入 src/service/sustain/ProposalExecutor.ts 后回车，显示模块路径、ProposalExecutionResult、ProposalExecutor 和四条直接导入。8 个无关元素弱化。",
-          "passed": true
-        },
-        {
-          "id": "search-symbol",
-          "observation": "COUNTABLE_LIFECYCLES 命中 Lifecycle.ts 的文件导出和 dep-14-0。输入折叠的 dep-14-7 可选中执行器到 Logger 的第 26 行。",
+          "id": "normal",
+          "observation": "正文写入成功 → 直接断言 → test/KnowledgeProductizationLifecycle.test.ts:296-308 → 返回 PR-09。核实夹具观察的是同步后的新正文和来源，5 秒仅作教学值。",
           "passed": true
         },
         {
           "id": "evidence",
-          "observation": "实际点选 dep-14-8 显示第 35 行类型导入、PR-02 第 770 行 applyProposal 调用与 PR-04 间接断言。进入导入依据后返回图上，同一条线亮起。另从 dep-14-7 验证折叠线回跳。",
+          "observation": "文件拒写 → 查看断言 → probes/decision-paths.test.ts:297-304 → V11-C，提案为 executed、条目 active、两份条款保留旧值。来源写入中断显示 ContentPatcher.ts:462-475 及未注入故障的说明。",
           "passed": true
         },
         {
-          "id": "diagram-read-fit",
-          "observation": "放大到 120%，缩小回 100%，适配 102%，重新布局 100%。拖动使平移从 (22,22) 变成 (56,56)。路径搜索与方向切换后恢复到原先 102% 的 8/9 视图。",
+          "id": "back-forward",
+          "observation": "从 V11-C 后退到断言区，前进恢复到 V11-C，锚点距顶 82px。回原路径仍为 refused 和 PR-06。原对照选择合并，再点在图中查看，PR-08 关系的图内标签可见。",
           "passed": true
         },
         {
-          "id": "geometry",
-          "observation": "17 张默认图均无正交交叉、文字出框或页面横向溢出。全图 04、07、08、12 各 1 处，14 有 5 处，15 有 2 处，其他 11 页为 0。全图有独立的线型、交叉留白和聚焦功能。",
+          "id": "deep-link",
+          "observation": "来源中断分支的 bridge 步刷新后保留条件和具体实现。选择普通无改动，从 dep-14-8 放大到 120%，进入证据再回图，刷新仍为 120% 且原选中边距顶约 498px。",
+          "passed": true
+        },
+        {
+          "id": "rrf",
+          "observation": "等权时 a、b 同分，a 优先。改成 0.25 后 b 优先，标签变为教学试算。打开 V12-A 后从回执返回，权重和排序保留。",
+          "passed": true
+        },
+        {
+          "id": "cytoscape-counts",
+          "observation": "逐页打开 17 份全图，共 132 个节点实例、175 条精选静态语句，未见节点或文字出框。对照旧版，04 为 1→1、07 为 1→0、08 为 1→0、12 为 1→1、14 为 5→1、15 为 2→1。其余全图为 0。概览共 91/95，均为 100% 且无交叉。",
+          "passed": true
+        },
+        {
+          "id": "responsive",
+          "observation": "19 种条件逐个切换，页面、路径、状态表和断言区未超出可用宽度。",
+          "passed": true
+        }
+      ]
+    },
+    {
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "theme": "dark/light",
+      "page": "01–17，10/11/13/14/15 情境",
+      "checks": [
+        {
+          "id": "theme",
+          "observation": "从第 14 页深色切换浅色，四个辅助专题和样板共 19 个条件逐个切换。读取 1052px 画布的 17 个概览，91 个节点、95 条边，无交叉、文字越界或节点裁切，比例均为 100%。",
           "passed": true
         }
       ]
@@ -57,12 +78,27 @@
         "width": 865,
         "height": 900
       },
-      "theme": "dark",
-      "page": "01–17 / #14~graph-dependencies-14",
+      "theme": "light/dark",
+      "page": "01–17、14~details、14~graph-dependencies-14",
       "checks": [
         {
           "id": "responsive",
-          "observation": "实际画布 770px，17 页概览共 91 个节点、95 条关系。比例 95% 至 100%，无文字出框、线段交叉和横向滚动。最长文件名按词换行。",
+          "observation": "切回深色并逐项检查 19 个条件。770px 画布的 17 份概览均无裁切和交叉，比例在 95% 和 100% 之间。",
+          "passed": true
+        },
+        {
+          "id": "search-path",
+          "observation": "完整路径 src/service/sustain/ProposalExecutor.ts 命中文件和导入关系。",
+          "passed": true
+        },
+        {
+          "id": "search-symbol",
+          "observation": "COUNTABLE_LIFECYCLES 命中导出模块及 dep-14-0。键入 dep-14-7 后回车，折叠的 Logger 关系在相邻视图亮起。证据返回后仍是同一条边，恢复视图回到 8 个文件 9 条关系。",
+          "passed": true
+        },
+        {
+          "id": "fullscreen",
+          "observation": "全屏后面板宽 865px，退出后内容宽度恢复至 770px，概览未丢边。",
           "passed": true
         }
       ]
@@ -73,16 +109,16 @@
         "height": 844
       },
       "theme": "dark",
-      "page": "01–17 / #14~graph-dependencies-14",
+      "page": "01–17、14~details、runs~case-V11-C",
       "checks": [
         {
           "id": "responsive",
-          "observation": "337px 画布内 17 页共 48 个节点、39 条关系。全部入口图按 100% 展示，没有文字或卡片出框，末行节点底部最高为视口第 793 像素。14 局部 3/2，切列表后全图显示 16 条，回画布可见完整 10/16 缩略图。",
+          "observation": "逐项切换 19 个条件，页面与代码区域未横向溢出。337px 画布的 17 份局部图共 48/39，均按 100% 展示，无交叉或文字裁切。14 的列表由 2 条切换到 16 条，回画布显示 43% 缩略图，仍有 5 处交叉。",
           "passed": true
         },
         {
           "id": "mobile-menu",
-          "observation": "打开图谱导航看见关闭导航按钮，关闭后可在当前画布切换关系列表。",
+          "observation": "打开并关闭导航，手机使用竖向步骤。点击查看断言后目标获得焦点，距顶 76px。跨页到 V11-C 再返回仍为原分支，可从类型声明跳到 dep-14-8。",
           "passed": true
         }
       ]
@@ -93,79 +129,49 @@
         "height": 768
       },
       "theme": "dark",
-      "page": "01–17 / #15~graph-dependencies-15",
+      "page": "history、14~e-dependencies-14--dep-14-0、17",
       "checks": [
-        {
-          "id": "responsive",
-          "observation": "侧栏保留时可用宽度 695px。按容器调层间距后复测 17 页，91 个节点与 95 条关系均无裁切或交叉，缩放 95% 至 100%。15 的长名称按语义单词分行。",
-          "passed": true
-        }
-      ]
-    },
-    {
-      "viewport": {
-        "width": 1440,
-        "height": 900
-      },
-      "theme": "light/dark",
-      "page": "01–17 / #history / #17 / #14~e-dependencies-14--dep-14-0",
-      "checks": [
-        {
-          "id": "theme",
-          "observation": "切到浅色后看完 17 页。默认图在 1052px 画布上均以 100% 展示，无越界和交叉。专题 17 切回深色。",
-          "passed": true
-        },
-        {
-          "id": "fullscreen",
-          "observation": "专题 17 进入全屏，画布外框宽 1440px，退出后画布内容宽度恢复到 1052px。",
-          "passed": true
-        },
-        {
-          "id": "none-status",
-          "observation": "dep-17-0 的第 103 行显示为按需导入，明确本页无关联的业务断言。业务图的放大、全图、阅读分别为 120%、100%、100%。",
-          "passed": true
-        },
-        {
-          "id": "history",
-          "observation": "核验与边界显示产品基线 84fa5b4 和已观察到的风险，说明直接断言、间接断言和源码依据的区别。",
-          "passed": true
-        },
-        {
-          "id": "stale-status",
-          "observation": "核验页没有把历史缺件或过期摘要显示为当前验证结果。没有更改真实产品输入模拟漂移。陈旧运行关联另有单元测试。",
-          "passed": true
-        },
         {
           "id": "search-chinese",
-          "observation": "全局搜索比较池，命中“比较池里有 31 条记录，顾问会看几条？”情境与专题 14。",
+          "observation": "键入比较池，首项为比较池里有 31 条记录的情境。",
           "passed": true
         },
         {
           "id": "keyboard",
-          "observation": "按 / 打开搜索，输入 dep-14-0 后回车打开对应证据。",
-          "passed": true
-        },
-        {
-          "id": "deep-link",
-          "observation": "旧锚点自动展开第 18 行的导入语句和 Lifecycle.ts 第 42 行的声明。查业务分支进入 POOL-02，可见第 531 行的仓储操作和 V10-A 观察入口。",
+          "observation": "按 / 打开全局搜索，输入 dep-14-0 并回车打开原导入证据，锚点距顶 82px。",
           "passed": true
         },
         {
           "id": "copy-locator",
-          "observation": "点击导入行的复制定位后页面提示已复制源码定位。",
+          "observation": "点击导入依据的复制定位，页面提示已复制源码定位。",
           "passed": true
         },
         {
-          "id": "back-forward",
-          "observation": "从 POOL-02 后退到 dep-14-0，再前进返回 POOL-02，地址和选中证据一致。",
+          "id": "diagram-read-fit",
+          "observation": "专题 17 首张业务图放大、全图、阅读依次为 120%、100%、100%。",
+          "passed": true
+        },
+        {
+          "id": "history",
+          "observation": "核验与边界显示产品基线 84fa5b4、历史原件未核验、风险与证据适用范围。",
+          "passed": true
+        },
+        {
+          "id": "stale-status",
+          "observation": "未将未核验历史记录混入运行证据。自动化测试将 V11 副本设为过期时，场景不再附加已核验的观察。未更改产品与原回执。",
+          "passed": true
+        },
+        {
+          "id": "none-status",
+          "observation": "专题 17 的动态导入第 103 行标为按需导入，明确没有对应业务断言。",
           "passed": true
         }
       ]
     }
   ],
   "limitations": [
-    "五种视口使用同一内嵌浏览器，未在物理设备或其他浏览器内核复测。",
-    "全图只覆盖所选文件的可解析静态关系。复杂全图和手机缩略图仍需放大、聚焦或切换列表。",
-    "沿用并复验已有运行样本，没有新增产品测试结论。11 份旧审阅原件仍无法独立复验。"
+    "同一内嵌浏览器的多种宽度，未在实体手机或其他浏览器内核复测。",
+    "全图统计按 905px 画布和原正交线段内部相交算法。手机全图为缩略图，不承诺相同交叉数。",
+    "未执行真实写入或模型调用。各受控实验分别复验，未把不同夹具合并。旧台账 11 份原件仍缺失。"
   ]
 }

@@ -1,3 +1,4 @@
+import { bindLab, readingBoard, returnToScene, query, stopLink } from './reading-lab.ts';
 import { dependencyEvidence } from './dependency-content.ts';
 import { shell, pageFrame, contents } from './navigation.ts';
 import { icon } from './visuals.ts';
@@ -17,6 +18,7 @@ import type { BookIndex } from '../schemas/book.ts';
 import { deepContentMarkdown } from './deep-content.ts';
 import './styles.css';
 import './reader.css';
+import './reading-lab.css';
 import {
   directory,
   guideMarkdown,
@@ -59,7 +61,7 @@ const statusLabel = (s: string) =>
 const badge = (s: string) =>
   `<span class="badge ${s === 'matched' ? '' : s === 'historical' ? 'neutral' : 'warn'}">${esc(statusLabel(s))}</span>`;
 const route = () => {
-  let hash = location.hash.slice(1) || 'overview';
+  let hash = location.hash.slice(1).split('?')[0] || 'overview';
   try {
     hash = decodeURIComponent(hash);
   } catch {
@@ -127,20 +129,10 @@ function bindShell() {
   app.addEventListener('click', (e) => {
     const copyButton = (e.target as Element).closest<HTMLElement>('[data-copy]');
     if (copyButton) void copy(copyButton.dataset.copy!);
-    const back = (e.target as Element).closest<HTMLElement>('[data-return-edge]')?.dataset
-      .returnEdge;
-    if (back) {
-      const graph = back.split('--')[0];
-      document
-        .querySelectorAll('.graph-card .selected')
-        .forEach((b) => b.classList.remove('selected'));
-      const card = document.getElementById('graph-' + graph);
-      card
-        ?.querySelector('[data-graph]')
-        ?.dispatchEvent(new CustomEvent('atlas:reveal', { detail: back.split('--')[1] }));
-      const selected = card?.querySelector<HTMLElement>('[data-rel="' + CSS.escape(back) + '"]');
-      selected?.classList.add('selected');
-    }
+    // 同一条证据进入受控实验后仍可返回原条件。
+    const link = (e.target as Element).closest<HTMLAnchorElement>('a.run-reference');
+    const via = query().get('via');
+    if (link) link.href = link.hash.split('?')[0] + (via ? '?via=' + encodeURIComponent(via) : '');
   });
 }
 function fileIndex(anchor: string) {
@@ -248,7 +240,7 @@ function impactRows(path: string) {
     .join('')}</tbody></table></div>`;
 }
 function historyPage() {
-  return `<h1>核验与边界</h1><p>当前静态图谱以 Core <code>${esc(summary.baselineCommit.slice(0, 7))}</code> 为依据。点击下面的专题可以核对具体实现，选定场景的执行结果另见<a href="#runs">运行证据</a>。</p>
+  return `<h1>核验与边界</h1>${summary.originalAvailability === 'original-unavailable' ? '<p class="note warning">旧审阅原件未核验。历史结论不计入本次运行证据。</p>' : ''}<p>当前静态图谱以 Core <code>${esc(summary.baselineCommit.slice(0, 7))}</code> 为依据。点击下面的专题可以核对具体实现，选定场景的执行结果另见<a href="#runs">运行证据</a>。</p>
  <h2>怎样读一条证据</h2><p>选择图上的关系可以看对应源码。有直接断言的关系会列出测试，间接断言会说明经过哪个调用方。只有源码的条目不代表已运行验证。</p>
  <h2>已经观察到的行为</h2>${review.knownRisks.map((r) => `<details class="evidence"><summary>${esc(r.title)}</summary><p>${esc(r.detail)}</p><a href="#${r.topicId}">查看专题 ${r.topicId} →</a></details>`).join('')}`;
 }
@@ -283,7 +275,7 @@ function graphCard(
   <details class="sources"><summary>${icon('files', 16)} 导入依据<small>${g.nodes.length} 个文件 · ${g.edges.length} 条关系</small>${icon('right', 16)}</summary>${evidence(g, nav)}</details></section>`;
   return `<section class="figure" id="graph-${esc(g.id)}">
  <h3 id="heading-${esc(g.id)}">${esc(g.title)}</h3>
- <p>${esc(g.description)}</p>
+ <p>${esc(g.description)}</p><div class="arrow-hint">${icon('arrow', 14)} ${g.format === 'state' ? '箭头表示允许的状态变化，需另查转换是否成功。' : g.format === 'sequence' ? '按消息顺序阅读，标注调用方和返回方。' : g.viewType === 'F1' ? '按线上条件阅读调用和结果，分支互相独立。' : '按箭头旁的说明阅读，区分引用、传递和实际执行。'}</div>
  <div class="graph-card"><div class="graph-host" data-graph="${esc(g.id)}"></div>
  <div class="edge-links" aria-label="图边证据" hidden>${g.edges.map((e) => `<button data-edge="${esc(g.id)}--${esc(e.id)}">${esc(e.id)} · ${esc(e.label)}</button>`).join('')}</div></div>
  <details class="sources"><summary>${icon('files', 16)} 源码与测试证据<small>${g.nodes.length} 个节点 · ${g.edges.length} 条关系</small>${icon('right', 16)}</summary>${evidence(g, nav)}</details></section>`;
@@ -363,10 +355,10 @@ function documentPage(d: AtlasDocument, graphs: Graph[], navigation: TopicAsset[
   // 先让读者理解场景与分歧，再按需查看每个实现函数、输入输出和定位。
   return `<h1>${esc(d.question)}</h1><p>${esc(intro)}</p><p>${esc(context)}</p>
  ${article ? '<div class="prose">' + renderMarkdown(appendix) + '</div>' : ''}
- <nav class="jump"><a href="#${d.topicId}~graphs">图解</a>${d.compare?.length ? `<a href="#${d.topicId}~${esc(d.compare[0].id)}">情境对照</a>` : ''}${decision ? `<a href="#${d.topicId}~code-walk">沿源码核对</a>` : ''}${dep ? `<a href="#${d.topicId}~graph-${dep.id}">文件依赖</a>` : ''}<a href="#${d.topicId}~details">实现与调用</a><a href="#${d.topicId}~recovery">失败后怎么办</a></nav>
- <div id="graphs">${flow}</div>
+ <nav class="jump">${d.readingLab ? `<a href="${stopLink(d.topicId)}">5 秒超时约定</a>` : ''}<a href="#${d.topicId}~graphs">图解</a>${d.compare?.length ? `<a href="#${d.topicId}~${esc(d.compare[0].id)}">情境对照</a>` : ''}${decision ? `<a href="#${d.topicId}~code-walk">沿源码核对</a>` : ''}${dep ? `<a href="#${d.topicId}~graph-${dep.id}">文件依赖</a>` : ''}<a href="#${d.topicId}~${article ? 'implementation' : 'details'}">实现与调用</a><a href="#${d.topicId}~recovery">失败后怎么办</a></nav>
+ ${article ? '' : readingBoard(d)}<div id="graphs">${flow}</div>
  ${decision ? `<section class="prose code-walk" id="code-walk"><div class="section-kicker">${icon('terminal', 16)} 沿源码核对</div>${renderMarkdown(decision)}</section>` : ''}
- <div id="details">${dep ? graphCard(dep, navigation, d.dependencyGuide) : ''}<h2>实现与调用</h2></div>${!article ? `<details class="unit"><summary>${icon('book', 15)}深入阅读实现细节</summary><div class="prose">${renderMarkdown(appendix)}</div></details>` : ''}
+ <div id="details">${article ? readingBoard(d) : ''}${dep ? graphCard(dep, navigation, d.dependencyGuide) : ''}<h2 id="implementation">实现与调用</h2></div>${!article ? `<details class="unit"><summary>${icon('book', 15)}深入阅读实现细节</summary><div class="prose">${renderMarkdown(appendix)}</div></details>` : ''}
  ${documentsIndex(d, 'modules', navigation)}
  <h2 id="recovery">失败后怎么办</h2>${documentsIndex(d, 'failures', navigation)}
  ${d.risks.length ? `<details id="limitations" class="unit"><summary>${icon('shield', 16)}使用时要留意的边界</summary>${d.risks.map((r) => `<p>${esc(r)}</p>`).join('')}</details>` : ''}
@@ -384,9 +376,15 @@ function focusEvidence(id: string) {
   const element = document.getElementById('e-' + id);
   if (!element) return;
   if (document.fullscreenElement) void document.exitFullscreen();
-  const from = '#' + route().id + '~graph-' + id.split('--')[0];
-  if (location.hash !== from) history.replaceState(null, '', from);
-  location.hash = '#' + route().id + '~e-' + id;
+  const [graph, edge] = id.split('--');
+  const q = query();
+  q.set('edge', edge);
+  const host = document.getElementById('graph-' + graph)?.querySelector<HTMLElement>('.graph-host');
+  if (host?.dataset.graphZoom) q.set('zoom', host.dataset.graphZoom);
+  if (host?.querySelector('.diagram-stage')?.hasAttribute('hidden')) q.set('list', '1');
+  const from = '#' + route().id + '~graph-' + graph + '?' + q;
+  history.replaceState(null, '', from);
+  location.hash = '#' + route().id + '~e-' + id + '?' + q;
   restorePosition(route().id);
 }
 function restorePosition(id: string) {
@@ -401,6 +399,16 @@ function restorePosition(id: string) {
     window.scrollTo(0, 0);
     return;
   }
+  const main = document.getElementById('main')!;
+  main.dispatchEvent(new Event('atlas:location'));
+  returnToScene(main, current.anchor);
+  const card = query().get('condition');
+  if (card) {
+    const chosen = Array.from(
+      main.querySelectorAll<HTMLButtonElement>('.case-options button'),
+    ).find((b) => b.dataset.ref === card);
+    if (chosen && chosen.getAttribute('aria-pressed') !== 'true') chosen.click();
+  }
   const element = document.getElementById(current.anchor);
   if (!element) return;
   reveal(element);
@@ -410,6 +418,33 @@ function restorePosition(id: string) {
     element.querySelector('details')?.setAttribute('open', '');
   }
   element.scrollIntoView({ block: 'start' });
+  const q = query(),
+    edge = q.get('edge');
+  if (current.anchor.startsWith('e-')) {
+    const [graph, identity] = current.anchor.slice(2).split('--');
+    const back = element.querySelector<HTMLAnchorElement>('[data-return-edge]');
+    q.set('edge', identity);
+    if (back) back.href = '#' + id + '~graph-' + graph + '?' + q;
+  }
+  if (current.anchor.startsWith('graph-') && main.dataset.ready === id) {
+    const host = element.querySelector<HTMLElement>('[data-graph]');
+    if (host && (edge || q.has('view')))
+      host.dispatchEvent(new CustomEvent('atlas:locate', { detail: q }));
+  }
+  if (current.anchor === 'details' || current.anchor === 'timeout') {
+    const selected = element.querySelector<HTMLElement>(
+      query().has('step') ? '[data-hop][aria-pressed=true]' : '[data-scene][aria-pressed=true]',
+    );
+    selected?.focus({ preventScroll: true });
+  }
+  if (
+    current.anchor.startsWith('timeout-') ||
+    current.anchor.startsWith('e-') ||
+    current.anchor.startsWith('case-')
+  ) {
+    element.tabIndex = -1;
+    element.focus({ preventScroll: true });
+  }
 }
 function finishPage(main: HTMLElement, id: string) {
   for (const a of main.querySelectorAll<HTMLAnchorElement>('.prose a[href]')) {
@@ -520,6 +555,8 @@ async function renderPage(id: string) {
     const graphs = [...d.diagrams, ...(topic.dependency ? [topic.dependency] : [])];
     main.innerHTML = documentPage(d, graphs, topic.navigation);
     bindGuide(main);
+    const disposeLab = bindLab(main, d);
+    if (disposeLab) cleanups.push(disposeLab);
     finishPage(main, id);
     main
       .querySelectorAll<HTMLButtonElement>('[data-edge]')
@@ -563,7 +600,7 @@ async function renderPage(id: string) {
       : journeyIndex(book);
   } else if (id === 'objects' && book)
     main.innerHTML = (!anchor ? objectGuide(objectNotes) : '') + objectsPage(book, anchor);
-  else if (id === 'runs' && book) main.innerHTML = runsPage(book);
+  else if (id === 'runs' && book) main.innerHTML = runsPage(book, summary.baselineCommit);
   else if (id === 'failures' && book) {
     main.innerHTML =
       '<h1>失败与恢复</h1><p>选择遇到的问题，先确认哪些操作已生效，再看怎样继续。</p><input id="failure-filter" aria-label="筛选失败与恢复" placeholder="查找错误、状态或源码路径"/><div id="failure-results"></div>';
@@ -611,6 +648,7 @@ async function renderPage(id: string) {
   if (token !== generation) return;
   position();
   main.dataset.ready = id;
+  main.dispatchEvent(new Event('atlas:paint-path'));
   if (d && anchor && anchor === route().anchor) restorePosition(id);
 }
 if (new URLSearchParams(location.search).has('verify')) {

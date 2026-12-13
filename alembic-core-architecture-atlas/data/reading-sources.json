@@ -1,0 +1,558 @@
+{
+  "10": {
+    "syncTest": {
+      "path": "test/KnowledgeServicePersistence.test.ts",
+      "symbol": "reports %s as divergence and sync can restore the durable file",
+      "start": 164,
+      "end": 171,
+      "excerpt": "      await expect(run(command)).rejects.toMatchObject({\n        name: 'DivergenceError',\n        details: { entryIds: [id], fileOpsCompleted: 1, reconcileVia: 'KnowledgeSyncService.sync' },\n      } satisfies Partial<DivergenceError>);\n      expect(events).toEqual([]);\n      env.runtime.sqlite.exec('DROP TRIGGER reject_command');\n      await env.sync();\n      expect(await env.repo.findById(id)).toMatchObject(expected[command]);",
+      "relation": "indirect"
+    },
+    "KW-01": {
+      "path": "src/service/knowledge/KnowledgeService.ts",
+      "symbol": "KnowledgeService",
+      "start": 218,
+      "end": 218,
+      "excerpt": "commit: () => this.repository.create(entry),"
+    },
+    "KW-02": {
+      "path": "src/service/knowledge/commitKnowledgeWrite.ts",
+      "symbol": "commitKnowledgeWrite",
+      "start": 44,
+      "end": 44,
+      "excerpt": "const fileResult = fileStore[fileOperation](entry);"
+    },
+    "KW-03": {
+      "path": "src/service/knowledge/commitKnowledgeWrite.ts",
+      "symbol": "commitKnowledgeWrite",
+      "start": 69,
+      "end": 69,
+      "excerpt": "const saved = await commit();"
+    },
+    "KW-04": {
+      "path": "src/service/knowledge/commitKnowledgeWrite.ts",
+      "symbol": "commitKnowledgeWrite",
+      "start": 72,
+      "end": 72,
+      "excerpt": "if (saved?.id !== entry.id) {"
+    },
+    "assert-KR-06": {
+      "path": "test/KnowledgeServicePersistence.test.ts",
+      "symbol": "commits durable truth that survives synchronization",
+      "start": 136,
+      "end": 136,
+      "excerpt": "expect(await env.repo.findById(id)).toMatchObject(expected[command]);",
+      "relation": "indirect"
+    },
+    "KR-02": {
+      "path": "src/service/knowledge/commitKnowledgeWrite.ts",
+      "symbol": "commitKnowledgeWrite",
+      "start": 91,
+      "end": 91,
+      "excerpt": "throw new DivergenceError(dbFailureMessage, details, { cause: error });"
+    },
+    "assert-syncTest": {
+      "path": "test/KnowledgeServicePersistence.test.ts",
+      "symbol": "reports %s as divergence and sync can restore the durable file",
+      "start": 164,
+      "end": 171,
+      "excerpt": "      await expect(run(command)).rejects.toMatchObject({\n        name: 'DivergenceError',\n        details: { entryIds: [id], fileOpsCompleted: 1, reconcileVia: 'KnowledgeSyncService.sync' },\n      } satisfies Partial<DivergenceError>);\n      expect(events).toEqual([]);\n      env.runtime.sqlite.exec('DROP TRIGGER reject_command');\n      await env.sync();\n      expect(await env.repo.findById(id)).toMatchObject(expected[command]);",
+      "relation": "indirect"
+    },
+    "KR-01": {
+      "path": "src/service/knowledge/commitKnowledgeWrite.ts",
+      "symbol": "commitKnowledgeWrite",
+      "start": 65,
+      "end": 65,
+      "excerpt": "throw new FileWriteError(fileFailureMessage, { cause: error });"
+    },
+    "assert-KR-01": {
+      "path": "test/KnowledgeServicePersistence.test.ts",
+      "symbol": "aborts before DB mutation when the file store rejects the write",
+      "start": 146,
+      "end": 146,
+      "excerpt": "expect((await env.repo.findById(id))?.toJSON() ?? null).toEqual(before);",
+      "relation": "indirect"
+    },
+    "KR-03": {
+      "path": "src/service/knowledge/commitKnowledgeWrite.ts",
+      "symbol": "commitKnowledgeWrite",
+      "start": 19,
+      "end": 19,
+      "excerpt": "reconcileVia = 'KnowledgeSyncService.sync',"
+    },
+    "KR-04": {
+      "path": "test/support/knowledge-runtime.ts",
+      "symbol": "createKnowledgeRuntime",
+      "start": 27,
+      "end": 27,
+      "excerpt": "sync: () => new KnowledgeSyncService(root).syncAll(runtime.sqlite),"
+    },
+    "KR-05": {
+      "path": "src/service/knowledge/KnowledgeSyncService.ts",
+      "symbol": "KnowledgeSyncService",
+      "start": 106,
+      "end": 106,
+      "excerpt": "const syncReport = this.sync(db, opts);"
+    },
+    "KR-06": {
+      "path": "src/service/knowledge/KnowledgeSyncService.ts",
+      "symbol": "KnowledgeSyncService",
+      "start": 218,
+      "end": 218,
+      "excerpt": "upsertStmt?.run(...Object.values(row));"
+    }
+  },
+  "11": {
+    "budgetTest": {
+      "path": "alembic-core-architecture-atlas/probes/decision-paths.test.ts",
+      "symbol": "stops on the raw candidate budget even if no live item survives",
+      "start": 411,
+      "end": 417,
+      "excerpt": "    expect(observed).toEqual({\n      windows: [4, 8, 10],\n      returned: 0,\n      orphans: 10,\n      limit: true,\n      rounds: 2,\n    });",
+      "relation": "indirect"
+    },
+    "RANK-01": {
+      "path": "src/service/search/KnowledgeRetrieval.ts",
+      "symbol": "KnowledgeTruthProjector",
+      "start": 284,
+      "end": 284,
+      "excerpt": "evidence.denseCount++;"
+    },
+    "RANK-03": {
+      "path": "src/service/search/KnowledgeRetrieval.ts",
+      "symbol": "KnowledgeTruthProjector",
+      "start": 322,
+      "end": 322,
+      "excerpt": "const rows = await this.#truth.findByIds(ids);"
+    },
+    "RANK-05": {
+      "path": "src/service/search/KnowledgeRetrieval.ts",
+      "symbol": "KnowledgeTruthProjector",
+      "start": 341,
+      "end": 341,
+      "excerpt": "if (String(recipe.lifecycle ?? recipe.status ?? '').toLowerCase() === 'deprecated') {"
+    },
+    "RANK-06": {
+      "path": "src/service/search/KnowledgeRetrieval.ts",
+      "symbol": "assignAuthoritativeRanks",
+      "start": 422,
+      "end": 422,
+      "excerpt": "[item.id, index + 1]"
+    },
+    "RANK-08": {
+      "path": "src/service/search/KnowledgeRetrieval.ts",
+      "symbol": "KnowledgeTruthProjector",
+      "start": 386,
+      "end": 386,
+      "excerpt": "left.recipeId.localeCompare(right.recipeId)"
+    },
+    "assert-RANK-08": {
+      "path": "alembic-core-architecture-atlas/probes/decision-paths.test.ts",
+      "symbol": "reassigns ranks after duplicate regions, missing rows and deprecated entries",
+      "start": 373,
+      "end": 382,
+      "excerpt": "expect(observed).toEqual({\n      order: ['a', 'b'],\n      ranks: [\n        [1, 2],\n        [2, 1],\n      ],\n      orphan: 1,\n      retired: 1,\n      aggregated: 1,\n    });",
+      "relation": "indirect"
+    },
+    "Q3-E1": {
+      "path": "src/service/search/KnowledgeRetrieval.ts",
+      "symbol": "KnowledgeRetrievalPolicy",
+      "start": 482,
+      "end": 482,
+      "excerpt": "finalBatch = await session.collect(window);"
+    },
+    "RANK-04": {
+      "path": "src/service/search/KnowledgeRetrieval.ts",
+      "symbol": "KnowledgeTruthProjector",
+      "start": 338,
+      "end": 338,
+      "excerpt": "filteredOrphanCount++;"
+    },
+    "Q3-E6": {
+      "path": "src/service/search/KnowledgeRetrieval.ts",
+      "symbol": "KnowledgeRetrievalPolicy",
+      "start": 517,
+      "end": 517,
+      "excerpt": "if (rankingStable || exhausted || window >= knownBudget) {"
+    },
+    "assert-budgetTest": {
+      "path": "alembic-core-architecture-atlas/probes/decision-paths.test.ts",
+      "symbol": "stops on the raw candidate budget even if no live item survives",
+      "start": 411,
+      "end": 417,
+      "excerpt": "    expect(observed).toEqual({\n      windows: [4, 8, 10],\n      returned: 0,\n      orphans: 10,\n      limit: true,\n      rounds: 2,\n    });",
+      "relation": "indirect"
+    },
+    "Q3-E3": {
+      "path": "src/service/search/KnowledgeRetrieval.ts",
+      "symbol": "KnowledgeRetrievalPolicy",
+      "start": 484,
+      "end": 484,
+      "excerpt": "finalProjection = await this.#projector.project({"
+    },
+    "Q3-E4": {
+      "path": "src/service/search/KnowledgeRetrieval.ts",
+      "symbol": "KnowledgeRetrievalPolicy",
+      "start": 495,
+      "end": 495,
+      "excerpt": "fallbackReason: `knowledge-truth-failed:${readErrorMessage(error)}`,"
+    }
+  },
+  "13": {
+    "guardTest": {
+      "path": "alembic-core-architecture-atlas/probes/decision-paths.test.ts",
+      "symbol": "distinguishes repository and raw rule selection on the same database",
+      "start": 443,
+      "end": 449,
+      "excerpt": "      expect(raw).toEqual([\n        'atlas-active:error',\n        'atlas-decaying:warning',\n        'atlas-evolving:error',\n        'atlas-staging:error',\n      ]);\n      expect(injected).toEqual([...raw, 'atlas-boundary:error'].sort());",
+      "relation": "indirect"
+    },
+    "RULE-03": {
+      "path": "src/repository/knowledge/KnowledgeRepositoryImpl.ts",
+      "symbol": "KnowledgeRepositoryImpl.findGuardRulesSync",
+      "start": 792,
+      "end": 801,
+      "excerpt": "      .from(knowledgeEntries)\n      .where(\n        and(\n          or(\n            eq(knowledgeEntries.kind, 'rule'),\n            eq(knowledgeEntries.knowledgeType, 'boundary-constraint')\n          ),\n          inArray(knowledgeEntries.lifecycle, lifecycles as string[])\n        )\n      )"
+    },
+    "RULE-01": {
+      "path": "src/service/guard/GuardCheckEngine.ts",
+      "symbol": "GuardCheckEngine",
+      "start": 629,
+      "end": 629,
+      "excerpt": "options.knowledgeRepo ??"
+    },
+    "RULE-05": {
+      "path": "src/service/guard/GuardCheckEngine.ts",
+      "symbol": "GuardCheckEngine",
+      "start": 733,
+      "end": 733,
+      "excerpt": "guards = constraints.guards || [];"
+    },
+    "RULE-08": {
+      "path": "src/service/guard/GuardCheckEngine.ts",
+      "symbol": "GuardCheckEngine",
+      "start": 762,
+      "end": 762,
+      "excerpt": "severity: isDecaying && rawSeverity === 'error' ? 'warning' : rawSeverity,"
+    },
+    "assert-guardTest": {
+      "path": "alembic-core-architecture-atlas/probes/decision-paths.test.ts",
+      "symbol": "distinguishes repository and raw rule selection on the same database",
+      "start": 443,
+      "end": 449,
+      "excerpt": "      expect(raw).toEqual([\n        'atlas-active:error',\n        'atlas-decaying:warning',\n        'atlas-evolving:error',\n        'atlas-staging:error',\n      ]);\n      expect(injected).toEqual([...raw, 'atlas-boundary:error'].sort());",
+      "relation": "indirect"
+    },
+    "RULE-02": {
+      "path": "src/service/guard/GuardCheckEngine.ts",
+      "symbol": "GuardCheckEngine",
+      "start": 631,
+      "end": 631,
+      "excerpt": "? new RawDbGuardAdapter(this.db)"
+    },
+    "RULE-04": {
+      "path": "src/repository/search/SearchRepoAdapter.ts",
+      "symbol": "RawDbGuardAdapter",
+      "start": 211,
+      "end": 211,
+      "excerpt": "FROM knowledge_entries WHERE kind = 'rule' AND lifecycle IN"
+    },
+    "RULE-06": {
+      "path": "src/service/guard/GuardCheckEngine.ts",
+      "symbol": "GuardCheckEngine",
+      "start": 733,
+      "end": 733,
+      "excerpt": "guards = constraints.guards || [];"
+    },
+    "G3-E1": {
+      "path": "src/service/guard/GuardCheckEngine.ts",
+      "symbol": "GuardCheckEngine",
+      "start": 913,
+      "end": 913,
+      "excerpt": "re = compilePattern(rule.pattern);"
+    },
+    "G3-E2": {
+      "path": "src/service/guard/GuardCheckEngine.ts",
+      "symbol": "GuardCheckEngine",
+      "start": 927,
+      "end": 927,
+      "excerpt": "`Pattern compilation failed: ${rule.pattern}`"
+    },
+    "G3-E4": {
+      "path": "src/service/guard/UncertaintyCollector.ts",
+      "symbol": "UncertaintyCollector",
+      "start": 137,
+      "end": 137,
+      "excerpt": "uncertainResults: [...this.#uncertainResults],"
+    }
+  },
+  "14": {
+    "save": {
+      "path": "src/service/sustain/ContentPatcher.ts",
+      "symbol": "ContentPatcher.#persistRecipe",
+      "start": 426,
+      "end": 444,
+      "excerpt": "  async #persistRecipe(recipe: RecipeRow, sourceRefsPatched: boolean): Promise<void> {\n    const newPaths = safeJsonParse<string[]>(recipe.sourceRefs, []);\n    await persistKnowledgeUpdate(\n      this.#knowledgeRepo,\n      this.#fileStore,\n      recipe.id,\n      {\n        coreCode: recipe.coreCode,\n        doClause: recipe.doClause,\n        dontClause: recipe.dontClause,\n        whenClause: recipe.whenClause,\n        content: safeJsonParse(recipe.content, {}),\n        headers: safeJsonParse(recipe.headers, []),\n        reasoning: sourceRefsPatched\n          ? { ...recipe.reasoning, sources: newPaths }\n          : recipe.reasoning,\n      },\n      'content-patch'\n    );"
+    },
+    "bridge": {
+      "path": "src/service/sustain/ContentPatcher.ts",
+      "symbol": "ContentPatcher.#persistRecipe",
+      "start": 462,
+      "end": 475,
+      "excerpt": "    // 同步 sourceRefs 到 recipe_source_refs 表(P-B:带 region 指纹落锚,\n    // 让刚更新的知识立即可被漂移检测覆盖)。\n    const now = Date.now();\n    this.#sourceRefRepo.deleteByRecipeId(recipe.id);\n    for (const sourcePath of newPaths) {\n      const contentFp = this.#sourceRefFingerprint(sourcePath);\n      this.#sourceRefRepo.upsert({\n        recipeId: recipe.id,\n        sourcePath,\n        status: 'active',\n        verifiedAt: now,\n        ...(contentFp ? { contentFp } : {}),\n      });\n    }"
+    },
+    "skip": {
+      "path": "src/service/sustain/ContentPatcher.ts",
+      "symbol": "ContentPatcher.applyProposal",
+      "start": 126,
+      "end": 130,
+      "excerpt": "    // 2. 提取 suggestedChanges\n    const rawChanges = this.#extractSuggestedChanges(proposal.evidence);\n    if (!rawChanges) {\n      return this.#skipResult(recipeId, patchSource, 'No suggestedChanges in proposal evidence');\n    }"
+    },
+    "patchTest": {
+      "path": "test/KnowledgeProductizationLifecycle.test.ts",
+      "symbol": "persists patched content and authoritative reasoning sources through sync and reconciliation",
+      "start": 296,
+      "end": 308,
+      "excerpt": "    expect(result.success).toBe(true);\n    await new KnowledgeSyncService(tmpDir).syncAll(connection.getDb());\n    const refreshed = (await knowledgeRepo.findById(entry.id))!;\n    expect(refreshed.content.markdown).toBe('Updated evidence-backed content');\n    expect(refreshed.reasoning).toMatchObject({\n      whyStandard: 'Preserve this reasoning',\n      sources: ['src/new.ts:1'],\n      confidence: 0.9,\n    });\n    await reconciler.reconcileRecipeSourceRefs(refreshed);\n    expect(sourceRefRepo.findByRecipeId(entry.id).map((ref) => ref.sourcePath)).toEqual([\n      'src/new.ts:1',\n    ]);",
+      "relation": "direct"
+    },
+    "skipTest": {
+      "path": "test/unit/ContentPatcher.test.ts",
+      "symbol": "skips when no suggestedChanges in evidence",
+      "start": 336,
+      "end": 340,
+      "excerpt": "      const result = await patcher.applyProposal(proposal, 'agent-suggestion');\n\n      expect(result.success).toBe(false);\n      expect(result.skipped).toBe(true);\n      expect(result.skipReason).toContain('No suggestedChanges');",
+      "relation": "direct"
+    },
+    "mergeTest": {
+      "path": "test/ProposalExecutorBounding.test.ts",
+      "symbol": "U5 #3 退伪成功：consolidation 提案空 suggestedChanges → rejected（非 executed+reverted）",
+      "start": 370,
+      "end": 374,
+      "excerpt": "    expect(result.executed.map((e) => e.id)).not.toContain('ep-merge-empty');\n    expect(result.rejected.map((r) => r.id)).toContain('ep-merge-empty');\n    expect(proposalRepo.findById('ep-merge-empty')?.status).toBe('rejected');\n    // recipe 回落 active（内容未变更）\n    expect((await knowledgeRepo.findById(recipe.id))?.lifecycle).toBe('active');",
+      "relation": "indirect"
+    },
+    "PR-01": {
+      "path": "src/service/sustain/ProposalExecutor.ts",
+      "symbol": "ProposalExecutor",
+      "start": 468,
+      "end": 468,
+      "excerpt": "targetState: 'evolving',"
+    },
+    "PR-02": {
+      "path": "src/service/sustain/ProposalExecutor.ts",
+      "symbol": "ProposalExecutor",
+      "start": 770,
+      "end": 770,
+      "excerpt": "return await this.#contentPatcher.applyProposal(proposal, patchSource);"
+    },
+    "PR-04": {
+      "path": "src/service/sustain/ProposalExecutor.ts",
+      "symbol": "ProposalExecutor",
+      "start": 773,
+      "end": 773,
+      "excerpt": "`[ProposalExecutor] ContentPatcher failed for proposal ${proposal.id}: ${err instanceof Error ? err.message : String(err)}`"
+    },
+    "PR-05": {
+      "path": "src/service/sustain/ProposalExecutor.ts",
+      "symbol": "ProposalExecutor",
+      "start": 489,
+      "end": 489,
+      "excerpt": "const nextState = patchResult?.success ? 'staging' : 'active';"
+    },
+    "PR-06": {
+      "path": "src/service/sustain/ProposalExecutor.ts",
+      "symbol": "ProposalExecutor",
+      "start": 537,
+      "end": 537,
+      "excerpt": "this.#repo.markExecuted(proposal.id, 'patch skipped, reverted to active');"
+    },
+    "assert-PR-04": {
+      "path": "alembic-core-architecture-atlas/probes/decision-paths.test.ts",
+      "symbol": "records executed for a failed ordinary content write while the old clause survives",
+      "start": 297,
+      "end": 304,
+      "excerpt": "expect(observed).toEqual({\n        refused: 1,\n        executed: 1,\n        decision: 'executed',\n        actualState: 'active',\n        dbKeptOld: true,\n        fileKeptOld: true,\n      });",
+      "relation": "indirect"
+    },
+    "PR-03": {
+      "path": "src/service/sustain/ProposalExecutor.ts",
+      "symbol": "ProposalExecutor",
+      "start": 489,
+      "end": 489,
+      "excerpt": "const nextState = patchResult?.success ? 'staging' : 'active';"
+    },
+    "PR-09": {
+      "path": "src/service/sustain/ProposalExecutor.ts",
+      "symbol": "ProposalExecutor",
+      "start": 514,
+      "end": 514,
+      "excerpt": "this.#repo.markExecuted(proposal.id, `patched=[${patchResult.fieldsPatched.join(',')}]`);"
+    },
+    "assert-patchTest": {
+      "path": "test/KnowledgeProductizationLifecycle.test.ts",
+      "symbol": "persists patched content and authoritative reasoning sources through sync and reconciliation",
+      "start": 296,
+      "end": 308,
+      "excerpt": "    expect(result.success).toBe(true);\n    await new KnowledgeSyncService(tmpDir).syncAll(connection.getDb());\n    const refreshed = (await knowledgeRepo.findById(entry.id))!;\n    expect(refreshed.content.markdown).toBe('Updated evidence-backed content');\n    expect(refreshed.reasoning).toMatchObject({\n      whyStandard: 'Preserve this reasoning',\n      sources: ['src/new.ts:1'],\n      confidence: 0.9,\n    });\n    await reconciler.reconcileRecipeSourceRefs(refreshed);\n    expect(sourceRefRepo.findByRecipeId(entry.id).map((ref) => ref.sourcePath)).toEqual([\n      'src/new.ts:1',\n    ]);",
+      "relation": "direct"
+    },
+    "PR-07": {
+      "path": "src/service/sustain/ProposalExecutor.ts",
+      "symbol": "ProposalExecutor",
+      "start": 489,
+      "end": 489,
+      "excerpt": "const nextState = patchResult?.success ? 'staging' : 'active';"
+    },
+    "assert-skipTest": {
+      "path": "test/unit/ContentPatcher.test.ts",
+      "symbol": "skips when no suggestedChanges in evidence",
+      "start": 336,
+      "end": 340,
+      "excerpt": "      const result = await patcher.applyProposal(proposal, 'agent-suggestion');\n\n      expect(result.success).toBe(false);\n      expect(result.skipped).toBe(true);\n      expect(result.skipReason).toContain('No suggestedChanges');",
+      "relation": "direct"
+    },
+    "PR-08": {
+      "path": "src/service/sustain/ProposalExecutor.ts",
+      "symbol": "ProposalExecutor",
+      "start": 525,
+      "end": 525,
+      "excerpt": "'no applicable merge patch (empty/unstructured suggestedChanges)'"
+    },
+    "assert-mergeTest": {
+      "path": "test/ProposalExecutorBounding.test.ts",
+      "symbol": "U5 #3 退伪成功：consolidation 提案空 suggestedChanges → rejected（非 executed+reverted）",
+      "start": 370,
+      "end": 374,
+      "excerpt": "    expect(result.executed.map((e) => e.id)).not.toContain('ep-merge-empty');\n    expect(result.rejected.map((r) => r.id)).toContain('ep-merge-empty');\n    expect(proposalRepo.findById('ep-merge-empty')?.status).toBe('rejected');\n    // recipe 回落 active（内容未变更）\n    expect((await knowledgeRepo.findById(recipe.id))?.lifecycle).toBe('active');",
+      "relation": "indirect"
+    }
+  },
+  "15": {
+    "replayTest": {
+      "path": "test/StrictPreparedRecipeGateway.test.ts",
+      "symbol": "replays a persist-before-journal-consumed crash without a second Recipe",
+      "start": 544,
+      "end": 546,
+      "excerpt": "    expect(recovered.status).toBe('recovered');\n    expect(recovered.recipe.id).toBe(PREPARED.preparedRecipeId);\n    expect(create).toHaveBeenCalledTimes(1);",
+      "relation": "direct"
+    },
+    "pr-2": {
+      "path": "src/service/knowledge/RecipeProductionGateway.ts",
+      "symbol": "RecipeProductionGateway",
+      "start": 656,
+      "end": 656,
+      "excerpt": "!(await this.#authorizePreparedRecipe("
+    },
+    "pr-3": {
+      "path": "src/service/knowledge/RecipeProductionGateway.ts",
+      "symbol": "RecipeProductionGateway",
+      "start": 664,
+      "end": 664,
+      "excerpt": "const existing = await this.#inspectPreparedRecipe(prepared);"
+    },
+    "pr-5": {
+      "path": "src/service/knowledge/RecipeProductionGateway.ts",
+      "symbol": "RecipeProductionGateway",
+      "start": 676,
+      "end": 676,
+      "excerpt": "const saved = await this.#knowledgeService.create(data, { userId: context.userId });"
+    },
+    "pr-7": {
+      "path": "src/service/knowledge/RecipeProductionGateway.ts",
+      "symbol": "RecipeProductionGateway",
+      "start": 684,
+      "end": 684,
+      "excerpt": "assertPreparedRecipeInspection(inspected, prepared, context);"
+    },
+    "assert-pr-7": {
+      "path": "test/StrictPreparedRecipeGateway.test.ts",
+      "symbol": "authorizes the internal prepared ID, reads it back, and reports zero UUID allocation",
+      "start": 489,
+      "end": 489,
+      "excerpt": "expect(result.status).toBe('created');",
+      "relation": "direct"
+    },
+    "pr-11": {
+      "path": "src/service/knowledge/RecipeProductionGateway.ts",
+      "symbol": "RecipeProductionGateway",
+      "start": 676,
+      "end": 676,
+      "excerpt": "const saved = await this.#knowledgeService.create(data, { userId: context.userId });"
+    },
+    "pr-13": {
+      "path": "src/service/knowledge/RecipeProductionGateway.ts",
+      "symbol": "RecipeProductionGateway",
+      "start": 664,
+      "end": 664,
+      "excerpt": "const existing = await this.#inspectPreparedRecipe(prepared);"
+    },
+    "pr-4": {
+      "path": "src/service/knowledge/RecipeProductionGateway.ts",
+      "symbol": "RecipeProductionGateway",
+      "start": 666,
+      "end": 666,
+      "excerpt": "assertPreparedRecipeInspection(existing, prepared, context);"
+    },
+    "assert-replayTest": {
+      "path": "test/StrictPreparedRecipeGateway.test.ts",
+      "symbol": "replays a persist-before-journal-consumed crash without a second Recipe",
+      "start": 544,
+      "end": 546,
+      "excerpt": "    expect(recovered.status).toBe('recovered');\n    expect(recovered.recipe.id).toBe(PREPARED.preparedRecipeId);\n    expect(create).toHaveBeenCalledTimes(1);",
+      "relation": "direct"
+    },
+    "pr-10": {
+      "path": "src/service/knowledge/RecipeProductionGateway.ts",
+      "symbol": "assertPreparedRecipeInspection",
+      "start": 1855,
+      "end": 1855,
+      "excerpt": "throw new Error('STRICT_PREPARED_PERSISTENCE_DIVERGENCE');"
+    },
+    "assert-pr-10": {
+      "path": "test/StrictPreparedRecipeGateway.test.ts",
+      "symbol": "fails closed for unauthorized or mismatched revision readback",
+      "start": 576,
+      "end": 584,
+      "excerpt": "await expect(\n      mismatch.persistPreparedReviewedCandidate(validItem(), PREPARED, {\n        source: 'alembic-agent',\n        userId: 'strict-runner',\n        journalToken: 'opaque-journal-token',\n        reviewedProjection: REVIEWED,\n        ...AUTHORITY,\n      })\n    ).rejects.toThrow('STRICT_PREPARED_PERSISTENCE_DIVERGENCE');",
+      "relation": "indirect"
+    },
+    "st-c2": {
+      "path": "src/service/production/ProductionPersistenceContracts.ts",
+      "symbol": "createRecipeProductionBindingV1",
+      "start": 1338,
+      "end": 1338,
+      "excerpt": "input.refReconciliation.persistenceReceiptHash !== input.persistence.receiptHash ||"
+    },
+    "st-c4": {
+      "path": "src/service/production/ProductionPersistenceContracts.ts",
+      "symbol": "createFinalCoverageBindingReceiptV1",
+      "start": 1727,
+      "end": 1727,
+      "excerpt": "candidateCoverageReceiptHash: input.candidateCoverage.receiptHash,"
+    },
+    "st-c5": {
+      "path": "src/service/production/ProductionPersistenceContracts.ts",
+      "symbol": "createServingSnapshotManifestV1",
+      "start": 1903,
+      "end": 1903,
+      "excerpt": "finalCoverageBindingHash: input.finalCoverageBindingHash,"
+    },
+    "st-c6": {
+      "path": "src/service/production/ProductionPersistenceContracts.ts",
+      "symbol": "preparePublicKnowledgeRouteV1",
+      "start": 1970,
+      "end": 1970,
+      "excerpt": "servingSnapshotManifestHash: input.servingSnapshotManifestHash,"
+    },
+    "assert-st-c5": {
+      "path": "test/ProductionPersistenceContracts.test.ts",
+      "symbol": "binds tool-neutral serving validation into the serving manifest",
+      "start": 1159,
+      "end": 1159,
+      "excerpt": "expect(validationA.manifestHash).not.toBe(validationB.manifestHash);",
+      "relation": "direct"
+    }
+  }
+}

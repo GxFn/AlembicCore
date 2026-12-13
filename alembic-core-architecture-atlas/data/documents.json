@@ -11129,6 +11129,168 @@
     "reviewDepth": "L3",
     "reviewedAt": "2026-12-12",
     "reviewOrigin": "plans/review-2026-12-12/depth.md",
+    "readingLab": {
+      "title": "超时约定写到了哪里？",
+      "record": "以启用文件存储的普通创建为例。Markdown 保存正文，SQLite 保存可查询的记录，搜索和规则使用另有条件。",
+      "contract": "宿主从 @alembic/core/knowledge 取得 KnowledgeService 并提交条目，Core 调用文件端口与数据库回调。成功返回条目，分歧返回 ID 和修复建议。审核与对外发布由调用方另行确认。",
+      "rows": [
+        [
+          "Markdown",
+          "无新文件",
+          "文件端口与条目ID"
+        ],
+        [
+          "数据库",
+          "无新记录",
+          "knowledge_entries"
+        ],
+        [
+          "查询入口",
+          "尚无新条目",
+          "按ID读回，再查索引"
+        ]
+      ],
+      "citations": {
+        "syncTest": {
+          "path": "test/KnowledgeServicePersistence.test.ts",
+          "symbol": "reports %s as divergence and sync can restore the durable file",
+          "start": 164,
+          "end": 171,
+          "match": "await env.sync()",
+          "relation": "indirect"
+        }
+      },
+      "routes": [
+        {
+          "id": "saved",
+          "title": "两处写入成功",
+          "answer": "先确认条目 ID 一致。写入成功后还要核对状态和检索策略。",
+          "path": [
+            [
+              "KW-01",
+              "发起创建"
+            ],
+            [
+              "KW-02",
+              "保存文件"
+            ],
+            [
+              "KW-03",
+              "提交数据库"
+            ],
+            [
+              "KW-04",
+              "核对返回身份"
+            ]
+          ],
+          "values": [
+            "已写正文",
+            "读回相同 ID",
+            "等待独立核对"
+          ],
+          "stop": "数据库回调返回的条目 ID 与输入一致。",
+          "check": "从返回值取得 ID，检查文件路径与状态，再到检索页看当前记录。",
+          "boundary": "同步持久性用例核对记录可恢复。没有同时验证线上检索或发布。",
+          "assertion": "KR-06",
+          "compare": "KW-04"
+        },
+        {
+          "id": "split",
+          "title": "文件成功，库失败",
+          "answer": "Markdown 已写。数据库结果需要按同一 ID 核对。",
+          "path": [
+            [
+              "KW-02",
+              "保存文件"
+            ],
+            [
+              "KW-03",
+              "尝试提交"
+            ],
+            [
+              "KR-02",
+              "报告分歧"
+            ]
+          ],
+          "values": [
+            "已写正文",
+            "未确认或缺行",
+            "可能读到旧值"
+          ],
+          "stop": "文件操作已完成，数据库提交失败或读回身份不符。",
+          "check": "确认写入失败原因已解除，再由调用方显式执行同步。reconcileVia 只提供建议。",
+          "boundary": "故障注入用例执行了显式同步并重读。失败本身不会自动创建第二次写入。",
+          "assertion": "syncTest",
+          "compare": "KR-02"
+        },
+        {
+          "id": "blocked",
+          "title": "文件拒写",
+          "answer": "本次数据库回调没有执行，先处理文件端口故障。",
+          "path": [
+            [
+              "KW-01",
+              "发起创建"
+            ],
+            [
+              "KW-02",
+              "请求写文件"
+            ],
+            [
+              "KR-01",
+              "拒绝提交"
+            ]
+          ],
+          "values": [
+            "未确认落盘",
+            "本次未提交",
+            "仍无新记录"
+          ],
+          "stop": "文件端口拒绝，协调器抛出 FileWriteError。",
+          "check": "核对目录归属与权限并查找同 ID 文件。检查旧数据库记录后再重试。",
+          "boundary": "测试核对数据库和事件列表未改变。不能由此证明任意文件端口都没有部分副作用。",
+          "assertion": "KR-01",
+          "compare": "KR-01"
+        },
+        {
+          "id": "repair",
+          "title": "显式同步恢复",
+          "answer": "排除数据库故障后，调用方重扫文件，再按 ID 查库。",
+          "path": [
+            [
+              "KR-03",
+              "读取修复提示"
+            ],
+            [
+              "KR-04",
+              "主动发起同步"
+            ],
+            [
+              "KR-05",
+              "扫描文件"
+            ],
+            [
+              "KR-06",
+              "解析后入库"
+            ]
+          ],
+          "values": [
+            "已存在的正文",
+            "重建记录后读回",
+            "向量维护另查报告"
+          ],
+          "stop": "这个分支从上一次写入留下的文件开始。同步读取文件并更新数据库。",
+          "check": "重读条目并检查同步报告。syncAll 的维护端口完成也要继续检查嵌套报告。",
+          "boundary": "测试用触发器模拟数据库失败，解除故障后才显式同步。向量维护另见 V07-S2。",
+          "assertion": "syncTest",
+          "before": [
+            "文件已写",
+            "与文件分歧",
+            "可能仍旧"
+          ]
+        }
+      ]
+    },
     "dependencyGuide": {
       "title": "知识写入和文件同步在哪里分开？",
       "lead": "从 KnowledgeService 追到单条写入协调器，再看 KnowledgeSyncService 使用的文件写入器。两条路径都引用文件存储合同。",
@@ -12808,6 +12970,136 @@
     "reviewDepth": "L3",
     "reviewedAt": "2026-12-12",
     "reviewOrigin": "plans/review-2026-12-12/depth.md",
+    "readingLab": {
+      "title": "搜索结果为什么没有这条约定？",
+      "record": "索引只给候选。接入知识检索端口时，投影器按 ID 重读当前条目，再筛选和排名。示例 a、b 来自独立夹具。",
+      "contract": "@alembic/core/search 接收查询条件和召回候选。KnowledgeTruthProjector 返回保留的条目及两路名次。宿主是否注入对应端口要查实际装配。",
+      "rows": [
+        [
+          "向量通道",
+          "候选ID",
+          "denseRank"
+        ],
+        [
+          "关键词通道",
+          "候选ID",
+          "sparseRank"
+        ],
+        [
+          "最终结果",
+          "尚未投影",
+          "candidates 与 diagnostics"
+        ]
+      ],
+      "citations": {
+        "budgetTest": {
+          "path": "alembic-core-architecture-atlas/probes/decision-paths.test.ts",
+          "symbol": "stops on the raw candidate budget even if no live item survives",
+          "start": 411,
+          "end": 417,
+          "match": "windows: [4, 8, 10]",
+          "relation": "indirect"
+        }
+      },
+      "routes": [
+        {
+          "id": "rank",
+          "title": "去重与重排",
+          "answer": "a 与 b 的加权分相同，按条目 ID 排序，a 在前。",
+          "path": [
+            [
+              "RANK-01",
+              "合并重复命中"
+            ],
+            [
+              "RANK-03",
+              "按编号回读"
+            ],
+            [
+              "RANK-05",
+              "过滤当前状态"
+            ],
+            [
+              "RANK-06",
+              "重排有效名次"
+            ],
+            [
+              "RANK-08",
+              "同分按ID排序"
+            ]
+          ],
+          "values": [
+            "a 第 1，b 第 2",
+            "b 第 1，a 第 2",
+            "a、b 各保留一次"
+          ],
+          "stop": "向量命中 orphan、retired、a、a、b。孤立和弃用各去掉一个，两个 a 只贡献一次名次。",
+          "check": "按当前记录核对 a 为 pending、b 为 active。本次过滤允许 a 留下，其他检索策略可另有限制。",
+          "boundary": "V12-A 使用 α = 0.5、k = 60。断言核对过滤数量、名次、顺序和 a 的得分。",
+          "assertion": "RANK-08",
+          "run": "V12-A",
+          "compare": "RANK-08"
+        },
+        {
+          "id": "budget",
+          "title": "预算耗尽",
+          "answer": "扩大窗口两次仍没有当前记录，最后返回 0 条。",
+          "path": [
+            [
+              "Q3-E1",
+              "取候选窗口"
+            ],
+            [
+              "RANK-04",
+              "排除孤立项"
+            ],
+            [
+              "Q3-E6",
+              "达到上限停止"
+            ]
+          ],
+          "values": [
+            "窗口 4 → 8 → 10",
+            "未补入有效项",
+            "0 条 · 预算已达"
+          ],
+          "stop": "最后窗口有 10 个孤立 ID。三个窗口覆盖同一批候选的前缀，不能相加成 22。",
+          "check": "检查原始候选预算、扩窗次数和回读缺失数。这里 K 为 1，初始下限为 1，预算为 10。",
+          "boundary": "V12-B 是独立夹具。默认初始下限为 32，默认预算为 256。",
+          "assertion": "budgetTest",
+          "run": "V12-B",
+          "compare": "Q3-E6"
+        },
+        {
+          "id": "read-error",
+          "title": "回读异常",
+          "answer": "无法读取当前事实时，不把原始命中直接返回。",
+          "path": [
+            [
+              "Q3-E1",
+              "取得候选"
+            ],
+            [
+              "Q3-E3",
+              "请求投影"
+            ],
+            [
+              "Q3-E4",
+              "读取失败"
+            ]
+          ],
+          "values": [
+            "只保留候选语义",
+            "只保留候选语义",
+            "不能据此确认为命中"
+          ],
+          "stop": "召回阶段可能已完成，当前记录的读取未成功。",
+          "check": "先区分取消与一般读取错误。检查诊断和数据库后重新请求。",
+          "boundary": "仅源码。健康通道保留的断言不能证明回读故障后的结果。",
+          "compare": "Q3-E4"
+        }
+      ]
+    },
     "dependencyGuide": {
       "title": "候选命中经过哪些核对才能展示？",
       "lead": "从 SearchEngine 的类型边读检索端口。另一组仓储与表定义维护来源引用。两组之间没有直接导入，来源引用也不能替代当前条目。",
@@ -14768,6 +15060,143 @@
     "reviewDepth": "L3",
     "reviewedAt": "2026-12-12",
     "reviewOrigin": "plans/review-2026-12-12/depth.md",
+    "readingLab": {
+      "title": "规则没有报错，是修好了吗？",
+      "record": "正文里写了超时，仍要有可执行的 constraints.guards。比较同一数据库中的两种规则读取方式，再判断本次检查是否真的运行。",
+      "contract": "@alembic/core/guard 中的 GuardCheckEngine 接受知识仓储或数据库适配器，getRules 返回选中的规则。规则列表、检查结果和反馈差集分别核对，宿主决定如何处理报告。",
+      "rows": [
+        [
+          "边界约束",
+          "active·pattern",
+          "知识类型与kind"
+        ],
+        [
+          "普通规则",
+          "decaying·error",
+          "实际severity"
+        ],
+        [
+          "规则状态",
+          "六种状态",
+          "GUARD_LIFECYCLES"
+        ]
+      ],
+      "citations": {
+        "guardTest": {
+          "path": "alembic-core-architecture-atlas/probes/decision-paths.test.ts",
+          "symbol": "distinguishes repository and raw rule selection on the same database",
+          "start": 443,
+          "end": 449,
+          "match": "expect(injected)",
+          "relation": "indirect"
+        },
+        "RULE-03": {
+          "path": "src/repository/knowledge/KnowledgeRepositoryImpl.ts",
+          "symbol": "KnowledgeRepositoryImpl.findGuardRulesSync",
+          "start": 792,
+          "end": 801,
+          "match": "eq(knowledgeEntries.knowledgeType, 'boundary-constraint')"
+        }
+      },
+      "routes": [
+        {
+          "id": "repo",
+          "title": "注入知识仓储",
+          "answer": "边界约束会被选中。衰退中的 error 降为 warning。",
+          "path": [
+            [
+              "RULE-01",
+              "选择知识仓储"
+            ],
+            [
+              "RULE-03",
+              "读取规则和边界"
+            ],
+            [
+              "RULE-05",
+              "解析约束"
+            ],
+            [
+              "RULE-08",
+              "衰退降级"
+            ]
+          ],
+          "values": [
+            "启用 · error",
+            "启用 · warning",
+            "4 种进入范围"
+          ],
+          "stop": "知识仓储匹配 kind 为 rule 或 knowledgeType 为 boundary-constraint 的记录。",
+          "check": "检查实际规则 ID、语言与文件范围。pending 和 deprecated 不在此集合内。",
+          "boundary": "V12-C 用同一数据库比较两种 getRules 的返回值，未执行实际代码检查。",
+          "assertion": "guardTest",
+          "run": "V12-C",
+          "compare": "RULE-03"
+        },
+        {
+          "id": "raw",
+          "title": "只传数据库",
+          "answer": "适配器只取 kind 为 rule 的记录，这条 pattern 边界约束不在结果里。",
+          "path": [
+            [
+              "RULE-02",
+              "选择数据库适配器"
+            ],
+            [
+              "RULE-04",
+              "只读取规则"
+            ],
+            [
+              "RULE-06",
+              "解析约束"
+            ],
+            [
+              "RULE-08",
+              "衰退降级"
+            ]
+          ],
+          "values": [
+            "未选中",
+            "启用 · warning",
+            "4 种进入范围"
+          ],
+          "stop": "数据库路径未选择 pattern 类型的边界约束。两条路径都读取 staging、active、evolving、decaying。",
+          "check": "先查构造参数，再按同一 ID 对照规则列表。记录仍可能保存在数据库中。",
+          "boundary": "V12-C 只证明所测两组输入的规则差异，不能把规则缺席当成问题已消失。",
+          "assertion": "guardTest",
+          "run": "V12-C",
+          "compare": "RULE-04"
+        },
+        {
+          "id": "unknown",
+          "title": "规则无法执行",
+          "answer": "模式编译失败时保留不确定项。违规消失不足以确认修复。",
+          "path": [
+            [
+              "G3-E1",
+              "尝试编译"
+            ],
+            [
+              "G3-E2",
+              "标记未知"
+            ],
+            [
+              "G3-E4",
+              "汇总不确定项"
+            ]
+          ],
+          "values": [
+            "取决于读取路径",
+            "严重级别另核对",
+            "入选不保证执行"
+          ],
+          "stop": "该规则未产生有效检查结论，报告仍可汇总其他规则的结果。",
+          "check": "先修正表达式并核对检查能力，再用相同范围重查。",
+          "boundary": "这里只追踪编译和报告源码。反馈差集的用例并不覆盖编译故障。",
+          "compare": "G3-E2"
+        }
+      ]
+    },
     "dependencyGuide": {
       "title": "Guard 怎样区分违规消失和检查缺失？",
       "lead": "从 guard.ts 进入检查引擎。引擎读取持久化约束，收集器保留无法判断的项目。反馈模块比较两份报告。",
@@ -16282,6 +16711,285 @@
     "reviewDepth": "L3",
     "reviewedAt": "2026-12-12",
     "reviewOrigin": "plans/review-2026-12-12/depth.md",
+    "readingLab": {
+      "title": "提案已执行，超时真的改成 5 秒了吗？",
+      "record": "提案、知识条目和正文分开保存。示例从已发布的旧约定开始，假定状态转换成功，文件端口已接入。",
+      "contract": "宿主通过 @alembic/core/sustain 给 ProposalExecutor 注入状态机和补丁服务。executeOne 接收提案 ID，返回执行或拒绝清单。要确认正文，仍需按条目 ID 回读。",
+      "rows": [
+        [
+          "提案",
+          "待处理",
+          "proposalRepo.findById"
+        ],
+        [
+          "知识条目",
+          "active",
+          "knowledge_entries.lifecycle"
+        ],
+        [
+          "Markdown",
+          "旧条款",
+          "sourceFile 里的条款"
+        ],
+        [
+          "数据库",
+          "旧条款",
+          "knowledge_entries.doClause"
+        ],
+        [
+          "来源引用",
+          "原有集合",
+          "recipe_source_refs"
+        ]
+      ],
+      "citations": {
+        "save": {
+          "path": "src/service/sustain/ContentPatcher.ts",
+          "symbol": "ContentPatcher.#persistRecipe",
+          "start": 426,
+          "end": 444,
+          "match": "await persistKnowledgeUpdate("
+        },
+        "bridge": {
+          "path": "src/service/sustain/ContentPatcher.ts",
+          "symbol": "ContentPatcher.#persistRecipe",
+          "start": 462,
+          "end": 475,
+          "match": "this.#sourceRefRepo.upsert("
+        },
+        "skip": {
+          "path": "src/service/sustain/ContentPatcher.ts",
+          "symbol": "ContentPatcher.applyProposal",
+          "start": 126,
+          "end": 130,
+          "match": "No suggestedChanges in proposal evidence"
+        },
+        "patchTest": {
+          "path": "test/KnowledgeProductizationLifecycle.test.ts",
+          "symbol": "persists patched content and authoritative reasoning sources through sync and reconciliation",
+          "start": 296,
+          "end": 308,
+          "match": "expect(refreshed.content.markdown)",
+          "relation": "direct"
+        },
+        "skipTest": {
+          "path": "test/unit/ContentPatcher.test.ts",
+          "symbol": "skips when no suggestedChanges in evidence",
+          "start": 336,
+          "end": 340,
+          "match": "expect(result.skipped).toBe(true)",
+          "relation": "direct"
+        },
+        "mergeTest": {
+          "path": "test/ProposalExecutorBounding.test.ts",
+          "symbol": "U5 #3 退伪成功：consolidation 提案空 suggestedChanges → rejected（非 executed+reverted）",
+          "start": 370,
+          "end": 374,
+          "match": "expect(proposalRepo.findById",
+          "relation": "indirect"
+        }
+      },
+      "routes": [
+        {
+          "id": "refused",
+          "title": "文件拒写",
+          "answer": "提案已执行，文件和数据库都还是旧条款。",
+          "path": [
+            [
+              "PR-01",
+              "进入演化"
+            ],
+            [
+              "PR-02",
+              "调用补丁"
+            ],
+            [
+              "PR-04",
+              "捕获异常"
+            ],
+            [
+              "PR-05",
+              "恢复已发布"
+            ],
+            [
+              "PR-06",
+              "记录已执行"
+            ]
+          ],
+          "values": [
+            "executed · 已执行",
+            "active · 已恢复",
+            "旧条款",
+            "旧条款",
+            "未观测"
+          ],
+          "stop": "写入被拒后，执行器恢复 active，并记录跳过补丁。",
+          "check": "比对同一 ID 的 sourceFile 和 doClause，排除文件拒写原因后再决定是否重提。",
+          "boundary": "V11-C 只拒绝一次新条款持久化。实验断言提案、状态与两份正文，未查来源表。",
+          "assertion": "PR-04",
+          "run": "V11-C",
+          "compare": "PR-04"
+        },
+        {
+          "id": "changed",
+          "title": "正文写入成功",
+          "answer": "补丁和状态转换都成功，条目进入暂存，等待复核。",
+          "path": [
+            [
+              "PR-01",
+              "进入演化"
+            ],
+            [
+              "PR-02",
+              "调用补丁"
+            ],
+            [
+              "save",
+              "写入正文"
+            ],
+            [
+              "PR-03",
+              "进入暂存"
+            ],
+            [
+              "PR-09",
+              "记录改动"
+            ]
+          ],
+          "values": [
+            "executed · 记录字段",
+            "staging · 暂存",
+            "5 秒条款",
+            "5 秒条款",
+            "按补丁核对来源"
+          ],
+          "stop": "写入补丁并成功转到 staging 后，执行器记录改过的字段。",
+          "check": "先读暂存文件和数据库条款，再读暂存期限。明确修改来源时，还要核对 reasoning.sources 和桥表。",
+          "boundary": "5 秒是教学值。测试直接验证另一份补丁在同步后保留新正文和来源，未覆盖本例全部执行步骤。",
+          "assertion": "patchTest",
+          "compare": "PR-09"
+        },
+        {
+          "id": "noop",
+          "title": "普通更新无改动",
+          "answer": "没有可应用的修改，普通更新仍可记为已执行。",
+          "path": [
+            [
+              "PR-01",
+              "进入演化"
+            ],
+            [
+              "PR-02",
+              "调用补丁"
+            ],
+            [
+              "skip",
+              "跳过空补丁"
+            ],
+            [
+              "PR-07",
+              "恢复已发布"
+            ],
+            [
+              "PR-06",
+              "记录已执行"
+            ]
+          ],
+          "values": [
+            "executed · 跳过补丁",
+            "active · 已恢复",
+            "旧条款",
+            "旧条款",
+            "补丁未触及"
+          ],
+          "stop": "缺少 suggestedChanges，补丁服务直接返回 skipped。状态恢复后，执行器写入提案结果。",
+          "check": "按 ID 查跳过原因。若仍需要 5 秒，先准备结构化修改，不能凭 executed 推断条款已生效。",
+          "boundary": "单测只直接断言补丁跳过。普通更新的最终标记由执行器源码说明，文件拒写实验属于另一条件。",
+          "assertion": "skipTest",
+          "compare": "PR-06"
+        },
+        {
+          "id": "merge",
+          "title": "合并无改动",
+          "answer": "合并必须改动内容。没有有效补丁时，提案被拒绝。",
+          "path": [
+            [
+              "PR-01",
+              "进入演化"
+            ],
+            [
+              "PR-02",
+              "调用补丁"
+            ],
+            [
+              "skip",
+              "跳过空补丁"
+            ],
+            [
+              "PR-07",
+              "恢复已发布"
+            ],
+            [
+              "PR-08",
+              "拒绝合并"
+            ]
+          ],
+          "values": [
+            "rejected · 已拒绝",
+            "active · 已恢复",
+            "旧条款（推演）",
+            "旧条款（推演）",
+            "补丁未触及"
+          ],
+          "stop": "状态机先让条目回到 active，执行器再拒绝这份合并。",
+          "check": "核对合并证据与 suggestedChanges，补齐有效改动后再评审。",
+          "boundary": "观察期扫描用例核对 rejected 和 active，没有逐字读回两份正文。",
+          "assertion": "mergeTest",
+          "compare": "PR-08"
+        },
+        {
+          "id": "refs",
+          "title": "来源写入中断",
+          "answer": "正文可能已经变成 5 秒，来源表仍可能缺行。",
+          "path": [
+            [
+              "PR-02",
+              "调用补丁"
+            ],
+            [
+              "save",
+              "正文已保存"
+            ],
+            [
+              "bridge",
+              "来源写入中断"
+            ],
+            [
+              "PR-04",
+              "捕获异常"
+            ],
+            [
+              "PR-05",
+              "恢复已发布"
+            ],
+            [
+              "PR-06",
+              "记已执行"
+            ]
+          ],
+          "values": [
+            "executed（条件成立时）",
+            "active · 假定恢复成功",
+            "5 秒（已写）",
+            "5 秒（已提交）",
+            "空或仅部分新行"
+          ],
+          "stop": "假定普通更新显式修改来源。条目保存、旧引用删除都已成功，随后某次 upsert 抛错。执行器取得空结果并尝试恢复 active。",
+          "check": "分别读回 Markdown、doClause、reasoning.sources 和桥表，先找出缺失来源。不要用再次写正文代替核对来源。",
+          "boundary": "仅源码推演。未注入来源写入故障，V11-C 和正常同步用例都不能证明这个分支的最终库值。"
+        }
+      ]
+    },
     "dependencyGuide": {
       "title": "谁受理提案，谁改正文？",
       "lead": "网关受理提案，执行器处理已存提案。两者都依赖状态机，执行器另从宿主取得正文补丁服务。",
@@ -19487,6 +20195,170 @@
     "reviewDepth": "L3",
     "reviewedAt": "2026-12-12",
     "reviewOrigin": "plans/review-2026-12-12/depth.md",
+    "readingLab": {
+      "title": "写入完成后，谁能切换公开版本？",
+      "record": "严格生产使用已评审的内容、版本和准备好的 ID。这是独立流程，普通提案维护不会自动进入这条路线。",
+      "contract": "宿主把已准备的候选和授权端口交给 @alembic/core/knowledge 的 RecipeProductionGateway，取得持久化回执或拒绝原因。@alembic/core/production 提供清单构造函数，宿主负责安装和切换。",
+      "rows": [
+        [
+          "目标记录",
+          "已准备ID",
+          "inspection"
+        ],
+        [
+          "持久化",
+          "尚待核实",
+          "回执与条目ID"
+        ],
+        [
+          "公开读取",
+          "原版本",
+          "宿主路由与清单"
+        ]
+      ],
+      "citations": {
+        "replayTest": {
+          "path": "test/StrictPreparedRecipeGateway.test.ts",
+          "symbol": "replays a persist-before-journal-consumed crash without a second Recipe",
+          "start": 544,
+          "end": 546,
+          "match": "expect(create).toHaveBeenCalledTimes(1)",
+          "relation": "direct"
+        }
+      },
+      "routes": [
+        {
+          "id": "created",
+          "title": "目标不存在",
+          "answer": "只有授权通过且确认目标不存在，才创建并按准备好的 ID 回读。",
+          "path": [
+            [
+              "pr-2",
+              "核对内容"
+            ],
+            [
+              "pr-3",
+              "授权"
+            ],
+            [
+              "pr-5",
+              "确认缺失"
+            ],
+            [
+              "pr-7",
+              "创建后回读"
+            ]
+          ],
+          "values": [
+            "按原 ID 创建",
+            "created",
+            "未据此切换"
+          ],
+          "stop": "创建结果与事先确认的 ID 一致，未分配新 UUID。",
+          "check": "核对回执和版本，再检查公开清单与宿主安装结果。",
+          "boundary": "V08-P1 验证端口合同内的 ID 与返回值，未执行真实公开切换。",
+          "assertion": "pr-7",
+          "run": "V08-P1",
+          "compare": "pr-5"
+        },
+        {
+          "id": "replay",
+          "title": "写入后中断",
+          "answer": "按原身份重试，已有记录完全一致时复用，不再次创建。",
+          "path": [
+            [
+              "pr-11",
+              "写后抛错"
+            ],
+            [
+              "pr-13",
+              "原请求重试"
+            ],
+            [
+              "pr-3",
+              "再次授权"
+            ],
+            [
+              "pr-4",
+              "核对已有记录"
+            ]
+          ],
+          "values": [
+            "同一条记录",
+            "recovered · 共创建 1 次",
+            "未据此切换"
+          ],
+          "stop": "第一次创建已经留下可检查的记录，第二次只核对并返回 recovered。",
+          "check": "保留准备好的 ID、私有版本与内容摘要。不能换新 ID 绕过冲突。",
+          "boundary": "V08-P3 在内存端口模拟写后抛错，没有验证进程崩溃时的物理落盘。",
+          "assertion": "replayTest",
+          "run": "V08-P3",
+          "compare": "pr-4"
+        },
+        {
+          "id": "conflict",
+          "title": "版本冲突",
+          "answer": "读回身份与批准版本不同，停止复用，也不覆盖旧记录。",
+          "path": [
+            [
+              "pr-2",
+              "核对内容"
+            ],
+            [
+              "pr-3",
+              "核验授权"
+            ],
+            [
+              "pr-10",
+              "发现版本冲突"
+            ]
+          ],
+          "values": [
+            "保留冲突记录",
+            "未取得有效回执",
+            "未据此切换"
+          ],
+          "stop": "检查发现旧版本，拒绝继续。",
+          "check": "核对版本、ID 与评审材料。确认原因前不要循环重试。",
+          "boundary": "V08-P4 分别验证授权拒绝和旧版本冲突，这里只读后一个分支。",
+          "assertion": "pr-10",
+          "run": "V08-P4",
+          "compare": "pr-10"
+        },
+        {
+          "id": "serving",
+          "title": "核对公开切换",
+          "answer": "清单绑定验证结果。是否真的可读，要从宿主当前路由确认。",
+          "path": [
+            [
+              "st-c2",
+              "核对同链绑定"
+            ],
+            [
+              "st-c4",
+              "核对完整集合"
+            ],
+            [
+              "st-c5",
+              "生成服务清单"
+            ],
+            [
+              "st-c6",
+              "交给宿主"
+            ]
+          ],
+          "values": [
+            "有持久化凭据",
+            "清单绑定验证摘要",
+            "仍需宿主确认"
+          ],
+          "stop": "本仓可核对清单身份与验证输入。实际安装和活动版本切换在外层。",
+          "check": "按当前公开入口读取活动版本，比较 manifestHash 和 lineage。",
+          "boundary": "直接断言覆盖验证摘要改变时清单身份改变。没有跨仓联合运行。",
+          "assertion": "st-c5"
+        }
+      ]
+    },
     "dependencyGuide": {
       "title": "严格生产如何从事实走到写入授权？",
       "lead": "从 StrictProductionAuthority 追到事实执行、语义复核和持久化合同。写入网关消费授权，最终可服务状态还要另行核验。",

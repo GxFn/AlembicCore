@@ -74,7 +74,40 @@ export interface Consumer {
   meaning: string;
   sha256?: string;
 }
+export interface ReadingSource {
+  path: string;
+  symbol: string;
+  start: number;
+  end: number;
+  excerpt: string;
+  relation?: 'direct' | 'indirect';
+}
+export interface ReadingBranch {
+  id: string;
+  title: string;
+  answer: string;
+  path: [string, string][];
+  values: string[];
+  before?: string[];
+  stop: string;
+  check: string;
+  boundary: string;
+  assertion?: string;
+  run?: string;
+  compare?: string;
+}
+export interface ReadingLab {
+  title: string;
+  record: string;
+  contract: string;
+  rows: [string, string, string][];
+  routes: ReadingBranch[];
+  citations: Record<string, Omit<ReadingSource, 'excerpt'> & { match: string }>;
+}
 export interface AtlasDocument {
+  readingLab?: ReadingLab;
+  readingSources?: Record<string, ReadingSource>;
+  observedCases?: Record<string, { time: string; digest: string }>;
   dependencyGuide?: DependencyGuide;
   dependencyNotes?: DependencyExplanation[];
   compare?: Comparison[];
