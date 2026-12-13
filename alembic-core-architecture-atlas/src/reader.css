@@ -996,3 +996,35 @@ body:not(.home) .article .code-walk h2:first-of-type {
     padding: 10px;
   }
 }
+
+/* 放在已有顶栏里，跨页回看时不盖住代码首行或当前箭头。 */
+.topbar .fx-return {
+  font-size: 14px;
+  color: var(--primary);
+  text-decoration: none;
+  white-space: nowrap;
+  padding: 6px 9px;
+  background: var(--primary-soft);
+  border-radius: 7px;
+}
+.topbar .fx-return + .primary-nav {
+  display: none;
+}
+@media (max-width: 820px) {
+  .topbar-inner:has(.fx-return) .brand {
+    display: none;
+  }
+  .topbar-inner:has(.fx-return) {
+    gap: 5px;
+  }
+  .topbar-inner:has(.fx-return) .fx-return {
+    font-size: 12px;
+    padding: 5px;
+    white-space: normal;
+  }
+}
+@media (max-width: 450px) {
+  .topbar-inner:has(.fx-return) #saved-open {
+    display: none;
+  }
+}

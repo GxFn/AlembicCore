@@ -26,6 +26,19 @@
   border-bottom: 1px solid var(--border);
   justify-content: space-between;
 }
+.trace-flow-links {
+  display: flex;
+  gap: 10px 18px;
+  flex-wrap: wrap;
+  margin: 12px 0;
+}
+.trace-flow-links a {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  font-size: 13px;
+  text-decoration: none;
+}
 .trace-stops a {
   font-size: 14px;
   font-weight: 550;

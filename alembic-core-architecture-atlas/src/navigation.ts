@@ -12,6 +12,7 @@ const guide = [
   ['principles', '设计原则'],
   ['topics', '专题目录'],
   ['journeys', '业务旅程'],
+  ['flows', '业务推演'],
   ['cases', '情境对照'],
 ];
 const reference = [
@@ -90,7 +91,7 @@ export function shell(
     .join('');
   app.innerHTML = `<header class="topbar"><div class="topbar-inner">${action('menu-toggle', 'menu', '打开图谱导航')}
   <a href="#overview" class="brand" aria-label="AlembicCore 图谱首页">${mark}AlembicCore</a>
-  <nav class="primary-nav" aria-label="主导航"><a href="#overview">图谱首页</a><a href="#topics">专题目录</a><a href="#files">文件索引</a></nav>
+  <nav class="primary-nav" aria-label="主导航"><a href="#overview">图谱首页</a><a href="#topics">专题目录</a><a href="#flows">业务推演</a><a href="#files">文件索引</a></nav>
   <div class="utilities"><button id="search-open" aria-label="搜索图谱" data-find="maps">${icon('search', 16)}<span>搜索图谱</span><kbd>⌘ K</kbd></button>
   ${action('saved-open', 'bookmark', '我的收藏')}${action('theme-toggle', 'moon', '切换到深色主题')}</div></div></header>
   <div class="workspace"><div id="nav-scrim" hidden></div>
@@ -100,6 +101,7 @@ export function shell(
   <dialog id="finder" aria-label="查找图谱"><div class="search-wrap">${icon('search')}<input id="doc-search" type="search" aria-label="搜索专题、路径或符号" autocomplete="off" placeholder="搜索专题、文件、符号或证据编号"><button id="finder-close" aria-label="关闭搜索">Esc</button></div>
   <div class="finder-tabs">${[
     ['maps', '当前图谱'],
+    ['flows', '业务推演'],
     ['cases', '情境对照'],
     ['files', '文件与符号'],
     ['saved', '我的收藏'],
@@ -227,7 +229,22 @@ export function shell(
             'files',
           ]);
         if (scope === 'files') return display(files);
-        const exact = searchBook({ search: data.entries } as BookIndex, q).map(
+        if (scope === 'flows') {
+          const entries = data.entries.filter(
+            (e) => e.kind === '业务推演' && matches(e.id, e.detail, e.title, e.text),
+          );
+          // 反例说明也可能提及某个实验编号。精确编号只命中明确关联的步骤或用例。
+          // 查询精确编号时定位步骤或实验页签，普通文字仍一项情境只列一行。
+          const exact = data.entries.filter(
+            (e) => e.kind === '推演定位' && e.id.toLowerCase() === q,
+          );
+          if (exact.length) return display(exact.map((e) => [e.route, e.title, e.id, 'branch']));
+          return display(entries.map((e) => [e.route, e.title, e.detail, 'branch']));
+        }
+        const exact = searchBook(
+          { search: data.entries.filter((e) => e.kind !== '推演定位') } as BookIndex,
+          q,
+        ).map(
           (e) =>
             [
               e.route,
@@ -311,7 +328,8 @@ function favoriteState(key: string) {
   byId('favorite').setAttribute('aria-pressed', String(chosen));
 }
 export function pageFrame(id: string, anchor: string, topics: TopicCard[]) {
-  const home = id === 'overview';
+  document.querySelector('.fx-return')?.remove();
+  const home = id === 'overview' || id === 'flows';
   document.body.classList.toggle('home', home);
   byId('doc-bar').hidden = home;
   const descriptor = topics.find((t) => t.id === id);

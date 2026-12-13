@@ -1946,6 +1946,573 @@ baselineCommit: 84fa5b47a656e1fc4b0f93a069fc6ecd964f8cc5
 reviewDepth: L3
 reviewedAt: 2026-12-12
 reviewOrigin: plans/review-2026-12-12/depth.md
+businessFlows:
+  citations:
+    approve:
+      path: src/service/knowledge/RecipeProductionGateway.ts
+      symbol: RecipeProductionGateway.persistPreparedReviewedCandidate
+      start: 639
+      end: 654
+      match: assertStrictPersistenceAuthorityV1
+    allow:
+      path: src/service/knowledge/RecipeProductionGateway.ts
+      symbol: RecipeProductionGateway
+      start: 655
+      end: 664
+      match: STRICT_PREPARED_PERSISTENCE_UNAUTHORIZED
+    inspectExisting:
+      path: src/service/knowledge/RecipeProductionGateway.ts
+      symbol: RecipeProductionGateway
+      start: 664
+      end: 672
+      match: recovered
+    identity:
+      path: src/service/knowledge/RecipeProductionGateway.ts
+      symbol: assertPreparedRecipeInspection
+      start: 1843
+      end: 1856
+      match: STRICT_PREPARED_PERSISTENCE_DIVERGENCE
+    createPrepared:
+      path: src/service/knowledge/RecipeProductionGateway.ts
+      symbol: RecipeProductionGateway
+      start: 675
+      end: 690
+      match: STRICT_PREPARED_ID_DIVERGENCE
+    exactTest:
+      path: test/StrictPreparedRecipeGateway.test.ts
+      symbol: recovers an exact persist-before-consumed row without creating a duplicate
+      start: 511
+      end: 513
+      match: not.toHaveBeenCalled
+      relation: direct
+    replayedTest:
+      path: test/StrictPreparedRecipeGateway.test.ts
+      symbol: replays a persist-before-journal-consumed crash without a second Recipe
+      start: 536
+      end: 546
+      match: injected-after-persist-before-consumed-crash
+      relation: direct
+    full:
+      path: src/service/production/ProductionPersistenceContracts.ts
+      symbol: createPrivateCorpusRevisionCheckpointV1
+      start: 2335
+      end: 2348
+      match: wal_checkpoint(FULL)
+    busy:
+      path: src/service/production/ProductionPersistenceContracts.ts
+      symbol: createPrivateCorpusRevisionCheckpointV1
+      start: 2347
+      end: 2360
+      match: release active read transactions
+    verifyDb:
+      path: src/service/production/ProductionPersistenceContracts.ts
+      symbol: createPrivateCorpusRevisionCheckpointV1
+      start: 2361
+      end: 2367
+      match: integrity_check
+    seal:
+      path: src/service/production/ProductionPersistenceContracts.ts
+      symbol: createPrivateCorpusRevisionCheckpointV1
+      start: 2368
+      end: 2377
+      match: checkpointHash
+    blockedTest:
+      path: alembic-core-architecture-atlas/probes/persistence-recovery.test.ts
+      symbol: WAL reader blocking ends only after explicit release and checkpoint retry
+      start: 438
+      end: 454
+      match: "readerRows: 1"
+      relation: direct
+    releasedTest:
+      path: alembic-core-architecture-atlas/probes/persistence-recovery.test.ts
+      symbol: WAL reader blocking ends only after explicit release and checkpoint retry
+      start: 455
+      end: 474
+      match: "writerRows: 2"
+      relation: direct
+    prepareRoute:
+      path: src/service/production/ProductionPersistenceContracts.ts
+      symbol: preparePublicKnowledgeRouteV1
+      start: 1989
+      end: 1997
+      match: semanticRoute
+    classifyRoute:
+      path: src/service/production/ProductionPersistenceContracts.ts
+      symbol: classifyPublicKnowledgeRouteRecoveryV1
+      start: 2005
+      end: 2020
+      match: recover-rename-succeeded
+    bytesTest:
+      path: test/ProductionPersistenceContracts.test.ts
+      symbol: uses byte-exact public-route crash recovery; semantic equality is not enough
+      start: 1051
+      end: 1065
+      match: semanticHash
+      relation: direct
+  groups:
+    - id: replay
+      label: 严格重放
+      question: 写入后掉线，用原来的 ID 再试会重复创建吗？
+      subject: 固定已评审的候选、准备 ID、授权与预期私有版本。比较重试时检查端口看到的记录。所有调用计数只在所述范围内统计。
+      axes:
+        - 首次检查
+        - 创建返回
+        - 重试
+      fields:
+        - - row
+          - 目标记录
+          - inspection
+          - 尚未检查
+        - - match
+          - 身份比对
+          - privateCorpusRevision 等
+          - 尚未比对
+        - - writes
+          - 创建次数
+          - create()
+          - "0"
+        - - status
+          - 持久化回执
+          - status
+          - 未返回
+        - - pub
+          - 对外可见性
+          - 活动路由
+          - 未验证
+      contract: "@alembic/core/knowledge · persistPreparedReviewedCandidate 验证内容和授权，再比对 ID、版本、准备摘要、准入 ID、G1、准入、G2
+        三个回执摘要、创作指纹、数据库及文件摘要。created 和 recovered 都不是公开切换凭据。"
+      steps:
+        pr-2:
+          edge: pr-2
+          actor: 生产网关
+          action: 重验内容
+          rule: 先核对评审投影和生产授权材料。
+          result: 身份与内容满足准备要求。
+          changes: {}
+          source: approve
+        pr-3:
+          edge: pr-3
+          actor: 授权端口
+          action: 确认授权
+          rule: 本次 authorizePreparedRecipe 返回 true。
+          result: 允许查询准备好的目标。
+          changes: {}
+          source: allow
+        present:
+          edge: pr-4
+          actor: 检查端口
+          action: 发现已有记录
+          rule: 检查返回同 ID 的非空记录。
+          result: 检查时不调用 create。
+          changes:
+            row: 已存在
+          source: inspectExisting
+        pr-4:
+          edge: pr-4
+          actor: 生产网关
+          action: 复用原记录
+          rule: 十个身份字段全部匹配。
+          result: 返回 recovered，不新增 UUID 或记录。
+          changes:
+            match: 10 项匹配
+            status: recovered
+          source: inspectExisting
+        pr-10:
+          edge: pr-10
+          actor: 生产网关
+          action: 拒绝旧版本
+          rule: 只改变 privateCorpusRevision，其他输入保持不变。
+          result: 身份检查失败，不覆盖已有记录。
+          changes:
+            match: 私有版本不符
+            status: 未签发 · 冲突
+          source: identity
+        pr-5:
+          edge: pr-5
+          actor: 检查端口
+          action: 确认目标缺失
+          rule: inspect 返回空才允许创建。
+          result: 仍沿用已准备的 ID。
+          changes:
+            row: 缺失
+          source: inspectExisting
+        create:
+          edge: pr-5
+          actor: 知识服务
+          action: 保存目标
+          rule: 按预留身份创建。中断例由内存端口先保留 inspection。
+          result: 此时只确认目标已留在端口中，尚无本次返回值。
+          changes:
+            row: 端口已有记录
+            writes: "1"
+          source: createPrepared
+        pr-7:
+          edge: pr-7
+          actor: 生产网关
+          action: 检查读回
+          rule: 创建返回原 ID，重新读取并校验目标。
+          result: 返回 created，未分配新 ID。
+          changes:
+            match: 10 项匹配
+            status: created
+          source: createPrepared
+        pr-11:
+          edge: pr-11
+          actor: 创建端口
+          action: 写后抛错
+          rule: 端口保存后、网关取得返回值前抛错。
+          result: 第一次调用就此结束，未返回 created。
+          changes:
+            status: 写后抛错 · 未返回
+          source: createPrepared
+        pr-13:
+          edge: pr-13
+          actor: 调用方
+          action: 用原请求重试
+          rule: 同一准备身份再次提交，重新通过内容校验和授权。
+          result: 由调用方明确发起第二次检查。
+          changes: {}
+          source: allow
+      cases:
+        - id: exact
+          title: 重试时完全匹配
+          inputs:
+            - 已存在 · 版本正确
+            - 没有再次创建
+            - 只看恢复调用
+          path:
+            - pr-2
+            - pr-3
+            - present
+            - pr-4
+          final: 直接复用已有记录，这次 create 为零次。
+          returned: status = recovered
+          remains: 还要核对后续日志与公开路由。
+          assertion: exactTest
+          run: V08-P2
+          against: conflict
+          boundary: V08-P2 在检查端口内验证精确重放，没有额外创建。未触发实际公开安装。
+        - id: conflict
+          title: 重试时版本冲突
+          inputs:
+            - 已存在 · 旧版本
+            - 没有再次创建
+            - 只看恢复调用
+          path:
+            - pr-2
+            - pr-3
+            - present
+            - pr-10
+          final: 旧版本不匹配，拒绝复用和覆盖。
+          returned: STRICT_PREPARED_PERSISTENCE_DIVERGENCE
+          remains: 先纠正版本与评审身份。不能靠无限重试或换新 ID 消除冲突。
+          route: conflict
+          against: exact
+        - id: replay
+          title: 写后抛错再试
+          inputs:
+            - 缺失
+            - 先存后抛错
+            - 原请求重试
+          path:
+            - pr-2
+            - pr-3
+            - pr-5
+            - create
+            - pr-11
+            - pr-13
+            - present
+            - pr-4
+          final: 第一次未取得回执，第二次复用，累计只创建一次。
+          returned: status = recovered
+          remains: 重试前应保留 preparedRecipeId、私有版本及摘要。回执不证明文件已在真实崩溃后恢复。
+          route: replay
+          against: created
+          recover: pr-13
+          assertion: replayedTest
+        - id: created
+          title: 首次创建成功
+          inputs:
+            - 缺失
+            - 正常返回
+            - 无需重试
+          path:
+            - pr-2
+            - pr-3
+            - pr-5
+            - create
+            - pr-7
+          final: 按准备 ID 创建并读回，未分配新 UUID。
+          returned: status = created
+          remains: 持久化成功后，公开安装与版本切换还要分开验证。
+          route: created
+          against: replay
+    - id: wal
+      label: 检查点
+      question: 写端已经读到两行，为什么还不能封存？
+      subject: 同一私有版本的两个连接。读端保留只有 1 行时的事务，写端已提交第 2 行。V09-W3 记录了阻挡和解除后的两次读回。
+      axes:
+        - 旧读事务
+      fields:
+        - - reader
+          - 读端事务
+          - inTransaction
+          - 持有旧快照
+        - - writer
+          - 写端记录
+          - writerRows
+          - 2 行 · 已提交
+        - - read
+          - 读端记录
+          - readerRows
+          - 1 行
+        - - receipt
+          - 检查点
+          - checkpointHash
+          - 未签发
+        - - disk
+          - 主文件
+          - databaseHash
+          - 未验证
+      contract: "@alembic/core/production · createPrivateCorpusRevisionCheckpointV1 先重验句柄、运行时和当前上下文。FULL 返回 busy
+        或页数未追齐时抛错。只有完成完整性与外键检查，才对当时的主文件计算摘要。"
+      steps:
+        wc-1:
+          edge: wc-1
+          actor: 检查点服务
+          action: 尝试追赶
+          rule: 在读端仍持有快照时请求 FULL。
+          result: 写端提交已经成立，不能据此推断主文件已追齐。
+          changes: {}
+          source: full
+        wc-2:
+          edge: wc-2
+          actor: 检查点服务
+          action: 拒绝签发
+          rule: FULL 未返回完整状态、busy 非零或 log 与 checkpointed 不等。
+          result: 本次调用在计算主文件摘要前抛错，没有撤销写入。
+          changes:
+            receipt: 拒绝签发
+            disk: 未追齐 · 无凭据
+          source: busy
+        release:
+          edge: wc-4
+          actor: 读事务持有方
+          action: 释放旧事务
+          rule: 由调用者对读连接执行 ROLLBACK，写事务不参与。
+          result: 旧快照已释放，没有撤销第 2 行。
+          changes:
+            reader: 已释放
+            read: 待重新读取
+          source: releasedTest
+        wc-5:
+          edge: wc-5
+          actor: 调用方
+          action: 再次请求 FULL
+          rule: 仍使用原 handle、runtime 和 expected context。
+          result: 第二次追赶完成，仍需校验。
+          changes:
+            disk: 页已追齐
+          source: full
+        wc-6:
+          edge: wc-6
+          actor: 检查点服务
+          action: 验证主库
+          rule: integrity_check 为 ok 且没有外键违规。
+          result: 具备计算摘要的条件。
+          changes: {}
+          source: verifyDb
+        wc-8:
+          edge: wc-8
+          actor: 检查点服务
+          action: 绑定摘要
+          rule: 读取主文件字节，绑定初始化回执和当前身份。
+          result: 签发 checkpointHash。
+          changes:
+            receipt: 已签发
+            disk: 已生成摘要
+          source: seal
+        read:
+          edge: wc-9
+          actor: 调用方
+          action: 再次读回
+          rule: 读取两个连接和主文件，比较摘要及已追赶页数。
+          result: 两个连接均读到 2 行，回执摘要与主文件一致。
+          changes:
+            read: 2 行
+            disk: 摘要与磁盘一致
+          source: releasedTest
+      cases:
+        - id: blocked
+          title: 保持旧读事务
+          inputs:
+            - 保持
+          path:
+            - wc-1
+            - wc-2
+          final: 写端仍有两行，读端只见一行，本次无回执。
+          returned: PRIVATE_CORPUS_REVISION_WAL_CHECKPOINT_INCOMPLETE
+          remains: 单纯重放写入不能释放旧读事务。应由持有方先结束事务。
+          against: released
+          assertion: blockedTest
+          run: V09-W3
+          boundary: 只看 V09-W3 的第一次失败和 blocked 读回。没有从本次失败推断丢失提交。
+        - id: released
+          title: 释放后重试
+          inputs:
+            - 失败后释放并重试
+          path:
+            - wc-1
+            - wc-2
+            - release
+            - wc-5
+            - wc-6
+            - wc-8
+            - read
+          final: 两端都读到两行，取得检查点回执。
+          returned: checkpointHash · 已校验
+          remains: 检查点只确认当前版本的主文件。公开切换仍需独立证据。
+          against: blocked
+          recover: release
+          assertion: releasedTest
+          run: V09-W3
+          boundary: V09-W3 的同一夹具释放读事务后重试，再按磁盘字节独立验算。
+    - id: serving
+      label: 公开切换
+      question: 公开路由语义相同，能直接认定切换完成吗？
+      subject: 固定已准备的路由，假定其身份、清单和时间均合法。只改变重开时读到的规范字节。示例中的两个时间戳相差一秒。
+      axes:
+        - 当前路由
+      fields:
+        - - current
+          - 读回字节
+          - currentCanonicalBytes
+          - 尚未读入
+        - - hash
+          - 字节比对
+          - routeBytesHash
+          - 未比对
+        - - intent
+          - 恢复决定
+          - PublicKnowledgeRouteRecoveryDecisionV1
+          - 未返回
+        - - public
+          - 对外可见性
+          - 宿主读取
+          - 未验证
+      contract: "@alembic/core/production · preparePublicKnowledgeRouteV1 生成规范字节、字节摘要和排除 committedAt
+        的语义摘要。classifyPublicKnowledgeRouteRecoveryV1 只返回分类。安装、改名与实际读取均由宿主核验。"
+      steps:
+        st-c6:
+          edge: st-c6
+          actor: 生产合同
+          action: 准备路由
+          rule: 规范化后分别计算 routeBytesHash 与 semanticHash。
+          result: 已得到预期字节，不代表宿主执行过切换。
+          changes: {}
+          source: prepareRoute
+        same:
+          edge: st-c6
+          actor: 恢复分类器
+          action: 读到相同字节
+          rule: 当前字节与准备字节完全相同，且其字节摘要一致。
+          result: 满足已完成改名的恢复条件。
+          changes:
+            current: 与准备值一致
+            hash: 一致
+          source: classifyRoute
+        time:
+          edge: st-c6
+          actor: 恢复分类器
+          action: 时间差一秒
+          rule: 只改 committedAt，semanticHash 仍相等，但规范字节已变化。
+          result: 字节比对不相等。
+          changes:
+            current: 仅时间不同
+            hash: 不一致
+          source: classifyRoute
+        "null":
+          edge: st-c6
+          actor: 恢复分类器
+          action: 未读到路由
+          rule: 传入的当前值是 null。
+          result: 建议写入准备好的路由，函数本身不写文件。
+          changes:
+            current: "null"
+            hash: 未比对
+            intent: 建议写入
+          source: classifyRoute
+        pass:
+          edge: st-c6
+          actor: 恢复分类器
+          action: 返回已完成
+          rule: 两个字节条件同时满足。
+          result: 返回恢复分类，未触发二次写入。
+          changes:
+            intent: 认定改名已完成
+          source: classifyRoute
+        stop:
+          edge: st-c6
+          actor: 恢复分类器
+          action: 报告冲突
+          rule: 已存在但不能逐字节匹配。
+          result: 分类为冲突，不能据此覆盖当前路由。
+          changes:
+            intent: 冲突 · 停止
+          source: classifyRoute
+        manifest:
+          edge: st-c5
+          actor: 生产合同
+          action: 确认服务清单
+          rule: 假定覆盖、验证与来源都已核对。此处只追踪提交给公开路由的清单摘要。
+          result: 取得清单身份，尚未安装路由。
+          changes: {}
+      cases:
+        - id: conflict
+          title: 时间差一秒
+          inputs:
+            - 同语义 · 时间不同
+          path:
+            - manifest
+            - st-c6
+            - time
+            - stop
+          final: 字节不同，恢复判为冲突。
+          returned: conflict
+          remains: 查当前字节和准备时间。仅语义摘要一致不足以跳过冲突。
+          against: same
+          assertion: bytesTest
+          boundary: 直接断言覆盖三种恢复决定与同语义不同字节，不包含宿主安装或线上可见性。原图 st-c6 对应准备路由，分类器是后续单独的公开函数。
+        - id: same
+          title: 字节完全一致
+          inputs:
+            - 完全相同
+          path:
+            - manifest
+            - st-c6
+            - same
+            - pass
+          final: 分类器允许按已改名恢复。
+          returned: recover-rename-succeeded
+          remains: 需另从宿主读活动路由，确认能否对外服务。
+          against: conflict
+          assertion: bytesTest
+          boundary: 直接断言覆盖三种恢复决定与同语义不同字节，不包含宿主安装或线上可见性。原图 st-c6 对应准备路由，分类器是后续单独的公开函数。
+          route: serving
+        - id: empty
+          title: 路由缺失
+          inputs:
+            - "null"
+          path:
+            - manifest
+            - st-c6
+            - "null"
+          final: 返回写入建议，尚未写入。
+          returned: write-prepared-route
+          remains: 由宿主按准备字节执行安装，再重新核对。
+          against: same
+          assertion: bytesTest
+          boundary: 直接断言覆盖三种恢复决定与同语义不同字节，不包含宿主安装或线上可见性。原图 st-c6 对应准备路由，分类器是后续单独的公开函数。
 readingLab:
   title: "写入完成后，谁能切换公开版本？"
   record: "严格生产使用已评审的内容、版本和准备好的 ID。这是独立流程，普通提案维护不会自动进入这条路线。"
@@ -3239,6 +3806,42 @@ WAL checkpoint由调用者在同context中显式请求。V09用真实双连接�
 | --- | --- | --- | --- |
 | 检查点被读取者阻挡 | 暂不能签发 | FULL 返回 busy 或日志帧尚未全部写回时，已提交的数据仍在。由持有者释放读取事务。 | [wc-2](#e-strict-wal-checkpoint--wc-2) |
 | 已追赶且校验通过 | 可以绑定主文件摘要 | 使用同一上下文显式重试，核对外键、主文件字节和初始化凭据，再生成检查点回执。 | [wc-8](#e-strict-wal-checkpoint--wc-8) |
+
+## 业务推演 · 写入后掉线，用原来的 ID 再试会重复创建吗？
+
+固定已评审的候选、准备 ID、授权与预期私有版本。比较重试时检查端口看到的记录。所有调用计数只在所述范围内统计。
+
+@alembic/core/knowledge · persistPreparedReviewedCandidate 验证内容和授权，再比对 ID、版本、准备摘要、准入 ID、G1、准入、G2 三个回执摘要、创作指纹、数据库及文件摘要。created 和 recovered 都不是公开切换凭据。
+
+| 情境 | 改变的输入 | 步骤与原图 | 结束时可确认 | 还需核对 |
+| --- | --- | --- | --- | --- |
+| 重试时完全匹配 | 首次检查 · 已存在 · 版本正确，创建返回 · 没有再次创建，重试 · 只看恢复调用 | [重验内容](#e-strict-prepared-replay--pr-2) → [确认授权](#e-strict-prepared-replay--pr-3) → [发现已有记录](#e-strict-prepared-replay--pr-4) → [复用原记录](#e-strict-prepared-replay--pr-4) | 直接复用已有记录，这次 create 为零次。 status = recovered | 还要核对后续日志与公开路由。 |
+| 重试时版本冲突 | 首次检查 · 已存在 · 旧版本，创建返回 · 没有再次创建，重试 · 只看恢复调用 | [重验内容](#e-strict-prepared-replay--pr-2) → [确认授权](#e-strict-prepared-replay--pr-3) → [发现已有记录](#e-strict-prepared-replay--pr-4) → [拒绝旧版本](#e-strict-prepared-replay--pr-10) | 旧版本不匹配，拒绝复用和覆盖。 STRICT_PREPARED_PERSISTENCE_DIVERGENCE | 先纠正版本与评审身份。不能靠无限重试或换新 ID 消除冲突。 |
+| 写后抛错再试 | 首次检查 · 缺失，创建返回 · 先存后抛错，重试 · 原请求重试 | [重验内容](#e-strict-prepared-replay--pr-2) → [确认授权](#e-strict-prepared-replay--pr-3) → [确认目标缺失](#e-strict-prepared-replay--pr-5) → [保存目标](#e-strict-prepared-replay--pr-5) → [写后抛错](#e-strict-prepared-replay--pr-11) → [用原请求重试](#e-strict-prepared-replay--pr-13) → [发现已有记录](#e-strict-prepared-replay--pr-4) → [复用原记录](#e-strict-prepared-replay--pr-4) | 第一次未取得回执，第二次复用，累计只创建一次。 status = recovered | 重试前应保留 preparedRecipeId、私有版本及摘要。回执不证明文件已在真实崩溃后恢复。 |
+| 首次创建成功 | 首次检查 · 缺失，创建返回 · 正常返回，重试 · 无需重试 | [重验内容](#e-strict-prepared-replay--pr-2) → [确认授权](#e-strict-prepared-replay--pr-3) → [确认目标缺失](#e-strict-prepared-replay--pr-5) → [保存目标](#e-strict-prepared-replay--pr-5) → [检查读回](#e-strict-prepared-replay--pr-7) | 按准备 ID 创建并读回，未分配新 UUID。 status = created | 持久化成功后，公开安装与版本切换还要分开验证。 |
+
+## 业务推演 · 写端已经读到两行，为什么还不能封存？
+
+同一私有版本的两个连接。读端保留只有 1 行时的事务，写端已提交第 2 行。V09-W3 记录了阻挡和解除后的两次读回。
+
+@alembic/core/production · createPrivateCorpusRevisionCheckpointV1 先重验句柄、运行时和当前上下文。FULL 返回 busy 或页数未追齐时抛错。只有完成完整性与外键检查，才对当时的主文件计算摘要。
+
+| 情境 | 改变的输入 | 步骤与原图 | 结束时可确认 | 还需核对 |
+| --- | --- | --- | --- | --- |
+| 保持旧读事务 | 旧读事务 · 保持 | [尝试追赶](#e-strict-wal-checkpoint--wc-1) → [拒绝签发](#e-strict-wal-checkpoint--wc-2) | 写端仍有两行，读端只见一行，本次无回执。 PRIVATE_CORPUS_REVISION_WAL_CHECKPOINT_INCOMPLETE | 单纯重放写入不能释放旧读事务。应由持有方先结束事务。 |
+| 释放后重试 | 旧读事务 · 失败后释放并重试 | [尝试追赶](#e-strict-wal-checkpoint--wc-1) → [拒绝签发](#e-strict-wal-checkpoint--wc-2) → [释放旧事务](#e-strict-wal-checkpoint--wc-4) → [再次请求 FULL](#e-strict-wal-checkpoint--wc-5) → [验证主库](#e-strict-wal-checkpoint--wc-6) → [绑定摘要](#e-strict-wal-checkpoint--wc-8) → [再次读回](#e-strict-wal-checkpoint--wc-9) | 两端都读到两行，取得检查点回执。 checkpointHash · 已校验 | 检查点只确认当前版本的主文件。公开切换仍需独立证据。 |
+
+## 业务推演 · 公开路由语义相同，能直接认定切换完成吗？
+
+固定已准备的路由，假定其身份、清单和时间均合法。只改变重开时读到的规范字节。示例中的两个时间戳相差一秒。
+
+@alembic/core/production · preparePublicKnowledgeRouteV1 生成规范字节、字节摘要和排除 committedAt 的语义摘要。classifyPublicKnowledgeRouteRecoveryV1 只返回分类。安装、改名与实际读取均由宿主核验。
+
+| 情境 | 改变的输入 | 步骤与原图 | 结束时可确认 | 还需核对 |
+| --- | --- | --- | --- | --- |
+| 时间差一秒 | 当前路由 · 同语义 · 时间不同 | [确认服务清单](#e-strict-final-serving--st-c5) → [准备路由](#e-strict-final-serving--st-c6) → [时间差一秒](#e-strict-final-serving--st-c6) → [报告冲突](#e-strict-final-serving--st-c6) | 字节不同，恢复判为冲突。 conflict | 查当前字节和准备时间。仅语义摘要一致不足以跳过冲突。 |
+| 字节完全一致 | 当前路由 · 完全相同 | [确认服务清单](#e-strict-final-serving--st-c5) → [准备路由](#e-strict-final-serving--st-c6) → [读到相同字节](#e-strict-final-serving--st-c6) → [返回已完成](#e-strict-final-serving--st-c6) | 分类器允许按已改名恢复。 recover-rename-succeeded | 需另从宿主读活动路由，确认能否对外服务。 |
+| 路由缺失 | 当前路由 · null | [确认服务清单](#e-strict-final-serving--st-c5) → [准备路由](#e-strict-final-serving--st-c6) → [未读到路由](#e-strict-final-serving--st-c6) | 返回写入建议，尚未写入。 write-prepared-route | 由宿主按准备字节执行安装，再重新核对。 |
 
 ## 5 秒超时约定 · 写入完成后，谁能切换公开版本？
 

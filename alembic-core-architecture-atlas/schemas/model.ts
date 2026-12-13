@@ -105,9 +105,13 @@ export interface ReadingLab {
   citations: Record<string, Omit<ReadingSource, 'excerpt'> & { match: string }>;
 }
 export interface AtlasDocument {
+  businessFlows?: import('./flows.ts').FlowCatalog;
   readingLab?: ReadingLab;
   readingSources?: Record<string, ReadingSource>;
-  observedCases?: Record<string, { time: string; digest: string }>;
+  observedCases?: Record<
+    string,
+    { time: string; digest: string; testPath: string; testTitle: string }
+  >;
   dependencyGuide?: DependencyGuide;
   dependencyNotes?: DependencyExplanation[];
   compare?: Comparison[];

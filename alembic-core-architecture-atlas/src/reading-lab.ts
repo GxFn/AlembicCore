@@ -26,7 +26,7 @@ export function readingBoard(d: AtlasDocument) {
   if (!lab) return '';
   return `<section id="timeout" class="timeout" aria-label="5 秒超时约定">
  <nav class="trace-stops" aria-label="按问题阅读">${stops.map(([id, label, desc]) => `<a href="${stopLink(id)}" ${id === d.topicId ? 'aria-current="page"' : ''} title="${desc}"><span>${id}</span>${label}</a>`).join('')}</nav>
- <div class="trace-heading"><div class="trace-kicker">${icon('branch', 15)} 5 秒超时约定 <span>教学示例 · 各页独立核验</span></div>
+ <div class="trace-flow-links">${(d.businessFlows?.groups ?? []).map((g) => `<a href="#flows~${g.id}">${icon('route', 15)} 业务推演 · ${h(g.label)} ↗</a>`).join('')}</div><div class="trace-heading"><div class="trace-kicker">${icon('branch', 15)} 5 秒超时约定 <span>教学示例 · 各页独立核验</span></div>
  <h2 id="trace-question">${h(lab.title)}</h2><p>${h(lab.record)}</p></div>
  <div class="trace-panel">
  <div class="trace-options" role="group" aria-label="选择条件">${lab.routes.map((r) => `<button data-scene="${r.id}">${h(r.title)}</button>`).join('')}</div>
@@ -99,9 +99,11 @@ export function renderBranch(d: AtlasDocument, r: ReadingBranch, index: number) 
   const path = r.path;
   const via = `?scene=${r.id}&step=${path[index][0]}`;
   const run = r.run && d.observedCases?.[r.run] ? r.run : '';
+  const group = d.businessFlows?.groups.find((group) => group.cases.some((c) => c.route === r.id));
+  const scenario = group?.cases.find((c) => c.route === r.id);
   return `<div class="trace-conclusion"><b>${h(r.answer)}</b><span>${run ? run + ' · ' : ''}${badge(test)}</span></div>
  <div class="trace-path" aria-label="当前条件的执行路径" role="group">${path.map(([k, title], i) => `<button data-hop="${k}" aria-pressed="${index === i}"><small>${(i + 1).toString().padStart(2, '0')}</small><strong>${h(title)}</strong></button>`).join('')}</div>
- <div class="trace-caption"><span>箭头表示本分支的处理顺序，点步骤查实现</span><a href="#${d.topicId}~timeout-proof${via}">查看实现 ↓</a><a href="#${d.topicId}~timeout-assertion${via}">${test ? '查看断言' : '查看证据边界'} ↓</a></div>
+ <div class="trace-caption">${scenario && group ? `<a href="#flows~${group.id}/${scenario.id}">推演此条件 ↗</a>` : ''}<span>箭头表示本分支的处理顺序，点步骤查实现</span><a href="#${d.topicId}~timeout-proof${via}">查看实现 ↓</a><a href="#${d.topicId}~timeout-assertion${via}">${test ? '查看断言' : '查看证据边界'} ↓</a></div>
  ${readback(d, r)}
  ${r.id === 'rank' ? `<div class="trace-rrf"><label>向量权重 α <select aria-label="调整向量权重"><option value="0.5">0.5 · 等权</option><option value="0.25">0.25 · 偏关键词</option><option value="0.75">0.75 · 偏向量</option></select></label><div data-scores>${scores(0.5)}</div></div>` : ''}
  <div class="trace-next"><p><b>最后确认到哪</b>${h(r.stop)}</p><p><b>接下来核对</b>${h(r.check)}</p></div>
@@ -135,7 +137,13 @@ export function bindLab(main: HTMLElement, d: AtlasDocument) {
   function highlight(r: ReadingBranch) {
     for (const rel of main.querySelectorAll<HTMLElement>('.trace-branch'))
       rel.classList.remove('trace-branch');
-    for (const [edge] of r.path) {
+    // 从推演回原图时沿用同页分支引用，避免页面的初始情境点亮另一条路径。
+    const [flowId, caseId] = (query().get('flow') ?? '').split('.');
+    const flow = d.businessFlows?.groups.find((g) => g.id === flowId);
+    const selected = flow?.cases.find((c) => c.id === caseId);
+    const edges =
+      flow && selected ? selected.path.map((k) => flow.steps[k].edge) : r.path.map(([key]) => key);
+    for (const edge of new Set(edges)) {
       const parent = currentRef(d, edge);
       if (parent)
         main
@@ -150,8 +158,13 @@ export function bindLab(main: HTMLElement, d: AtlasDocument) {
   function restore() {
     const q = query(),
       from = q.get('via')?.split('.');
-    const scene = from?.[0] === d.topicId ? from[1] : q.get('scene');
-    if (scene || !last) show(scene, from?.[2] ?? q.get('step'));
+    const [group, id, key] = (q.get('flow') ?? '').split('.');
+    const mapped = d.businessFlows?.groups
+      .find((x) => x.id === group)
+      ?.cases.find((c) => c.id === id);
+    const scene = mapped?.route ?? (from?.[0] === d.topicId ? from[1] : q.get('scene'));
+    if (scene || !last) show(scene, key ?? from?.[2] ?? q.get('step'));
+    repaint();
     const alpha = q.get('alpha');
     updateScore(alpha && ['0.25', '0.5', '0.75'].includes(alpha) ? alpha : '0.5');
   }

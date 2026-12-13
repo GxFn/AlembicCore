@@ -184,3 +184,11 @@ npm run check:provenance
 - `scripts/reading-sources.mjs` 只接受当前专题指纹覆盖的源文件和测试。`inventory:write` 生成 `data/reading-sources.json`，`inventory:check` 比较源码和断言摘录。多行断言只锚定尾部时，沿 TypeScript 语法树找到对应表达式。重复命中无法消歧时终止生成。不得用另一种条件的运行结果替代缺少的断言。
 - `src/reading-lab.ts` 负责条件、步骤、回读和跨页定位，`src/graph-position.ts` 处理文件图状态。链接的片段参数可保存选中分支、步骤、缩放和位置。宽度改变时重新适配，旧版无参数锚点继续可用。
 - 静态图使用原专用验证服务。交互另在真实预览逐页验证。文件图交叉对比以 905px 可用画布、全图和首次布局为准。详见[验收台账](plans/review-2026-12-12/timeout.md)。
+
+## 12. 业务推演
+
+专题 frontmatter 的 `businessFlows` 记录输入轴、状态字段、步骤、分支及其证据关系。`route` 显式引用旧 `readingLab` 情境，`edge` 只引用同页业务图，`source` 指向本页已纳入指纹的具体源码摘录。补充的 `citations` 通过 `scripts/reading-sources.mjs` 复核。新增步骤时使用稳定键，原始边编号不得重排。反例说明中的实验编号不能作为绑定依据。
+
+`src/flow-model.ts` 按顺序累计字段变化，比较共同前缀结束处与实际数据第一次不同的位置。`src/flow-ranking.ts` 计算固定候选的名次与 RRF，试算改变输入后不得使用原实验的运行标记。`src/flows.ts` 处理流程、条件、对照和证据视图。`test/business-flows.test.mjs` 验证原图锚点、首处分歧、短路径、未验证范围、实验身份与链接组合。
+
+完成改动后按原流程运行库存、组合检查和浏览器验收。运行记录仍引用已有受控材料。仅改推演时无需启动产品或模型。阅读器只读取构建快照，便携副本不能签发产品验证结果。

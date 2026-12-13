@@ -1,12 +1,12 @@
 {
-  "uiDigest": "b743a62dd19b93d4106a14eccfad63334de752cfce0dfbaa8a10d5943bf05cf1",
+  "uiDigest": "662d00bb5f35943c8ba37b262d6b3a1353efa59616c6337b807e59beeb1fe200",
   "inputObservationDigest": "18d35c50d147269cd89ca17454fae3e1d4688dc407e475829bf34319490c6262",
-  "contentDigest": "3dfcf5ad7870f520d616b5c27183de15223d67445042089fb125826003127ea5",
-  "observedAt": "2026-12-12T16:41:05.183Z",
+  "contentDigest": "43efcd1325af7d03b59f28e40baf080009e4afd93ab2ddf2e64c024ae0e9f4f5",
+  "observedAt": "2026-12-13T13:28:46.996Z",
   "browser": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
-  "method": "本机静态预览。复看 0.5.0 提案页，先在 905px 画布上测量六份全图。0.6.0 在四种窗口逐页读取实际 SVG 与文本边界，核对折点相交、原始 ID、断言内容、键盘焦点和缩放。逐项切换 5 个专题的 19 种条件。另抽查带侧栏的 1024 窗口。",
+  "method": "在原本机静态站点实开业务推演。桌面逐一点击 151 个步骤位置，检查判断、操作后状态、步骤身份和原图入口。手机逐组切换全部 30 种情境，逐项比对推荐对照的首处分歧、末步、返回字段、测试位置和覆盖类别。受控实验只复验既有原件。",
   "fileExportDigest": "bdff660bb732743cce7cd94f2a09f2cfe1e2ec46c602bd75b734b05a965ed4a1",
-  "readingSourceDigest": "094d66007a7c91b41494f172eff62d7748545401561526de0d8b9b6e4b7105d4",
+  "readingSourceDigest": "25a0bafa1fc5ce48ebd464c1bc48c106b1b7e7ae4c0c7923a7a625673acf7355",
   "samples": [
     {
       "viewport": {
@@ -14,46 +14,61 @@
         "height": 720
       },
       "theme": "dark",
-      "page": "首页、01–17、14~details、11~timeout、V11-C、V12-A",
+      "page": "首页、业务推演 9 组、14、17、history、runs",
       "checks": [
         {
           "id": "navigation",
-          "observation": "首页九层图和四个初读入口可见。追踪 5 秒超时进入 14，页签跳到 10、11、13、15。保留 5 条独立旅程与旧情境入口。",
+          "observation": "首页和第 14 专题的业务推演入口进入提案样板。按顺序核对 6、5、2、3、3、4、2、2、3 种情境，合计 30 种。九组分别走过 40、25、14、10、12、21、9、9、11 个步骤位置。",
           "passed": true
         },
         {
-          "id": "normal",
-          "observation": "正文写入成功 → 直接断言 → test/KnowledgeProductizationLifecycle.test.ts:296-308 → 返回 PR-09。核实夹具观察的是同步后的新正文和来源，5 秒仅作教学值。",
+          "id": "search-path",
+          "observation": "输入字段 recipe_source_refs 可找到提案与来源说明，源码页签核对相对路径和行段。原文件依赖深链可继续回查 ContentPatcher.ts。",
+          "passed": true
+        },
+        {
+          "id": "search-symbol",
+          "observation": "精确搜索 PR-02 到调用补丁，V11-C 只返回文件拒写。来源中断不引用这个实验回执。",
           "passed": true
         },
         {
           "id": "evidence",
-          "observation": "文件拒写 → 查看断言 → probes/decision-paths.test.ts:297-304 → V11-C，提案为 executed、条目 active、两份条款保留旧值。来源写入中断显示 ContentPatcher.ts:462-475 及未注入故障的说明。",
-          "passed": true
-        },
-        {
-          "id": "back-forward",
-          "observation": "从 V11-C 后退到断言区，前进恢复到 V11-C，锚点距顶 82px。回原路径仍为 refused 和 PR-06。原对照选择合并，再点在图中查看，PR-08 关系的图内标签可见。",
-          "passed": true
-        },
-        {
-          "id": "deep-link",
-          "observation": "来源中断分支的 bridge 步刷新后保留条件和具体实现。选择普通无改动，从 dep-14-8 放大到 120%，进入证据再回图，刷新仍为 120% 且原选中边距顶约 498px。",
-          "passed": true
-        },
-        {
-          "id": "rrf",
-          "observation": "等权时 a、b 同分，a 优先。改成 0.25 后 b 优先，标签变为教学试算。打开 V12-A 后从回执返回，权重和排序保留。",
+          "observation": "V11-C 的旧实验观察值与断言对应，拒写 1 次、executed、active、文件和库保留旧条款，未验证来源表。对比来源写入中断只显示源码推演。V12-A 等权手算 a、b 分别为 0.016261，按 ID 排序。只将 a 改为 deprecated，b 为 0.016393，标记未运行。",
           "passed": true
         },
         {
           "id": "cytoscape-counts",
-          "observation": "逐页打开 17 份全图，共 132 个节点实例、175 条精选静态语句，未见节点或文字出框。对照旧版，04 为 1→1、07 为 1→0、08 为 1→0、12 为 1→1、14 为 5→1、15 为 2→1。其余全图为 0。概览共 91/95，均为 100% 且无交叉。",
+          "observation": "旧 14~details 仍有 5 个原条件，默认 8 个文件 9 条边，全图 10 个文件 16 条边。dep-14-8 的原锚点和选中回跳有效。",
           "passed": true
         },
         {
-          "id": "responsive",
-          "observation": "19 种条件逐个切换，页面、路径、状态表和断言区未超出可用宽度。",
+          "id": "diagram-read-fit",
+          "observation": "专题 17 首张业务图放大、全图和阅读分别显示 120%、100%、100%。",
+          "passed": true
+        },
+        {
+          "id": "fullscreen",
+          "observation": "专题 14 全屏后面板宽度 1280，退出后可以再切回入口概览。",
+          "passed": true
+        },
+        {
+          "id": "history",
+          "observation": "核验与边界明确旧台账未核验，来源基线为 84fa5b4。",
+          "passed": true
+        },
+        {
+          "id": "stale-status",
+          "observation": "检查过期运行状态和错配用例的单元测试。真实报告未被改动，旧台账缺失未被提升。",
+          "passed": true
+        },
+        {
+          "id": "none-status",
+          "observation": "来源中断没有对应执行实验，保留未验证提示。对外可见性没有回读时不推断生效。",
+          "passed": true
+        },
+        {
+          "id": "deep-link",
+          "observation": "旧 #14~e-dependencies-14--dep-14-8 定位第 35 行类型声明。正常情境回图仅高亮 PR-01、02、03、09。",
           "passed": true
         }
       ]
@@ -63,12 +78,22 @@
         "width": 1440,
         "height": 900
       },
-      "theme": "dark/light",
-      "page": "01–17，10/11/13/14/15 情境",
+      "theme": "light",
+      "page": "业务推演、检查点",
       "checks": [
         {
           "id": "theme",
-          "observation": "从第 14 页深色切换浅色，四个辅助专题和样板共 19 个条件逐个切换。读取 1052px 画布的 17 个概览，91 个节点、95 条边，无交叉、文字越界或节点裁切，比例均为 100%。",
+          "observation": "浅色首屏检查当前与对照、路径上的分歧、当步状态表和来源长路径，随后回到原深色偏好。",
+          "passed": true
+        },
+        {
+          "id": "copy-locator",
+          "observation": "检查点互换后复制页面链接，页面显示已复制页面链接。链接携带流程、两项情境、步骤和页签。",
+          "passed": true
+        },
+        {
+          "id": "back-forward",
+          "observation": "搜索 PRIVATE_CORPUS_REVISION_WAL_CHECKPOINT_INCOMPLETE，进入 blocked。互换为 released 后刷新，保留 wc-2，后退返回 blocked。",
           "passed": true
         }
       ]
@@ -78,47 +103,17 @@
         "width": 865,
         "height": 900
       },
-      "theme": "light/dark",
-      "page": "01–17、14~details、14~graph-dependencies-14",
-      "checks": [
-        {
-          "id": "responsive",
-          "observation": "切回深色并逐项检查 19 个条件。770px 画布的 17 份概览均无裁切和交叉，比例在 95% 和 100% 之间。",
-          "passed": true
-        },
-        {
-          "id": "search-path",
-          "observation": "完整路径 src/service/sustain/ProposalExecutor.ts 命中文件和导入关系。",
-          "passed": true
-        },
-        {
-          "id": "search-symbol",
-          "observation": "COUNTABLE_LIFECYCLES 命中导出模块及 dep-14-0。键入 dep-14-7 后回车，折叠的 Logger 关系在相邻视图亮起。证据返回后仍是同一条边，恢复视图回到 8 个文件 9 条关系。",
-          "passed": true
-        },
-        {
-          "id": "fullscreen",
-          "observation": "全屏后面板宽 865px，退出后内容宽度恢复至 770px，概览未丢边。",
-          "passed": true
-        }
-      ]
-    },
-    {
-      "viewport": {
-        "width": 390,
-        "height": 844
-      },
       "theme": "dark",
-      "page": "01–17、14~details、runs~case-V11-C",
+      "page": "9 组合同、原图与键盘",
       "checks": [
         {
           "id": "responsive",
-          "observation": "逐项切换 19 个条件，页面与代码区域未横向溢出。337px 画布的 17 份局部图共 48/39，均按 100% 展示，无交叉或文字裁切。14 的列表由 2 条切换到 16 条，回画布显示 43% 缩略图，仍有 5 处交叉。",
+          "observation": "逐组打开接口与边界，跳原图，9 个目标关系位于屏内约 443 至 452 像素，返回后各组条件、对照、步骤和页签均匹配。",
           "passed": true
         },
         {
-          "id": "mobile-menu",
-          "observation": "打开并关闭导航，手机使用竖向步骤。点击查看断言后目标获得焦点，距顶 76px。跨页到 V11-C 再返回仍为原分支，可从类型声明跳到 dep-14-8。",
+          "id": "keyboard",
+          "observation": "候选排名在 RANK-07 按右方向键进入 RANK-08，a、b 的名次与并列分数正确显示。",
           "passed": true
         }
       ]
@@ -129,49 +124,54 @@
         "height": 768
       },
       "theme": "dark",
-      "page": "history、14~e-dependencies-14--dep-14-0、17",
+      "page": "原专题冷启动",
       "checks": [
         {
+          "id": "responsive",
+          "observation": "在保持原本机预览进程的情况下收拢图引擎脚本。独立标签依次载入 14、10、11、13、15、14，均完成专题图与文件图。",
+          "passed": true
+        }
+      ]
+    },
+    {
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "theme": "light/dark",
+      "page": "全部 30 种情境，原图和回执",
+      "checks": [
+        {
+          "id": "mobile-menu",
+          "observation": "菜单可开关。手机选择器逐组切换，使用步骤旁的看证据和返回所选步骤，未出现页面或表格横向越界。",
+          "passed": true
+        },
+        {
           "id": "search-chinese",
-          "observation": "键入比较池，首项为比较池里有 31 条记录的情境。",
+          "observation": "从中文查找情境入口检索 V11-C，回车打开测试页签。窄屏再次核实只命中 1 个对应情境。",
           "passed": true
         },
         {
-          "id": "keyboard",
-          "observation": "按 / 打开全局搜索，输入 dep-14-0 并回车打开原导入证据，锚点距顶 82px。",
+          "id": "deep-link",
+          "observation": "互换来源中断与写入成功，刷新保留对照与原图页签，后退恢复 bridge。显式同步 KR-06 从步骤跳到第 214–227 行，测试页签刷新后保留 repair 与 split。",
           "passed": true
         },
         {
-          "id": "copy-locator",
-          "observation": "点击导入依据的复制定位，页面提示已复制源码定位。",
+          "id": "evidence",
+          "observation": "V11-C 实验和 PR-04 原图均能返回。最终顶栏返回入口与回执锚点分别在约 16px 和 76px，原图的 PR-04 在步骤清单可见。",
           "passed": true
         },
         {
-          "id": "diagram-read-fit",
-          "observation": "专题 17 首张业务图放大、全图、阅读依次为 120%、100%、100%。",
-          "passed": true
-        },
-        {
-          "id": "history",
-          "observation": "核验与边界显示产品基线 84fa5b4、历史原件未核验、风险与证据适用范围。",
-          "passed": true
-        },
-        {
-          "id": "stale-status",
-          "observation": "未将未核验历史记录混入运行证据。自动化测试将 V11 副本设为过期时，场景不再附加已核验的观察。未更改产品与原回执。",
-          "passed": true
-        },
-        {
-          "id": "none-status",
-          "observation": "专题 17 的动态导入第 103 行标为按需导入，明确没有对应业务断言。",
+          "id": "responsive",
+          "observation": "手机两种主题的 30 个情境均与桌面推荐对照的分歧、停止、返回、断言行段及证据类别相符。未见长错误码或代码块撑宽页面。",
           "passed": true
         }
       ]
     }
   ],
   "limitations": [
-    "同一内嵌浏览器的多种宽度，未在实体手机或其他浏览器内核复测。",
-    "全图统计按 905px 画布和原正交线段内部相交算法。手机全图为缩略图，不承诺相同交叉数。",
-    "未执行真实写入或模型调用。各受控实验分别复验，未把不同夹具合并。旧台账 11 份原件仍缺失。"
+    "同一内嵌浏览器的多档视口，未测试实体手机或其他内核。",
+    "未重新执行产品测试或修改产品状态，已存回执只支持其中指定的观察。11 份历史原件仍未核验。",
+    "原预览曾发生间歇性动态资源加载失败。合并同批脚本后复测成功，不能推断所有服务环境的并发行为。"
   ]
 }

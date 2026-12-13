@@ -8,6 +8,78 @@
       "excerpt": "      await expect(run(command)).rejects.toMatchObject({\n        name: 'DivergenceError',\n        details: { entryIds: [id], fileOpsCompleted: 1, reconcileVia: 'KnowledgeSyncService.sync' },\n      } satisfies Partial<DivergenceError>);\n      expect(events).toEqual([]);\n      env.runtime.sqlite.exec('DROP TRIGGER reject_command');\n      await env.sync();\n      expect(await env.repo.findById(id)).toMatchObject(expected[command]);",
       "relation": "indirect"
     },
+    "create": {
+      "path": "src/service/knowledge/KnowledgeService.ts",
+      "symbol": "KnowledgeService",
+      "start": 214,
+      "end": 223,
+      "excerpt": "      const persisted = await commitKnowledgeWrite({\n        entry,\n        fileStore: this._fileWriter,\n        operation: 'knowledge.create',\n        commit: () => this.repository.create(entry),\n        fileFailureMessage: `Knowledge file persist failed for \"${entry.title}\" — aborting create (file-first source of truth; see fileWriter error log)`,\n        dbFailureMessage:\n          'Knowledge file persisted but DB insert failed — run knowledge sync to rebuild DB truth',\n      });\n      const saved = requireLegacyWriteReadback(persisted, 'id');"
+    },
+    "startFile": {
+      "path": "src/service/knowledge/commitKnowledgeWrite.ts",
+      "symbol": "commitKnowledgeWrite",
+      "start": 42,
+      "end": 48,
+      "excerpt": "  let fileOpsCompleted = 0;\n  try {\n    const fileResult = fileStore[fileOperation](entry);\n    if (fileResult === null) {\n      throw new Error('Knowledge file store returned null');\n    }\n    if (fileResult === false) {"
+    },
+    "submit": {
+      "path": "src/service/knowledge/commitKnowledgeWrite.ts",
+      "symbol": "commitKnowledgeWrite",
+      "start": 68,
+      "end": 77,
+      "excerpt": "  try {\n    const saved = await commit();\n    // 更新使用 repository 写后读回；删除回调在确认受影响行/已不存在后返回 id 凭据。\n    // 不在协调层重复读取 DB；更新遇到并发删除而返回 null 也属于分歧。\n    if (saved?.id !== entry.id) {\n      throw new Error(\n        `KNOWLEDGE_WRITE_READBACK_MISMATCH: expected=${entry.id}, actual=${saved?.id ?? 'missing'}`\n      );\n    }\n    return saved;"
+    },
+    "abort": {
+      "path": "src/service/knowledge/commitKnowledgeWrite.ts",
+      "symbol": "commitKnowledgeWrite",
+      "start": 78,
+      "end": 91,
+      "excerpt": "  } catch (error) {\n    const details = {\n      code: CORE_DIAGNOSTIC_CODES.knowledgeFileDbDivergence,\n      entryIds: [entry.id],\n      fileOpsCompleted,\n      operation,\n      reconcileVia,\n      sqliteBusy: isSqliteBusyError(error),\n    };\n    logger.error('Knowledge mutation left file/DB divergence', {\n      ...details,\n      error: error instanceof Error ? error.message : String(error),\n    });\n    throw new DivergenceError(dbFailureMessage, details, { cause: error });"
+    },
+    "noCommit": {
+      "path": "src/service/knowledge/commitKnowledgeWrite.ts",
+      "symbol": "commitKnowledgeWrite",
+      "start": 58,
+      "end": 65,
+      "excerpt": "  } catch (error) {\n    logger.error('Knowledge mutation aborted before DB commit: file persistence failed', {\n      entryId: entry.id,\n      operation,\n      fileOperation,\n      error: error instanceof Error ? error.message : String(error),\n    });\n    throw new FileWriteError(fileFailureMessage, { cause: error });"
+    },
+    "parse": {
+      "path": "src/service/knowledge/KnowledgeSyncService.ts",
+      "symbol": "KnowledgeSyncService",
+      "start": 183,
+      "end": 196,
+      "excerpt": "    for (const { absPath, relPath } of mdFiles) {\n      try {\n        const content = fs.readFileSync(absPath, 'utf8');\n        const parsed = parseKnowledgeMarkdown(content, relPath) as Record<string, unknown>;\n\n        if (!parsed.id) {\n          this.logger.warn(`KnowledgeSyncService: skip file without id — ${relPath}`);\n          report.skipped++;\n          continue;\n        }\n\n        syncedIds.add(parsed.id as string);\n\n        // ── 检测手动编辑 ──"
+    },
+    "upsert": {
+      "path": "src/service/knowledge/KnowledgeSyncService.ts",
+      "symbol": "KnowledgeSyncService",
+      "start": 214,
+      "end": 227,
+      "excerpt": "        // ── upsert ──\n        if (!dryRun) {\n          const existed = repo.entryExists(parsed.id as string);\n          const row = this._buildDbRow(parsed, relPath, content);\n          upsertStmt?.run(...Object.values(row));\n\n          if (existed) {\n            report.updated++;\n          } else {\n            report.created++;\n          }\n        }\n\n        report.synced++;"
+    },
+    "maintenance": {
+      "path": "src/service/knowledge/KnowledgeSyncService.ts",
+      "symbol": "KnowledgeSyncService",
+      "start": 104,
+      "end": 120,
+      "excerpt": "  ): Promise<SyncAllReport> {\n    // 1. .md → DB 同步\n    const syncReport = this.sync(db, opts);\n\n    const report: SyncAllReport = {\n      ...syncReport,\n      vectorMaintenanceStatus: opts.dryRun ? 'skipped-dry-run' : 'not-configured',\n    };\n\n    // KnowledgeSyncService writes through a raw repository adapter, so it\n    // cannot rely on KnowledgeService lifecycle events. The canonical async\n    // entrypoint therefore exposes one awaited authoritative maintenance\n    // boundary after all direct writes/deprecations have completed.\n    if (!opts.dryRun && this.#vectorMaintenance) {\n      report.vectorMaintenanceReport = await this.#vectorMaintenance.reconcileAuthoritativeCorpus();\n      report.vectorMaintenanceStatus = 'completed';\n    } else if ("
+    },
+    "successAssertion": {
+      "path": "test/KnowledgeServicePersistence.test.ts",
+      "symbol": "commits durable truth that survives synchronization",
+      "start": 131,
+      "end": 137,
+      "excerpt": "    it('commits durable truth that survives synchronization', async () => {\n      await run(command);\n      const saved = await env.repo.findById(id);\n      expect(saved).toMatchObject(expected[command]);\n      await env.sync();\n      expect(await env.repo.findById(id)).toMatchObject(expected[command]);\n    });",
+      "relation": "indirect"
+    },
+    "assert-successAssertion": {
+      "path": "test/KnowledgeServicePersistence.test.ts",
+      "symbol": "commits durable truth that survives synchronization",
+      "start": 131,
+      "end": 137,
+      "excerpt": "    it('commits durable truth that survives synchronization', async () => {\n      await run(command);\n      const saved = await env.repo.findById(id);\n      expect(saved).toMatchObject(expected[command]);\n      await env.sync();\n      expect(await env.repo.findById(id)).toMatchObject(expected[command]);\n    });",
+      "relation": "indirect"
+    },
     "KW-01": {
       "path": "src/service/knowledge/KnowledgeService.ts",
       "symbol": "KnowledgeService",
@@ -110,6 +182,106 @@
       "start": 411,
       "end": 417,
       "excerpt": "    expect(observed).toEqual({\n      windows: [4, 8, 10],\n      returned: 0,\n      orphans: 10,\n      limit: true,\n      rounds: 2,\n    });",
+      "relation": "indirect"
+    },
+    "dense": {
+      "path": "src/service/search/KnowledgeRetrieval.ts",
+      "symbol": "KnowledgeTruthProjector",
+      "start": 279,
+      "end": 287,
+      "excerpt": "      const evidence = evidenceByRecipe.get(recipeId) ?? {\n        denseCount: 0,\n        regions: [],\n        sparseCount: 0,\n      };\n      evidence.denseCount++;\n      if (!evidence.dense || index + 1 < evidence.dense.rank) {\n        evidence.dense = { rank: index + 1, score: candidate.score };\n      }"
+    },
+    "unique": {
+      "path": "src/service/search/KnowledgeRetrieval.ts",
+      "symbol": "KnowledgeTruthProjector",
+      "start": 309,
+      "end": 322,
+      "excerpt": "      const evidence = evidenceByRecipe.get(recipeId) ?? {\n        denseCount: 0,\n        regions: [],\n        sparseCount: 0,\n      };\n      evidence.sparseCount++;\n      if (!evidence.sparse || index + 1 < evidence.sparse.rank) {\n        evidence.sparse = { rank: index + 1, score: candidate.score };\n      }\n      evidenceByRecipe.set(recipeId, evidence);\n    });\n\n    const ids = [...evidenceByRecipe.keys()];\n    const rows = await this.#truth.findByIds(ids);"
+    },
+    "lookup": {
+      "path": "src/service/search/KnowledgeRetrieval.ts",
+      "symbol": "KnowledgeTruthProjector",
+      "start": 321,
+      "end": 325,
+      "excerpt": "    const ids = [...evidenceByRecipe.keys()];\n    const rows = await this.#truth.findByIds(ids);\n    const rowsById = new Map(rows.map((row) => [row.id, row]));\n    let filteredOrphanCount = 0;\n    let filteredDeprecatedCount = 0;"
+    },
+    "lifecycle": {
+      "path": "src/service/search/KnowledgeRetrieval.ts",
+      "symbol": "KnowledgeTruthProjector",
+      "start": 335,
+      "end": 352,
+      "excerpt": "    for (const id of ids) {\n      const recipe = rowsById.get(id);\n      if (!recipe) {\n        filteredOrphanCount++;\n        continue;\n      }\n      if (String(recipe.lifecycle ?? recipe.status ?? '').toLowerCase() === 'deprecated') {\n        filteredDeprecatedCount++;\n        continue;\n      }\n      if (!this.#matchesFilter(recipe, input.filter)) {\n        filteredMetadataCount++;\n        continue;\n      }\n      const evidence = evidenceByRecipe.get(id)!;\n      aggregatedRegionCount +=\n        Math.max(0, evidence.denseCount - 1) + Math.max(0, evidence.sparseCount - 1);\n      live.push({ evidence, id, recipe });"
+    },
+    "rerank": {
+      "path": "src/service/search/KnowledgeRetrieval.ts",
+      "symbol": "assignAuthoritativeRanks",
+      "start": 415,
+      "end": 423,
+      "excerpt": "  return new Map(\n    live\n      .filter((item) => item.evidence[lane] !== undefined)\n      .sort(\n        (left, right) =>\n          left.evidence[lane]!.rank - right.evidence[lane]!.rank || left.id.localeCompare(right.id)\n      )\n      .map((item, index) => [item.id, index + 1])\n  );"
+    },
+    "weights": {
+      "path": "src/service/search/KnowledgeRetrieval.ts",
+      "symbol": "KnowledgeTruthProjector",
+      "start": 355,
+      "end": 362,
+      "excerpt": "    const denseRanks = assignAuthoritativeRanks(live, 'dense');\n    const sparseRanks = assignAuthoritativeRanks(live, 'sparse');\n    for (const { evidence, id, recipe } of live) {\n      const denseRank = denseRanks.get(id);\n      const sparseRank = sparseRanks.get(id);\n      const denseContribution = denseRank ? alpha / (rrfK + denseRank) : 0;\n      const sparseContribution = sparseRank ? (1 - alpha) / (rrfK + sparseRank) : 0;\n      const total = denseContribution + sparseContribution;"
+    },
+    "order": {
+      "path": "src/service/search/KnowledgeRetrieval.ts",
+      "symbol": "KnowledgeTruthProjector",
+      "start": 383,
+      "end": 393,
+      "excerpt": "    candidates.sort(\n      (left, right) =>\n        right.rrfContribution.total - left.rrfContribution.total ||\n        left.recipeId.localeCompare(right.recipeId)\n    );\n    return {\n      aggregatedRegionCount,\n      candidates,\n      filteredDeprecatedCount,\n      filteredOrphanCount,\n      filteredMetadataCount,"
+    },
+    "limits": {
+      "path": "src/service/search/KnowledgeRetrieval.ts",
+      "symbol": "KnowledgeRetrievalPolicy",
+      "start": 457,
+      "end": 464,
+      "excerpt": "    const session = await this.#retriever.prepare(request);\n    const configuredBudget = Math.max(1, Math.floor(request.candidateBudget ?? this.#maxBudget));\n    const knownBudget =\n      session.knownIndexSize && session.knownIndexSize > 0\n        ? Math.min(configuredBudget, session.knownIndexSize)\n        : configuredBudget;\n    let window = Math.min(knownBudget, Math.max(this.#initialWindow, topK * 4));\n    let refillRounds = 0;"
+    },
+    "collect": {
+      "path": "src/service/search/KnowledgeRetrieval.ts",
+      "symbol": "KnowledgeRetrievalPolicy",
+      "start": 480,
+      "end": 490,
+      "excerpt": "    while (true) {\n      request.signal?.throwIfAborted();\n      finalBatch = await session.collect(window);\n      try {\n        finalProjection = await this.#projector.project({\n          alpha: request.alpha,\n          dense: finalBatch.dense,\n          filter: request.filter,\n          rrfK: this.#rrfK,\n          sparse: finalBatch.sparse,\n        });"
+    },
+    "badTruth": {
+      "path": "src/service/search/KnowledgeRetrieval.ts",
+      "symbol": "KnowledgeRetrievalPolicy",
+      "start": 491,
+      "end": 505,
+      "excerpt": "      } catch (error) {\n        finalBatch = {\n          ...finalBatch,\n          denseExhausted: true,\n          fallbackReason: `knowledge-truth-failed:${readErrorMessage(error)}`,\n          sparseExhausted: true,\n        };\n        finalProjection = {\n          aggregatedRegionCount: 0,\n          candidates: [],\n          filteredDeprecatedCount: 0,\n          filteredMetadataCount: 0,\n          filteredOrphanCount: 0,\n        };\n      }"
+    },
+    "expand": {
+      "path": "src/service/search/KnowledgeRetrieval.ts",
+      "symbol": "KnowledgeRetrievalPolicy",
+      "start": 506,
+      "end": 525,
+      "excerpt": "      const exhausted =\n        (finalBatch.denseExhausted && finalBatch.sparseExhausted) ||\n        (session.knownIndexSize !== undefined && window >= session.knownIndexSize);\n      rankingStable = hasStableTopKRanking({\n        alpha: request.alpha ?? 0.5,\n        candidates: finalProjection.candidates,\n        denseExhausted: finalBatch.denseExhausted,\n        rrfK: this.#rrfK,\n        sparseExhausted: finalBatch.sparseExhausted,\n        topK,\n      });\n      if (rankingStable || exhausted || window >= knownBudget) {\n        break;\n      }\n      const nextWindow = Math.min(knownBudget, window * 2);\n      if (nextWindow === window) {\n        break;\n      }\n      window = nextWindow;\n      refillRounds++;"
+    },
+    "truncated": {
+      "path": "src/service/search/KnowledgeRetrieval.ts",
+      "symbol": "KnowledgeRetrievalPolicy",
+      "start": 531,
+      "end": 555,
+      "excerpt": "    const candidateBudgetReached =\n      window >= configuredBudget &&\n      !rankingStable &&\n      !(session.knownIndexSize !== undefined && session.knownIndexSize <= configuredBudget) &&\n      !(finalBatch.denseExhausted && finalBatch.sparseExhausted);\n    const diagnostics: KnowledgeRetrievalDiagnostics = {\n      aggregatedRegionCount: finalProjection.aggregatedRegionCount,\n      candidateBudgetReached,\n      candidateWindow: window,\n      exhausted,\n      ...(candidateBudgetReached\n        ? { fallbackReason: 'candidate-budget-exhausted' }\n        : finalBatch.fallbackReason\n          ? { fallbackReason: finalBatch.fallbackReason }\n          : {}),\n      filteredDeprecatedCount: finalProjection.filteredDeprecatedCount,\n      filteredMetadataCount: finalProjection.filteredMetadataCount,\n      filteredOrphanCount: finalProjection.filteredOrphanCount,\n      refillRounds,\n    };\n    const candidates = finalProjection.candidates.slice(0, topK).map((candidate) => ({\n      ...candidate,\n      diagnostics,\n      ...(diagnostics.fallbackReason ? { fallbackReason: diagnostics.fallbackReason } : {}),\n    }));"
+    },
+    "rankTest": {
+      "path": "alembic-core-architecture-atlas/probes/decision-paths.test.ts",
+      "symbol": "reassigns ranks after duplicate regions, missing rows and deprecated entries",
+      "start": 373,
+      "end": 383,
+      "excerpt": "    expect(observed).toEqual({\n      order: ['a', 'b'],\n      ranks: [\n        [1, 2],\n        [2, 1],\n      ],\n      orphan: 1,\n      retired: 1,\n      aggregated: 1,\n    });\n    expect(answer.candidates[0].rrfContribution.total).toBeCloseTo(0.5 / 61 + 0.5 / 62, 12);",
+      "relation": "indirect"
+    },
+    "assert-rankTest": {
+      "path": "alembic-core-architecture-atlas/probes/decision-paths.test.ts",
+      "symbol": "reassigns ranks after duplicate regions, missing rows and deprecated entries",
+      "start": 373,
+      "end": 383,
+      "excerpt": "    expect(observed).toEqual({\n      order: ['a', 'b'],\n      ranks: [\n        [1, 2],\n        [2, 1],\n      ],\n      orphan: 1,\n      retired: 1,\n      aggregated: 1,\n    });\n    expect(answer.candidates[0].rrfContribution.total).toBeCloseTo(0.5 / 61 + 0.5 / 62, 12);",
       "relation": "indirect"
     },
     "RANK-01": {
@@ -215,6 +387,55 @@
       "end": 801,
       "excerpt": "      .from(knowledgeEntries)\n      .where(\n        and(\n          or(\n            eq(knowledgeEntries.kind, 'rule'),\n            eq(knowledgeEntries.knowledgeType, 'boundary-constraint')\n          ),\n          inArray(knowledgeEntries.lifecycle, lifecycles as string[])\n        )\n      )"
     },
+    "chooseReader": {
+      "path": "src/service/guard/GuardCheckEngine.ts",
+      "symbol": "GuardCheckEngine",
+      "start": 625,
+      "end": 634,
+      "excerpt": "    options: GuardCheckEngineOptions = {}\n  ) {\n    this.db = unwrapRawDb<DatabaseLike>(db as DatabaseLike);\n    this.#knowledgeRepo =\n      options.knowledgeRepo ??\n      (this.db\n        ? new RawDbGuardAdapter(this.db)\n        : new RawDbGuardAdapter({\n            prepare: () => ({ run: () => undefined, get: () => ({}), all: () => [] }),\n          } as unknown as DatabaseLike));"
+    },
+    "selectRaw": {
+      "path": "src/repository/search/SearchRepoAdapter.ts",
+      "symbol": "RawDbGuardAdapter.findGuardRulesSync",
+      "start": 206,
+      "end": 213,
+      "excerpt": "  findGuardRulesSync(lifecycles: readonly string[]) {\n    const placeholders = lifecycles.map(() => '?').join(',');\n    return prepareCached<SearchStatement>(\n      this.#db,\n      `SELECT id, title, description, language, scope, constraints, lifecycle\n         FROM knowledge_entries WHERE kind = 'rule' AND lifecycle IN (${placeholders})`\n    ).all(...lifecycles);\n  }"
+    },
+    "getRows": {
+      "path": "src/service/guard/GuardCheckEngine.ts",
+      "symbol": "GuardCheckEngine.getRules",
+      "start": 716,
+      "end": 724,
+      "excerpt": "        let rows: Record<string, unknown>[] = [];\n        try {\n          rows = this.#knowledgeRepo.findGuardRulesSync(GUARD_LIFECYCLES) as Record<\n            string,\n            unknown\n          >[];\n        } catch {\n          /* table may not exist */\n        }"
+    },
+    "decode": {
+      "path": "src/service/guard/GuardCheckEngine.ts",
+      "symbol": "GuardCheckEngine.getRules",
+      "start": 729,
+      "end": 736,
+      "excerpt": "        for (const r of rows) {\n          let guards: Record<string, unknown>[] = [];\n          try {\n            const constraints = JSON.parse((r.constraints as string) || '{}');\n            guards = constraints.guards || [];\n          } catch {\n            /* ignore */\n          }"
+    },
+    "severity": {
+      "path": "src/service/guard/GuardCheckEngine.ts",
+      "symbol": "GuardCheckEngine.getRules",
+      "start": 754,
+      "end": 764,
+      "excerpt": "            const lang = r.language as string | undefined;\n            const isDecaying = (r as Record<string, unknown>).lifecycle === 'decaying';\n            const rawSeverity = (g.severity || 'warning') as string;\n            const base = {\n              id: (g.id || r.id) as string,\n              name: (g.name || r.title) as string,\n              message: (g.message || r.description || r.title) as string,\n              languages: lang ? [lang, LanguageService.toGuardLangId(lang)] : [],\n              severity: isDecaying && rawSeverity === 'error' ? 'warning' : rawSeverity,\n              dimension: (r.scope || 'file') as string,\n              source: 'database',"
+    },
+    "badRegex": {
+      "path": "src/service/guard/GuardCheckEngine.ts",
+      "symbol": "GuardCheckEngine",
+      "start": 911,
+      "end": 931,
+      "excerpt": "      let re: RegExp;\n      try {\n        re = compilePattern(rule.pattern);\n      } catch {\n        this.logger.debug(`Invalid regex in rule ${rule.id}: ${rule.pattern}`);\n        this._uncertaintyCollector.recordSkip(\n          'regex',\n          'invalid_regex',\n          `Rule ${rule.id}: pattern \"${rule.pattern}\" failed to compile`,\n          { ruleId: rule.id || rule.name }\n        );\n        this._uncertaintyCollector.addUncertain(\n          rule.id || rule.name,\n          rule.message,\n          'regex',\n          'invalid_regex',\n          `Pattern compilation failed: ${rule.pattern}`\n        );\n        continue;\n      }\n"
+    },
+    "G3-E4": {
+      "path": "src/service/guard/UncertaintyCollector.ts",
+      "symbol": "UncertaintyCollector",
+      "start": 137,
+      "end": 137,
+      "excerpt": "uncertainResults: [...this.#uncertainResults],"
+    },
     "RULE-01": {
       "path": "src/service/guard/GuardCheckEngine.ts",
       "symbol": "GuardCheckEngine",
@@ -278,13 +499,6 @@
       "start": 927,
       "end": 927,
       "excerpt": "`Pattern compilation failed: ${rule.pattern}`"
-    },
-    "G3-E4": {
-      "path": "src/service/guard/UncertaintyCollector.ts",
-      "symbol": "UncertaintyCollector",
-      "start": 137,
-      "end": 137,
-      "excerpt": "uncertainResults: [...this.#uncertainResults],"
     }
   },
   "14": {
@@ -333,12 +547,105 @@
       "excerpt": "    expect(result.executed.map((e) => e.id)).not.toContain('ep-merge-empty');\n    expect(result.rejected.map((r) => r.id)).toContain('ep-merge-empty');\n    expect(proposalRepo.findById('ep-merge-empty')?.status).toBe('rejected');\n    // recipe 回落 active（内容未变更）\n    expect((await knowledgeRepo.findById(recipe.id))?.lifecycle).toBe('active');",
       "relation": "indirect"
     },
-    "PR-01": {
+    "refusedTest": {
+      "path": "alembic-core-architecture-atlas/probes/decision-paths.test.ts",
+      "symbol": "records executed for a failed ordinary content write while the old clause survives",
+      "start": 274,
+      "end": 304,
+      "excerpt": "      const entry = await env.seed(seed(id));\n      const proposal = submit(env, id);\n      const persist = env.writer.persist.bind(env.writer);\n      let refused = 0;\n      const fault = vi.spyOn(env.writer, 'persist').mockImplementation((item) => {\n        if (item.doClause === 'Use precisely five seconds.') {\n          refused++;\n          return null;\n        }\n        return persist(item);\n      });\n      const report = await executor.executeOne(proposal.id);\n      fault.mockRestore();\n      const saved = await env.repo.findById(id);\n      const text = readFileSync(join(env.root, saved!.sourceFile!), 'utf8');\n      const observed = {\n        refused,\n        executed: report.executed.length,\n        decision: proposals.findById(proposal.id)?.status,\n        actualState: saved?.lifecycle,\n        dbKeptOld: saved?.doClause === entry.doClause,\n        fileKeptOld: text.includes(entry.doClause) && !text.includes('Use precisely five seconds.'),\n      };\n      expect(observed).toEqual({\n        refused: 1,\n        executed: 1,\n        decision: 'executed',\n        actualState: 'active',\n        dbKeptOld: true,\n        fileKeptOld: true,\n      });",
+      "relation": "indirect"
+    },
+    "applyGate": {
       "path": "src/service/sustain/ProposalExecutor.ts",
       "symbol": "ProposalExecutor",
-      "start": 468,
-      "end": 468,
-      "excerpt": "targetState: 'evolving',"
+      "start": 466,
+      "end": 475,
+      "excerpt": "    const evolveResult = await this.#lifecycle.transition({\n      recipeId: proposal.targetRecipeId,\n      targetState: 'evolving',\n      trigger: 'proposal-attach',\n      proposalId: proposal.id,\n      operatorId: 'system',\n    });\n\n    if (!evolveResult.success) {\n      this.#repo.markRejected(proposal.id, `transition failed: ${evolveResult.error}`);"
+    },
+    "applyResult": {
+      "path": "src/service/sustain/ProposalExecutor.ts",
+      "symbol": "ProposalExecutor",
+      "start": 485,
+      "end": 497,
+      "excerpt": "      const patchResult = await this.#tryApplyPatch(\n        proposal,\n        proposal.source === 'consolidation' ? 'merge' : 'agent-suggestion'\n      );\n      const nextState = patchResult?.success ? 'staging' : 'active';\n\n      const nextResult = await this.#lifecycle.transition({\n        recipeId: proposal.targetRecipeId,\n        targetState: nextState,\n        trigger: 'content-patch-complete',\n        proposalId: proposal.id,\n        operatorId: 'system',\n      });"
+    },
+    "trap": {
+      "path": "src/service/sustain/ProposalExecutor.ts",
+      "symbol": "ProposalExecutor",
+      "start": 769,
+      "end": 776,
+      "excerpt": "    try {\n      return await this.#contentPatcher.applyProposal(proposal, patchSource);\n    } catch (err: unknown) {\n      this.#logger.warn(\n        `[ProposalExecutor] ContentPatcher failed for proposal ${proposal.id}: ${err instanceof Error ? err.message : String(err)}`\n      );\n      return null;\n    }"
+    },
+    "applyWrite": {
+      "path": "src/service/knowledge/persistKnowledgeUpdate.ts",
+      "symbol": "persistKnowledgeUpdate",
+      "start": 36,
+      "end": 48,
+      "excerpt": "  const prospective = KnowledgeEntry.fromJSON({\n    ...current.toJSON(),\n    ...updates,\n    id: current.id,\n    createdAt: current.createdAt,\n    updatedAt: unixNow(),\n  });\n  await commitKnowledgeWrite({\n    entry: prospective,\n    fileStore,\n    operation,\n    commit: () => repository.update(entryId, prospective),\n  });"
+    },
+    "endPatched": {
+      "path": "src/service/sustain/ProposalExecutor.ts",
+      "symbol": "ProposalExecutor",
+      "start": 512,
+      "end": 519,
+      "excerpt": "      if (patchResult?.success) {\n        // 真实补丁已应用 → 正常 executed\n        this.#repo.markExecuted(proposal.id, `patched=[${patchResult.fieldsPatched.join(',')}]`);\n        result.executed.push({\n          id: proposal.id,\n          type: proposal.type,\n          targetRecipeId: proposal.targetRecipeId,\n        });"
+    },
+    "sourceWrite": {
+      "path": "src/service/sustain/ContentPatcher.ts",
+      "symbol": "ContentPatcher",
+      "start": 464,
+      "end": 475,
+      "excerpt": "    const now = Date.now();\n    this.#sourceRefRepo.deleteByRecipeId(recipe.id);\n    for (const sourcePath of newPaths) {\n      const contentFp = this.#sourceRefFingerprint(sourcePath);\n      this.#sourceRefRepo.upsert({\n        recipeId: recipe.id,\n        sourcePath,\n        status: 'active',\n        verifiedAt: now,\n        ...(contentFp ? { contentFp } : {}),\n      });\n    }"
+    },
+    "sourceClear": {
+      "path": "src/service/sustain/ContentPatcher.ts",
+      "symbol": "ContentPatcher",
+      "start": 462,
+      "end": 466,
+      "excerpt": "    // 同步 sourceRefs 到 recipe_source_refs 表(P-B:带 region 指纹落锚,\n    // 让刚更新的知识立即可被漂移检测覆盖)。\n    const now = Date.now();\n    this.#sourceRefRepo.deleteByRecipeId(recipe.id);\n    for (const sourcePath of newPaths) {"
+    },
+    "evolve": {
+      "path": "src/service/sustain/LifecycleStateMachine.ts",
+      "symbol": "LifecycleStateMachine",
+      "start": 194,
+      "end": 208,
+      "excerpt": "    if (targetState === 'active') {\n      delete stats.evolvingStartedAt;\n      delete stats.evolvingProposalId;\n      delete stats.decayStartedAt;\n    }\n    if (targetState === 'deprecated') {\n      stats.deprecatedAt = now;\n    }\n    await persistKnowledgeUpdate(\n      this.#knowledgeRepo,\n      this.#fileStore,\n      recipeId,\n      { lifecycle: targetState, stats },\n      'lifecycle-transition'\n    );"
+    },
+    "scan": {
+      "path": "src/service/sustain/StagingManager.ts",
+      "symbol": "StagingManager.checkAndPromote",
+      "start": 140,
+      "end": 150,
+      "excerpt": "  async checkAndPromote(cap?: number): Promise<StagingCheckResult> {\n    const now = Date.now();\n    const result: StagingCheckResult = { promoted: [], rolledBack: [], waiting: [] };\n\n    // 透传 cap 给仓储查询：undefined → 无界；数值 → 最旧优先 + LIMIT，capped 路径不做全表 .all()。\n    const entries = await this.#knowledgeRepo.findAllByLifecycles(['staging'], cap);\n\n    for (const e of entries) {\n      const deadline = e.stagingDeadline || 0;\n\n      const reviewOutcomeRaw = this.#knowledgeRepo.getStagingReviewSync(e.id)?.outcome;"
+    },
+    "review": {
+      "path": "src/service/sustain/StagingManager.ts",
+      "symbol": "StagingManager",
+      "start": 176,
+      "end": 196,
+      "excerpt": "      // 复核期晋级门（2026-07-06）：复核结论 fail 的到期条目回滚 pending 而非晋级；\n      // pass/缺失走现状（向后兼容——复核缺席不阻断既有 grace 晋级语义）。\n      if (entry.reviewOutcome === 'fail') {\n        const review = this.#knowledgeRepo.getStagingReviewSync(e.id);\n        const rolled = await this.rollback(\n          e.id,\n          `staging review failed${review?.notes ? `: ${review.notes}` : ''}`\n        );\n        if (rolled) {\n          result.rolledBack.push(entry);\n          continue;\n        }\n      }\n\n      const promoted = await this.#promote(entry);\n      if (promoted) {\n        result.promoted.push(entry);\n      } else {\n        result.waiting.push(entry);\n      }\n    }"
+    },
+    "promote": {
+      "path": "src/service/sustain/StagingManager.ts",
+      "symbol": "StagingManager",
+      "start": 348,
+      "end": 362,
+      "excerpt": "    const transition = await this.#lifecycle.transition({\n      recipeId: entry.id,\n      targetState: 'active',\n      trigger: 'grace-period-expire',\n      evidence: {\n        reason: 'staging deadline expired and recipe is auto-approvable',\n      },\n      operatorId: 'StagingManager',\n    });\n\n    if (!transition.success) {\n      this.#logger.warn(\n        `StagingManager: failed to promote ${entry.id} — ${transition.error ?? 'unknown error'}`\n      );\n      return false;"
+    },
+    "publisher": {
+      "path": "src/service/sustain/StagingManager.ts",
+      "symbol": "StagingManager",
+      "start": 365,
+      "end": 378,
+      "excerpt": "    const nowS = unixNow();\n    await persistKnowledgeUpdate(\n      this.#knowledgeRepo,\n      this.#fileStore,\n      entry.id,\n      {\n        publishedAt: nowS,\n        publishedBy: 'StagingManager',\n        stagingDeadline: null,\n      },\n      'staging-publish-metadata'\n    );\n\n    return true;"
+    },
+    "stageTest": {
+      "path": "test/StagingManager.test.ts",
+      "symbol": "promotes only due auto-approvable staging recipes through lifecycle events",
+      "start": 73,
+      "end": 87,
+      "excerpt": "    const result = await stagingManager.checkAndPromote();\n\n    expect(result.promoted.map((entry) => entry.id)).toEqual([dueAuto.id]);\n    expect(result.waiting.map((entry) => entry.id).sort()).toEqual(\n      [dueManual.id, futureAuto.id].sort()\n    );\n\n    const promoted = await knowledgeRepo.findById(dueAuto.id);\n    const notDue = await knowledgeRepo.findById(futureAuto.id);\n    const nonAuto = await knowledgeRepo.findById(dueManual.id);\n\n    expect(promoted?.lifecycle).toBe('active');\n    expect(promoted?.publishedAt).toBeGreaterThan(0);\n    expect(promoted?.publishedBy).toBe('StagingManager');\n    expect(promoted?.stagingDeadline).toBeNull();",
+      "relation": "indirect"
     },
     "PR-02": {
       "path": "src/service/sustain/ProposalExecutor.ts",
@@ -346,6 +653,59 @@
       "start": 770,
       "end": 770,
       "excerpt": "return await this.#contentPatcher.applyProposal(proposal, patchSource);"
+    },
+    "PR-06": {
+      "path": "src/service/sustain/ProposalExecutor.ts",
+      "symbol": "ProposalExecutor",
+      "start": 537,
+      "end": 537,
+      "excerpt": "this.#repo.markExecuted(proposal.id, 'patch skipped, reverted to active');"
+    },
+    "PR-08": {
+      "path": "src/service/sustain/ProposalExecutor.ts",
+      "symbol": "ProposalExecutor",
+      "start": 525,
+      "end": 525,
+      "excerpt": "'no applicable merge patch (empty/unstructured suggestedChanges)'"
+    },
+    "assert-refusedTest": {
+      "path": "alembic-core-architecture-atlas/probes/decision-paths.test.ts",
+      "symbol": "records executed for a failed ordinary content write while the old clause survives",
+      "start": 274,
+      "end": 304,
+      "excerpt": "      const entry = await env.seed(seed(id));\n      const proposal = submit(env, id);\n      const persist = env.writer.persist.bind(env.writer);\n      let refused = 0;\n      const fault = vi.spyOn(env.writer, 'persist').mockImplementation((item) => {\n        if (item.doClause === 'Use precisely five seconds.') {\n          refused++;\n          return null;\n        }\n        return persist(item);\n      });\n      const report = await executor.executeOne(proposal.id);\n      fault.mockRestore();\n      const saved = await env.repo.findById(id);\n      const text = readFileSync(join(env.root, saved!.sourceFile!), 'utf8');\n      const observed = {\n        refused,\n        executed: report.executed.length,\n        decision: proposals.findById(proposal.id)?.status,\n        actualState: saved?.lifecycle,\n        dbKeptOld: saved?.doClause === entry.doClause,\n        fileKeptOld: text.includes(entry.doClause) && !text.includes('Use precisely five seconds.'),\n      };\n      expect(observed).toEqual({\n        refused: 1,\n        executed: 1,\n        decision: 'executed',\n        actualState: 'active',\n        dbKeptOld: true,\n        fileKeptOld: true,\n      });",
+      "relation": "indirect"
+    },
+    "assert-patchTest": {
+      "path": "test/KnowledgeProductizationLifecycle.test.ts",
+      "symbol": "persists patched content and authoritative reasoning sources through sync and reconciliation",
+      "start": 296,
+      "end": 308,
+      "excerpt": "    expect(result.success).toBe(true);\n    await new KnowledgeSyncService(tmpDir).syncAll(connection.getDb());\n    const refreshed = (await knowledgeRepo.findById(entry.id))!;\n    expect(refreshed.content.markdown).toBe('Updated evidence-backed content');\n    expect(refreshed.reasoning).toMatchObject({\n      whyStandard: 'Preserve this reasoning',\n      sources: ['src/new.ts:1'],\n      confidence: 0.9,\n    });\n    await reconciler.reconcileRecipeSourceRefs(refreshed);\n    expect(sourceRefRepo.findByRecipeId(entry.id).map((ref) => ref.sourcePath)).toEqual([\n      'src/new.ts:1',\n    ]);",
+      "relation": "direct"
+    },
+    "assert-L3-E7": {
+      "path": "alembic-core-architecture-atlas/probes/decision-paths.test.ts",
+      "symbol": "keeps active after a rejected metadata write and the next staging pass cannot repair it",
+      "start": 256,
+      "end": 263,
+      "excerpt": "expect(observed).toEqual({\n        refused: 1,\n        state: 'active',\n        publisher: null,\n        events: 1,\n        nextPromoted: 0,\n        nextWaiting: 0,\n      });",
+      "relation": "indirect"
+    },
+    "assert-stageTest": {
+      "path": "test/StagingManager.test.ts",
+      "symbol": "promotes only due auto-approvable staging recipes through lifecycle events",
+      "start": 73,
+      "end": 87,
+      "excerpt": "    const result = await stagingManager.checkAndPromote();\n\n    expect(result.promoted.map((entry) => entry.id)).toEqual([dueAuto.id]);\n    expect(result.waiting.map((entry) => entry.id).sort()).toEqual(\n      [dueManual.id, futureAuto.id].sort()\n    );\n\n    const promoted = await knowledgeRepo.findById(dueAuto.id);\n    const notDue = await knowledgeRepo.findById(futureAuto.id);\n    const nonAuto = await knowledgeRepo.findById(dueManual.id);\n\n    expect(promoted?.lifecycle).toBe('active');\n    expect(promoted?.publishedAt).toBeGreaterThan(0);\n    expect(promoted?.publishedBy).toBe('StagingManager');\n    expect(promoted?.stagingDeadline).toBeNull();",
+      "relation": "indirect"
+    },
+    "PR-01": {
+      "path": "src/service/sustain/ProposalExecutor.ts",
+      "symbol": "ProposalExecutor",
+      "start": 468,
+      "end": 468,
+      "excerpt": "targetState: 'evolving',"
     },
     "PR-04": {
       "path": "src/service/sustain/ProposalExecutor.ts",
@@ -360,13 +720,6 @@
       "start": 489,
       "end": 489,
       "excerpt": "const nextState = patchResult?.success ? 'staging' : 'active';"
-    },
-    "PR-06": {
-      "path": "src/service/sustain/ProposalExecutor.ts",
-      "symbol": "ProposalExecutor",
-      "start": 537,
-      "end": 537,
-      "excerpt": "this.#repo.markExecuted(proposal.id, 'patch skipped, reverted to active');"
     },
     "assert-PR-04": {
       "path": "alembic-core-architecture-atlas/probes/decision-paths.test.ts",
@@ -390,14 +743,6 @@
       "end": 514,
       "excerpt": "this.#repo.markExecuted(proposal.id, `patched=[${patchResult.fieldsPatched.join(',')}]`);"
     },
-    "assert-patchTest": {
-      "path": "test/KnowledgeProductizationLifecycle.test.ts",
-      "symbol": "persists patched content and authoritative reasoning sources through sync and reconciliation",
-      "start": 296,
-      "end": 308,
-      "excerpt": "    expect(result.success).toBe(true);\n    await new KnowledgeSyncService(tmpDir).syncAll(connection.getDb());\n    const refreshed = (await knowledgeRepo.findById(entry.id))!;\n    expect(refreshed.content.markdown).toBe('Updated evidence-backed content');\n    expect(refreshed.reasoning).toMatchObject({\n      whyStandard: 'Preserve this reasoning',\n      sources: ['src/new.ts:1'],\n      confidence: 0.9,\n    });\n    await reconciler.reconcileRecipeSourceRefs(refreshed);\n    expect(sourceRefRepo.findByRecipeId(entry.id).map((ref) => ref.sourcePath)).toEqual([\n      'src/new.ts:1',\n    ]);",
-      "relation": "direct"
-    },
     "PR-07": {
       "path": "src/service/sustain/ProposalExecutor.ts",
       "symbol": "ProposalExecutor",
@@ -412,13 +757,6 @@
       "end": 340,
       "excerpt": "      const result = await patcher.applyProposal(proposal, 'agent-suggestion');\n\n      expect(result.success).toBe(false);\n      expect(result.skipped).toBe(true);\n      expect(result.skipReason).toContain('No suggestedChanges');",
       "relation": "direct"
-    },
-    "PR-08": {
-      "path": "src/service/sustain/ProposalExecutor.ts",
-      "symbol": "ProposalExecutor",
-      "start": 525,
-      "end": 525,
-      "excerpt": "'no applicable merge patch (empty/unstructured suggestedChanges)'"
     },
     "assert-mergeTest": {
       "path": "test/ProposalExecutorBounding.test.ts",
@@ -436,6 +774,170 @@
       "start": 544,
       "end": 546,
       "excerpt": "    expect(recovered.status).toBe('recovered');\n    expect(recovered.recipe.id).toBe(PREPARED.preparedRecipeId);\n    expect(create).toHaveBeenCalledTimes(1);",
+      "relation": "direct"
+    },
+    "approve": {
+      "path": "src/service/knowledge/RecipeProductionGateway.ts",
+      "symbol": "RecipeProductionGateway.persistPreparedReviewedCandidate",
+      "start": 639,
+      "end": 654,
+      "excerpt": "    if (!this.#authorizePreparedRecipe || !this.#inspectPreparedRecipe) {\n      throw new Error('STRICT_PREPARED_PERSISTENCE_AUTHORITY_UNAVAILABLE');\n    }\n    const strictPayload = assertPreparedRecipeAuthoringProjection(\n      item,\n      prepared,\n      context.reviewedProjection,\n      source\n    );\n    assertStrictPersistenceAuthorityV1({\n      prepared,\n      g1Receipt: context.g1Receipt,\n      admissionReceipt: context.admissionReceipt,\n      g2Receipt: context.g2Receipt,\n      reviewedFingerprint: context.reviewedProjection.authoredFingerprint,\n    });"
+    },
+    "allow": {
+      "path": "src/service/knowledge/RecipeProductionGateway.ts",
+      "symbol": "RecipeProductionGateway",
+      "start": 655,
+      "end": 664,
+      "excerpt": "    if (\n      !(await this.#authorizePreparedRecipe(\n        context.journalToken,\n        prepared,\n        context.reviewedProjection\n      ))\n    ) {\n      throw new Error('STRICT_PREPARED_PERSISTENCE_UNAUTHORIZED');\n    }\n    const existing = await this.#inspectPreparedRecipe(prepared);"
+    },
+    "inspectExisting": {
+      "path": "src/service/knowledge/RecipeProductionGateway.ts",
+      "symbol": "RecipeProductionGateway",
+      "start": 664,
+      "end": 672,
+      "excerpt": "    const existing = await this.#inspectPreparedRecipe(prepared);\n    if (existing) {\n      assertPreparedRecipeInspection(existing, prepared, context);\n      return {\n        status: 'recovered',\n        recipe: existing,\n        prepared,\n        strictUuidAllocations: 0,\n      };"
+    },
+    "identity": {
+      "path": "src/service/knowledge/RecipeProductionGateway.ts",
+      "symbol": "assertPreparedRecipeInspection",
+      "start": 1843,
+      "end": 1856,
+      "excerpt": "  if (\n    inspection.id !== prepared.preparedRecipeId ||\n    inspection.privateCorpusRevision !== prepared.privateCorpusRevision ||\n    inspection.preparedHash !== prepared.preparedHash ||\n    inspection.admissionId !== prepared.admissionId ||\n    inspection.g1ReceiptHash !== context.g1Receipt.receiptHash ||\n    inspection.admissionReceiptHash !== context.admissionReceipt.receiptHash ||\n    inspection.g2ReceiptHash !== context.g2Receipt.receiptHash ||\n    inspection.authoredFingerprint !== prepared.authoredFingerprint ||\n    inspection.dbHash !== prepared.expectedDbHash ||\n    inspection.fileHash !== prepared.expectedFileHash\n  ) {\n    throw new Error('STRICT_PREPARED_PERSISTENCE_DIVERGENCE');\n  }"
+    },
+    "createPrepared": {
+      "path": "src/service/knowledge/RecipeProductionGateway.ts",
+      "symbol": "RecipeProductionGateway",
+      "start": 675,
+      "end": 690,
+      "excerpt": "    const data = { id: prepared.preparedRecipeId, ...strictPayload };\n    const saved = await this.#knowledgeService.create(data, { userId: context.userId });\n    if (saved.id !== prepared.preparedRecipeId) {\n      throw new Error('STRICT_PREPARED_ID_DIVERGENCE');\n    }\n    const inspected = await this.#inspectPreparedRecipe(prepared);\n    if (!inspected) {\n      throw new Error('STRICT_PREPARED_PERSISTENCE_READBACK_MISSING');\n    }\n    assertPreparedRecipeInspection(inspected, prepared, context);\n    return {\n      status: 'created',\n      recipe: inspected,\n      prepared,\n      strictUuidAllocations: 0,\n    };"
+    },
+    "exactTest": {
+      "path": "test/StrictPreparedRecipeGateway.test.ts",
+      "symbol": "recovers an exact persist-before-consumed row without creating a duplicate",
+      "start": 511,
+      "end": 513,
+      "excerpt": "    expect(result.status).toBe('recovered');\n    expect(result.strictUuidAllocations).toBe(0);\n    expect(create).not.toHaveBeenCalled();",
+      "relation": "direct"
+    },
+    "replayedTest": {
+      "path": "test/StrictPreparedRecipeGateway.test.ts",
+      "symbol": "replays a persist-before-journal-consumed crash without a second Recipe",
+      "start": 536,
+      "end": 546,
+      "excerpt": "    await expect(\n      gateway.persistPreparedReviewedCandidate(validItem(), PREPARED, context)\n    ).rejects.toThrow('injected-after-persist-before-consumed-crash');\n    const recovered = await gateway.persistPreparedReviewedCandidate(\n      validItem(),\n      PREPARED,\n      context\n    );\n    expect(recovered.status).toBe('recovered');\n    expect(recovered.recipe.id).toBe(PREPARED.preparedRecipeId);\n    expect(create).toHaveBeenCalledTimes(1);",
+      "relation": "direct"
+    },
+    "full": {
+      "path": "src/service/production/ProductionPersistenceContracts.ts",
+      "symbol": "createPrivateCorpusRevisionCheckpointV1",
+      "start": 2335,
+      "end": 2348,
+      "excerpt": "  assertPrivateCorpusRevisionHandleV1(handle);\n  handle.assertRuntime(runtime);\n  assertPrivateCorpusRevisionExpectedContextV1(handle.initReceipt, expectedCurrentContext);\n  const checkpoint = (\n    runtime.sqlite.pragma('wal_checkpoint(FULL)') as Array<{\n      busy: number;\n      log: number;\n      checkpointed: number;\n    }>\n  )[0];\n  // SQLite 遇到旧读事务时返回 busy 而非抛错；此时主 DB 文件尚不含已提交 WAL 页，不能签发其 hash。\n  // 非 WAL 模式会返回 log=checkpointed=-1，仍保留该正常路径。\n  if (!checkpoint || checkpoint.busy !== 0 || checkpoint.log !== checkpoint.checkpointed) {\n    const code = 'PRIVATE_CORPUS_REVISION_WAL_CHECKPOINT_INCOMPLETE';"
+    },
+    "busy": {
+      "path": "src/service/production/ProductionPersistenceContracts.ts",
+      "symbol": "createPrivateCorpusRevisionCheckpointV1",
+      "start": 2347,
+      "end": 2360,
+      "excerpt": "  if (!checkpoint || checkpoint.busy !== 0 || checkpoint.log !== checkpoint.checkpointed) {\n    const code = 'PRIVATE_CORPUS_REVISION_WAL_CHECKPOINT_INCOMPLETE';\n    process.stderr.write(\n      `[Alembic] ${code} ${JSON.stringify({\n        runId: expectedCurrentContext.runId,\n        revisionId: expectedCurrentContext.revisionId,\n        busy: checkpoint?.busy ?? null,\n        logPages: checkpoint?.log ?? null,\n        checkpointedPages: checkpoint?.checkpointed ?? null,\n        nextAction: 'release active read transactions and retry checkpoint before sealing',\n      })}\\n`\n    );\n    throw new Error(code);\n  }"
+    },
+    "verifyDb": {
+      "path": "src/service/production/ProductionPersistenceContracts.ts",
+      "symbol": "createPrivateCorpusRevisionCheckpointV1",
+      "start": 2361,
+      "end": 2367,
+      "excerpt": "  if (runtime.sqlite.pragma('integrity_check', { simple: true }) !== 'ok') {\n    throw new Error('PRIVATE_CORPUS_REVISION_SQLITE_INTEGRITY_FAILED');\n  }\n  const foreignKeys = runtime.sqlite.pragma('foreign_key_check') as unknown[];\n  if (foreignKeys.length !== 0) {\n    throw new Error('PRIVATE_CORPUS_REVISION_FOREIGN_KEY_FAILED');\n  }"
+    },
+    "seal": {
+      "path": "src/service/production/ProductionPersistenceContracts.ts",
+      "symbol": "createPrivateCorpusRevisionCheckpointV1",
+      "start": 2368,
+      "end": 2377,
+      "excerpt": "  const semantic = {\n    schemaVersion: 1 as const,\n    ...expectedCurrentContext,\n    initReceiptHash: handle.initReceipt.initReceiptHash,\n    databaseHash: hashBytes(fs.readFileSync(handle.resolver.databasePath)),\n    sqliteIntegrity: 'ok' as const,\n    foreignKeyViolationCount: 0 as const,\n  };\n  return freezeDeep({ ...semantic, checkpointHash: hashCanonicalJson(semantic) });\n}"
+    },
+    "blockedTest": {
+      "path": "alembic-core-architecture-atlas/probes/persistence-recovery.test.ts",
+      "symbol": "WAL reader blocking ends only after explicit release and checkpoint retry",
+      "start": 438,
+      "end": 454,
+      "excerpt": "      expect(() => createPrivateCorpusRevisionCheckpointV1(handle, runtime, expected)).toThrow(\n        'PRIVATE_CORPUS_REVISION_WAL_CHECKPOINT_INCOMPLETE',\n      );\n      const blocked = {\n        writerRows: count(runtime.sqlite),\n        readerRows: count(reader.sqlite),\n        readerInTransaction: reader.sqlite.inTransaction,\n        receiptIssued: false,\n        passiveCheckpoint: passive,\n        databaseHash: hashBytes(fs.readFileSync(handle.resolver.databasePath)),\n      };\n      expect(blocked).toMatchObject({\n        writerRows: 2,\n        readerRows: 1,\n        readerInTransaction: true,\n        receiptIssued: false,\n      });",
+      "relation": "direct"
+    },
+    "releasedTest": {
+      "path": "alembic-core-architecture-atlas/probes/persistence-recovery.test.ts",
+      "symbol": "WAL reader blocking ends only after explicit release and checkpoint retry",
+      "start": 455,
+      "end": 474,
+      "excerpt": "      reader.sqlite.exec('ROLLBACK');\n      const receipt = createPrivateCorpusRevisionCheckpointV1(handle, runtime, expected);\n      expect(\n        validatePrivateCorpusRevisionCheckpointV1(receipt, handle.initReceipt, expected),\n      ).toEqual(receipt);\n      const recovered = {\n        writerRows: count(runtime.sqlite),\n        readerRows: count(reader.sqlite),\n        readerInTransaction: reader.sqlite.inTransaction,\n        databaseHash: receipt.databaseHash,\n        actualDatabaseHash: hashBytes(fs.readFileSync(handle.resolver.databasePath)),\n        checkpointHash: receipt.checkpointHash,\n        initReceiptHash: receipt.initReceiptHash,\n        validationPassed: true,\n        checkpointAfterRetry: checkpointState(),\n      };\n      expect(recovered.databaseHash).toBe(recovered.actualDatabaseHash);\n      expect(recovered.databaseHash).not.toBe(staleHash);\n      expect(recovered).toMatchObject({ writerRows: 2, readerRows: 2, readerInTransaction: false });\n      expect(recovered.checkpointAfterRetry.log).toBe(recovered.checkpointAfterRetry.checkpointed);",
+      "relation": "direct"
+    },
+    "prepareRoute": {
+      "path": "src/service/production/ProductionPersistenceContracts.ts",
+      "symbol": "preparePublicKnowledgeRouteV1",
+      "start": 1989,
+      "end": 1997,
+      "excerpt": "  }\n  const canonicalBytes = canonicalJsonStringify(route);\n  const { committedAt: _committedAt, ...semanticRoute } = route;\n  return freezeDeep({\n    route,\n    canonicalBytes,\n    routeBytesHash: hashBytes(Buffer.from(canonicalBytes)),\n    semanticHash: hashCanonicalJson(semanticRoute),\n  });"
+    },
+    "classifyRoute": {
+      "path": "src/service/production/ProductionPersistenceContracts.ts",
+      "symbol": "classifyPublicKnowledgeRouteRecoveryV1",
+      "start": 2005,
+      "end": 2020,
+      "excerpt": "export function classifyPublicKnowledgeRouteRecoveryV1(\n  currentCanonicalBytes: string | null,\n  prepared: PreparedPublicKnowledgeRouteV1\n): PublicKnowledgeRouteRecoveryDecisionV1 {\n  if (currentCanonicalBytes === null) {\n    return 'write-prepared-route';\n  }\n  const currentBytesHash = hashBytes(Buffer.from(currentCanonicalBytes));\n  if (\n    currentCanonicalBytes === prepared.canonicalBytes &&\n    currentBytesHash === prepared.routeBytesHash\n  ) {\n    return 'recover-rename-succeeded';\n  }\n  return 'conflict';\n}"
+    },
+    "bytesTest": {
+      "path": "test/ProductionPersistenceContracts.test.ts",
+      "symbol": "uses byte-exact public-route crash recovery; semantic equality is not enough",
+      "start": 1051,
+      "end": 1065,
+      "excerpt": "  it('uses byte-exact public-route crash recovery; semantic equality is not enough', () => {\n    const route = publicRoute('2026-07-16T00:00:00.000Z');\n    const prepared = preparePublicKnowledgeRouteV1(route);\n    expect(classifyPublicKnowledgeRouteRecoveryV1(null, prepared)).toBe('write-prepared-route');\n    expect(classifyPublicKnowledgeRouteRecoveryV1(prepared.canonicalBytes, prepared)).toBe(\n      'recover-rename-succeeded'\n    );\n\n    const sameSemanticDifferentBytes = preparePublicKnowledgeRouteV1(\n      publicRoute('2026-07-16T00:00:01.000Z')\n    );\n    expect(sameSemanticDifferentBytes.semanticHash).toBe(prepared.semanticHash);\n    expect(\n      classifyPublicKnowledgeRouteRecoveryV1(sameSemanticDifferentBytes.canonicalBytes, prepared)\n    ).toBe('conflict');",
+      "relation": "direct"
+    },
+    "assert-exactTest": {
+      "path": "test/StrictPreparedRecipeGateway.test.ts",
+      "symbol": "recovers an exact persist-before-consumed row without creating a duplicate",
+      "start": 511,
+      "end": 513,
+      "excerpt": "    expect(result.status).toBe('recovered');\n    expect(result.strictUuidAllocations).toBe(0);\n    expect(create).not.toHaveBeenCalled();",
+      "relation": "direct"
+    },
+    "assert-replayedTest": {
+      "path": "test/StrictPreparedRecipeGateway.test.ts",
+      "symbol": "replays a persist-before-journal-consumed crash without a second Recipe",
+      "start": 536,
+      "end": 546,
+      "excerpt": "    await expect(\n      gateway.persistPreparedReviewedCandidate(validItem(), PREPARED, context)\n    ).rejects.toThrow('injected-after-persist-before-consumed-crash');\n    const recovered = await gateway.persistPreparedReviewedCandidate(\n      validItem(),\n      PREPARED,\n      context\n    );\n    expect(recovered.status).toBe('recovered');\n    expect(recovered.recipe.id).toBe(PREPARED.preparedRecipeId);\n    expect(create).toHaveBeenCalledTimes(1);",
+      "relation": "direct"
+    },
+    "assert-blockedTest": {
+      "path": "alembic-core-architecture-atlas/probes/persistence-recovery.test.ts",
+      "symbol": "WAL reader blocking ends only after explicit release and checkpoint retry",
+      "start": 438,
+      "end": 454,
+      "excerpt": "      expect(() => createPrivateCorpusRevisionCheckpointV1(handle, runtime, expected)).toThrow(\n        'PRIVATE_CORPUS_REVISION_WAL_CHECKPOINT_INCOMPLETE',\n      );\n      const blocked = {\n        writerRows: count(runtime.sqlite),\n        readerRows: count(reader.sqlite),\n        readerInTransaction: reader.sqlite.inTransaction,\n        receiptIssued: false,\n        passiveCheckpoint: passive,\n        databaseHash: hashBytes(fs.readFileSync(handle.resolver.databasePath)),\n      };\n      expect(blocked).toMatchObject({\n        writerRows: 2,\n        readerRows: 1,\n        readerInTransaction: true,\n        receiptIssued: false,\n      });",
+      "relation": "direct"
+    },
+    "assert-releasedTest": {
+      "path": "alembic-core-architecture-atlas/probes/persistence-recovery.test.ts",
+      "symbol": "WAL reader blocking ends only after explicit release and checkpoint retry",
+      "start": 455,
+      "end": 474,
+      "excerpt": "      reader.sqlite.exec('ROLLBACK');\n      const receipt = createPrivateCorpusRevisionCheckpointV1(handle, runtime, expected);\n      expect(\n        validatePrivateCorpusRevisionCheckpointV1(receipt, handle.initReceipt, expected),\n      ).toEqual(receipt);\n      const recovered = {\n        writerRows: count(runtime.sqlite),\n        readerRows: count(reader.sqlite),\n        readerInTransaction: reader.sqlite.inTransaction,\n        databaseHash: receipt.databaseHash,\n        actualDatabaseHash: hashBytes(fs.readFileSync(handle.resolver.databasePath)),\n        checkpointHash: receipt.checkpointHash,\n        initReceiptHash: receipt.initReceiptHash,\n        validationPassed: true,\n        checkpointAfterRetry: checkpointState(),\n      };\n      expect(recovered.databaseHash).toBe(recovered.actualDatabaseHash);\n      expect(recovered.databaseHash).not.toBe(staleHash);\n      expect(recovered).toMatchObject({ writerRows: 2, readerRows: 2, readerInTransaction: false });\n      expect(recovered.checkpointAfterRetry.log).toBe(recovered.checkpointAfterRetry.checkpointed);",
+      "relation": "direct"
+    },
+    "st-c5": {
+      "path": "src/service/production/ProductionPersistenceContracts.ts",
+      "symbol": "createServingSnapshotManifestV1",
+      "start": 1903,
+      "end": 1903,
+      "excerpt": "finalCoverageBindingHash: input.finalCoverageBindingHash,"
+    },
+    "assert-bytesTest": {
+      "path": "test/ProductionPersistenceContracts.test.ts",
+      "symbol": "uses byte-exact public-route crash recovery; semantic equality is not enough",
+      "start": 1051,
+      "end": 1065,
+      "excerpt": "  it('uses byte-exact public-route crash recovery; semantic equality is not enough', () => {\n    const route = publicRoute('2026-07-16T00:00:00.000Z');\n    const prepared = preparePublicKnowledgeRouteV1(route);\n    expect(classifyPublicKnowledgeRouteRecoveryV1(null, prepared)).toBe('write-prepared-route');\n    expect(classifyPublicKnowledgeRouteRecoveryV1(prepared.canonicalBytes, prepared)).toBe(\n      'recover-rename-succeeded'\n    );\n\n    const sameSemanticDifferentBytes = preparePublicKnowledgeRouteV1(\n      publicRoute('2026-07-16T00:00:01.000Z')\n    );\n    expect(sameSemanticDifferentBytes.semanticHash).toBe(prepared.semanticHash);\n    expect(\n      classifyPublicKnowledgeRouteRecoveryV1(sameSemanticDifferentBytes.canonicalBytes, prepared)\n    ).toBe('conflict');",
       "relation": "direct"
     },
     "pr-2": {
@@ -531,13 +1033,6 @@
       "start": 1727,
       "end": 1727,
       "excerpt": "candidateCoverageReceiptHash: input.candidateCoverage.receiptHash,"
-    },
-    "st-c5": {
-      "path": "src/service/production/ProductionPersistenceContracts.ts",
-      "symbol": "createServingSnapshotManifestV1",
-      "start": 1903,
-      "end": 1903,
-      "excerpt": "finalCoverageBindingHash: input.finalCoverageBindingHash,"
     },
     "st-c6": {
       "path": "src/service/production/ProductionPersistenceContracts.ts",

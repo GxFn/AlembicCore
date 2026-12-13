@@ -1306,6 +1306,292 @@ baselineCommit: 84fa5b47a656e1fc4b0f93a069fc6ecd964f8cc5
 reviewDepth: L3
 reviewedAt: 2026-12-12
 reviewOrigin: plans/review-2026-12-12/depth.md
+businessFlows:
+  citations:
+    create:
+      path: src/service/knowledge/KnowledgeService.ts
+      symbol: KnowledgeService
+      start: 214
+      end: 223
+      match: commitKnowledgeWrite
+    startFile:
+      path: src/service/knowledge/commitKnowledgeWrite.ts
+      symbol: commitKnowledgeWrite
+      start: 42
+      end: 48
+      match: fileResult === null
+    submit:
+      path: src/service/knowledge/commitKnowledgeWrite.ts
+      symbol: commitKnowledgeWrite
+      start: 68
+      end: 77
+      match: saved?.id
+    abort:
+      path: src/service/knowledge/commitKnowledgeWrite.ts
+      symbol: commitKnowledgeWrite
+      start: 78
+      end: 91
+      match: DivergenceError
+    noCommit:
+      path: src/service/knowledge/commitKnowledgeWrite.ts
+      symbol: commitKnowledgeWrite
+      start: 58
+      end: 65
+      match: FileWriteError
+    parse:
+      path: src/service/knowledge/KnowledgeSyncService.ts
+      symbol: KnowledgeSyncService
+      start: 183
+      end: 196
+      match: parsed.id
+    upsert:
+      path: src/service/knowledge/KnowledgeSyncService.ts
+      symbol: KnowledgeSyncService
+      start: 214
+      end: 227
+      match: upsertStmt
+    maintenance:
+      path: src/service/knowledge/KnowledgeSyncService.ts
+      symbol: KnowledgeSyncService
+      start: 104
+      end: 120
+      match: vectorMaintenanceReport
+    successAssertion:
+      path: test/KnowledgeServicePersistence.test.ts
+      symbol: commits durable truth that survives synchronization
+      start: 131
+      end: 137
+      match: await env.sync()
+      relation: indirect
+  groups:
+    - id: write
+      label: 写入恢复
+      question: 文件已经写好，数据库里为什么还没有？
+      subject: 新建 K-05，初始没有文件或主行。启用真实文件端口，假定条目保持 pending。只讨论单条创建，不合并批处理事务。
+      axes:
+        - 文件返回
+        - 数据库动作
+        - 出错后
+      fields:
+        - - file
+          - Markdown
+          - sourceFile
+          - 尚无文件
+        - - db
+          - 主记录
+          - knowledge_entries.id
+          - 尚无主行
+        - - event
+          - 创建事件
+          - knowledge:changed · create
+          - 未发出
+        - - vector
+          - 向量维护
+          - vectorMaintenanceStatus
+          - 未验证
+        - - visible
+          - 检索结果
+          - 按 ID 查询
+          - 未验证
+      contract: "@alembic/core/knowledge · KnowledgeService.create 把文件端口、条目和异步提交回调交给 commitKnowledgeWrite。成功校验的是同一 ID。文件已成功后的错误用
+        DivergenceError 报告，不自动撤销文件或执行 sync。"
+      steps:
+        KW-01:
+          edge: KW-01
+          actor: KnowledgeService
+          action: 准备条目
+          rule: 已接入文件端口，才走文件优先路径。
+          result: 数据库创建作为回调传入，尚未执行。
+          changes: {}
+          source: create
+        KW-02:
+          edge: KW-02
+          actor: commitKnowledgeWrite
+          action: 保存文件
+          rule: 本例文件端口返回写入结果。
+          result: 文件已保留，fileOpsCompleted 记为 1。
+          changes:
+            file: 已写入 · K-05
+          source: startFile
+        denied:
+          edge: KW-02
+          actor: 文件端口
+          action: 拒绝文件
+          rule: 模拟端口直接返回 null，没有实际写入。
+          result: 协调器停止，数据库回调没有运行。
+          changes:
+            file: 未写入
+            db: 未执行 · 无主行
+          source: startFile
+        KR-01:
+          edge: KR-01
+          actor: 写入协调器
+          action: 报告文件失败
+          rule: 文件端口已经拒绝。
+          result: 抛出 FileWriteError，不继续提交。
+          changes: {}
+          source: noCommit
+        KW-03:
+          edge: KW-03
+          actor: 知识仓储
+          action: 创建主行
+          rule: 本次 INSERT 完成，回调返回写后记录。
+          result: 同一条目已有数据库记录。
+          changes:
+            db: 已提交 · pending
+          source: submit
+        KW-04:
+          edge: KW-04
+          actor: 写入协调器
+          action: 确认 ID
+          rule: 返回的 saved.id 与提交 ID 相同。
+          result: 协调器返回对象。后续关系投影、事件和公开状态在本段之外。
+          changes:
+            db: 同 ID · pending
+            event: 后续未验证
+          source: submit
+        failed:
+          edge: KW-03
+          actor: 知识仓储
+          action: 插入被拒
+          rule: 仅选择测试中的 BEFORE INSERT RAISE(ABORT) 分支，不外推到其他读回异常。
+          result: 该 INSERT 被中止。按本例前提，同一 ID 仍无主行。
+          changes:
+            db: 插入中止 · 无主行
+          source: submit
+        KR-02:
+          edge: KR-02
+          actor: 写入协调器
+          action: 返回分歧
+          rule: 文件已成功，提交回调抛错。
+          result: 保留文件，返回 entryIds 与修复建议。没有隐式回滚、事件或自动重试。
+          changes: {}
+          source: abort
+        release:
+          edge: KR-04
+          actor: 调用方
+          action: 解除故障
+          rule: 确认源目录和文件 ID 无误，测试先移除拒绝写入的触发器。
+          result: 只有调用方显式发起同步才进入修复。
+          changes: {}
+          source: syncTest
+        KR-05:
+          edge: KR-05
+          actor: KnowledgeSyncService
+          action: 扫描文件
+          rule: 正文可解析且携带 ID，继续检查摘要。
+          result: 本次扫描找到 K-05。只完成解析还不等于写库。
+          changes: {}
+          source: parse
+        KR-06:
+          edge: KR-06
+          actor: 同步适配器
+          action: 恢复主行
+          rule: 非 dryRun，按 ID 进行 upsert，随后按原 ID 重新读取。
+          result: 本例读回 pending。同步绕过创建事件，不能补发原调用的返回值。
+          changes:
+            db: 同 ID · pending
+            event: 未发出
+          source: upsert
+        dry:
+          edge: ks-10
+          actor: KnowledgeSyncService
+          action: 只扫描
+          rule: dryRun 为真时跳过 upsert。
+          result: 即使 synced 计数增加，本次也没有写主行。
+          changes:
+            vector: skipped-dry-run
+          source: upsert
+      cases:
+        - id: split
+          title: 库写入中断
+          inputs:
+            - 成功
+            - INSERT 被拒
+            - 停在错误
+          path:
+            - KW-01
+            - KW-02
+            - failed
+            - KR-02
+          final: 保留文件，数据库仍缺这条记录。
+          returned: DivergenceError
+          remains: 本例能推断主行缺失，因为目标起初不存在且在 INSERT 前中止。若只知道读回 ID 不符，必须重新查询。
+          route: split
+          against: repair
+          boundary: 测试覆盖分歧错误、fileOpsCompleted = 1 和无事件。错误发生后立刻读取数据库的值没有单独断言。
+        - id: repair
+          title: 排故后同步
+          inputs:
+            - 成功
+            - INSERT 被拒
+            - 解除故障后显式同步
+          path:
+            - KW-01
+            - KW-02
+            - failed
+            - KR-02
+            - release
+            - KR-05
+            - KR-06
+          final: 同一份文件补回主行，原创建事件没有重放。
+          returned: sync → pending
+          remains: 原创建仍以错误结束。还要看向量维护报告、来源和搜索，不能从数据库有行推断全部可见。
+          route: repair
+          against: split
+          recover: release
+        - id: saved
+          title: 正常创建
+          inputs:
+            - 成功
+            - 正常提交
+            - 无需恢复
+          path:
+            - KW-01
+            - KW-02
+            - KW-03
+            - KW-04
+          final: 文件与主行对得上，审核和检索另查。
+          returned: 返回同 ID 的记录
+          remains: 本路径止于协调器成功返回。同步后的持久性用例未证明公开发布。
+          route: saved
+          against: split
+          assertion: successAssertion
+        - id: blocked
+          title: 文件拒写
+          inputs:
+            - 返回 null
+            - 未执行
+            - 停在错误
+          path:
+            - KW-01
+            - denied
+            - KR-01
+          final: 未提交主行，没有本次可用的新文件。
+          returned: FileWriteError
+          remains: 文件端口尚未产生新文件，重扫不会替代创建。排故后核对原 ID 才能决定是否重新提交。
+          route: blocked
+          against: split
+        - id: dry
+          title: 只演练同步
+          inputs:
+            - 成功
+            - INSERT 被拒
+            - 解除故障后 dryRun
+          path:
+            - KW-01
+            - KW-02
+            - failed
+            - KR-02
+            - release
+            - KR-05
+            - dry
+          final: 文件仍在，演练没有改变主行。
+          returned: dryRun · 未写入
+          remains: 改用真实同步前，先确认 ID、文件可读性和写入条件。没有把扫描次数当成恢复量。
+          against: repair
+          recover: release
+          boundary: 仅源码推导。真实同步的断言不能证明这次 dryRun 发生了写入。
 readingLab:
   title: "超时约定写到了哪里？"
   record: "以启用文件存储的普通创建为例。Markdown 保存正文，SQLite 保存可查询的记录，搜索和规则使用另有条件。"
@@ -2076,6 +2362,20 @@ syncAll先改DB，再等待注入维护。completed只表示端口resolve，未�
 | 文件拒绝删除 | 数据库步骤尚未开始 | 先解决文件权限或归属问题，再核对该 ID。 | [kd-6](#e-knowledge-delete-recovery--kd-6) |
 | 文件已删，主行还在 | 可以按原 ID 显式重试 | 先确认数据库主行仍在。使用同一身份继续清理，避免把删除当成创建分歧去修复。 | [kd-10](#e-knowledge-delete-recovery--kd-10) |
 | 主行已无，监听器报错 | 检查后续消费者 | 主行不存在时重试删除会找不到条目。核对审计和事件消费，避免重复产生副作用。 | [kd-11](#e-knowledge-delete-recovery--kd-11) |
+
+## 业务推演 · 文件已经写好，数据库里为什么还没有？
+
+新建 K-05，初始没有文件或主行。启用真实文件端口，假定条目保持 pending。只讨论单条创建，不合并批处理事务。
+
+@alembic/core/knowledge · KnowledgeService.create 把文件端口、条目和异步提交回调交给 commitKnowledgeWrite。成功校验的是同一 ID。文件已成功后的错误用 DivergenceError 报告，不自动撤销文件或执行 sync。
+
+| 情境 | 改变的输入 | 步骤与原图 | 结束时可确认 | 还需核对 |
+| --- | --- | --- | --- | --- |
+| 库写入中断 | 文件返回 · 成功，数据库动作 · INSERT 被拒，出错后 · 停在错误 | [准备条目](#e-knowledge-create--KW-01) → [保存文件](#e-knowledge-create--KW-02) → [插入被拒](#e-knowledge-create--KW-03) → [返回分歧](#e-knowledge-recovery--KR-02) | 保留文件，数据库仍缺这条记录。 DivergenceError | 本例能推断主行缺失，因为目标起初不存在且在 INSERT 前中止。若只知道读回 ID 不符，必须重新查询。 |
+| 排故后同步 | 文件返回 · 成功，数据库动作 · INSERT 被拒，出错后 · 解除故障后显式同步 | [准备条目](#e-knowledge-create--KW-01) → [保存文件](#e-knowledge-create--KW-02) → [插入被拒](#e-knowledge-create--KW-03) → [返回分歧](#e-knowledge-recovery--KR-02) → [解除故障](#e-knowledge-recovery--KR-04) → [扫描文件](#e-knowledge-recovery--KR-05) → [恢复主行](#e-knowledge-recovery--KR-06) | 同一份文件补回主行，原创建事件没有重放。 sync → pending | 原创建仍以错误结束。还要看向量维护报告、来源和搜索，不能从数据库有行推断全部可见。 |
+| 正常创建 | 文件返回 · 成功，数据库动作 · 正常提交，出错后 · 无需恢复 | [准备条目](#e-knowledge-create--KW-01) → [保存文件](#e-knowledge-create--KW-02) → [创建主行](#e-knowledge-create--KW-03) → [确认 ID](#e-knowledge-create--KW-04) | 文件与主行对得上，审核和检索另查。 返回同 ID 的记录 | 本路径止于协调器成功返回。同步后的持久性用例未证明公开发布。 |
+| 文件拒写 | 文件返回 · 返回 null，数据库动作 · 未执行，出错后 · 停在错误 | [准备条目](#e-knowledge-create--KW-01) → [拒绝文件](#e-knowledge-create--KW-02) → [报告文件失败](#e-knowledge-recovery--KR-01) | 未提交主行，没有本次可用的新文件。 FileWriteError | 文件端口尚未产生新文件，重扫不会替代创建。排故后核对原 ID 才能决定是否重新提交。 |
+| 只演练同步 | 文件返回 · 成功，数据库动作 · INSERT 被拒，出错后 · 解除故障后 dryRun | [准备条目](#e-knowledge-create--KW-01) → [保存文件](#e-knowledge-create--KW-02) → [插入被拒](#e-knowledge-create--KW-03) → [返回分歧](#e-knowledge-recovery--KR-02) → [解除故障](#e-knowledge-recovery--KR-04) → [扫描文件](#e-knowledge-recovery--KR-05) → [只扫描](#e-knowledge-sync-post-maintenance--ks-10) | 文件仍在，演练没有改变主行。 dryRun · 未写入 | 改用真实同步前，先确认 ID、文件可读性和写入条件。没有把扫描次数当成恢复量。 |
 
 ## 5 秒超时约定 · 超时约定写到了哪里？
 

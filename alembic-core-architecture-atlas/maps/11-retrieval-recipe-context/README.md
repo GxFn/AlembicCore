@@ -621,6 +621,382 @@ baselineCommit: 84fa5b47a656e1fc4b0f93a069fc6ecd964f8cc5
 reviewDepth: L3
 reviewedAt: 2026-12-12
 reviewOrigin: plans/review-2026-12-12/depth.md
+businessFlows:
+  citations:
+    dense:
+      path: src/service/search/KnowledgeRetrieval.ts
+      symbol: KnowledgeTruthProjector
+      start: 279
+      end: 287
+      match: evidence.denseCount
+    unique:
+      path: src/service/search/KnowledgeRetrieval.ts
+      symbol: KnowledgeTruthProjector
+      start: 309
+      end: 322
+      match: evidenceByRecipe.keys
+    lookup:
+      path: src/service/search/KnowledgeRetrieval.ts
+      symbol: KnowledgeTruthProjector
+      start: 321
+      end: 325
+      match: findByIds
+    lifecycle:
+      path: src/service/search/KnowledgeRetrieval.ts
+      symbol: KnowledgeTruthProjector
+      start: 335
+      end: 352
+      match: filteredDeprecatedCount
+    rerank:
+      path: src/service/search/KnowledgeRetrieval.ts
+      symbol: assignAuthoritativeRanks
+      start: 415
+      end: 423
+      match: index + 1
+    weights:
+      path: src/service/search/KnowledgeRetrieval.ts
+      symbol: KnowledgeTruthProjector
+      start: 355
+      end: 362
+      match: denseContribution
+    order:
+      path: src/service/search/KnowledgeRetrieval.ts
+      symbol: KnowledgeTruthProjector
+      start: 383
+      end: 393
+      match: localeCompare
+    limits:
+      path: src/service/search/KnowledgeRetrieval.ts
+      symbol: KnowledgeRetrievalPolicy
+      start: 457
+      end: 464
+      match: candidateBudget
+    collect:
+      path: src/service/search/KnowledgeRetrieval.ts
+      symbol: KnowledgeRetrievalPolicy
+      start: 480
+      end: 490
+      match: session.collect
+    badTruth:
+      path: src/service/search/KnowledgeRetrieval.ts
+      symbol: KnowledgeRetrievalPolicy
+      start: 491
+      end: 505
+      match: knowledge-truth-failed
+    expand:
+      path: src/service/search/KnowledgeRetrieval.ts
+      symbol: KnowledgeRetrievalPolicy
+      start: 506
+      end: 525
+      match: nextWindow
+    truncated:
+      path: src/service/search/KnowledgeRetrieval.ts
+      symbol: KnowledgeRetrievalPolicy
+      start: 531
+      end: 555
+      match: candidateBudgetReached
+    rankTest:
+      path: alembic-core-architecture-atlas/probes/decision-paths.test.ts
+      symbol: reassigns ranks after duplicate regions, missing rows and deprecated entries
+      start: 373
+      end: 383
+      match: toBeCloseTo
+      relation: indirect
+  groups:
+    - id: rank
+      label: 候选排名
+      question: 只改变 a 的生命周期，b 会升到第几名？
+      subject: 固定向量序列 orphan、retired、a、a、b 和关键词序列 b、a。保持 α = 0.5、k = 60，不加额外过滤。这里观察投影结果。
+      axes:
+        - a.lifecycle
+      fields:
+        - - live
+          - 有效 ID
+          - lifecycle
+          - 尚未筛选
+        - - pool
+          - 聚合候选
+          - recipeId
+          - 尚未聚合
+        - - rank
+          - 向量 / 关键词
+          - denseRank / sparseRank
+          - 未编号
+        - - score
+          - 融合分
+          - rrfContribution.total
+          - 未计分
+        - - order
+          - 返回次序
+          - candidates
+          - 尚未排序
+      contract: "@alembic/core/search · KnowledgeTruthProjector.project 先按 recipeId 聚合各路最早名次，再按当前记录过滤和重排。分数是 α/(k + 向量名次) + (1 − α)/(k +
+        关键词名次)。缺失通道贡献零，同分按 recipeId.localeCompare。策略层最后才截取 Top K。"
+      steps:
+        RANK-01:
+          edge: RANK-01
+          actor: 投影器
+          action: 读取向量
+          rule: 按 recipeId 保留最早命中。
+          result: a 在向量的第 3、4 位命中，仅保留第 3 位用于排名。
+          changes:
+            pool: 向量 5 项 · 4 个 ID
+          source: dense
+        RANK-02:
+          edge: RANK-02
+          actor: 投影器
+          action: 合并关键词
+          rule: 关键词按同一 ID 追加证据。
+          result: b 的关键词原名次为 1，a 为 2。
+          changes:
+            pool: 两路合计 4 个 ID
+          source: unique
+        RANK-03:
+          edge: RANK-03
+          actor: 事实读取端口
+          action: 批量回读
+          rule: findByIds 一次读取唯一 ID 集合。
+          result: orphan 无当前记录，其他三个 ID 有记录。
+          changes: {}
+          source: lookup
+        keep:
+          edge: RANK-05
+          actor: 投影器
+          action: 保留 a
+          rule: 依次排除无记录、已弃用和不符合筛选条件的条目。这里 pending 未被额外过滤。
+          result: 按该输入顺序，先排除 orphan，再排除 retired。
+          changes:
+            live: a、b
+          source: lifecycle
+        drop:
+          edge: RANK-05
+          actor: 投影器
+          action: 排除 a
+          rule: 只把 a 的当前状态改成 deprecated。
+          result: orphan 缺记录，retired 和 a 均因弃用被排除。
+          changes:
+            live: 只有 b
+          source: lifecycle
+        RANK-06:
+          edge: RANK-06
+          actor: 投影器
+          action: 重排有效项
+          rule: 保留项在各自通道从 1 编号。
+          result: 原始名次不直接代入融合公式。
+          changes:
+            rank: $rank
+          source: rerank
+        RANK-07:
+          edge: RANK-07
+          actor: 投影器
+          action: 按名次融合
+          rule: 分别计算两路贡献，重复片段不再额外加分。
+          result: 各路分母使用筛选后的名次。
+          changes:
+            score: $score
+          source: weights
+        RANK-08:
+          edge: RANK-08
+          actor: 投影器
+          action: 输出次序
+          rule: 按总分降序，同分再按 ID 排序。
+          result: 每个条目至多占一个位置。
+          changes:
+            order: $order
+          source: order
+      cases:
+        - id: rank
+          title: a 待审核
+          inputs:
+            - pending
+          path:
+            - RANK-01
+            - RANK-02
+            - RANK-03
+            - keep
+            - RANK-06
+            - RANK-07
+            - RANK-08
+          final: a、b 同分，按 ID 排序后 a 在前。
+          returned: a → b · 各 0.016261
+          remains: 表中分数由页面复算。V12-A 核对两者名次、顺序以及 a 的总分，不代表所有宿主均允许待审核项。
+          route: rank
+          against: retired
+          lifecycle: pending
+          assertion: rankTest
+        - id: retired
+          title: a 已弃用
+          inputs:
+            - deprecated
+          path:
+            - RANK-01
+            - RANK-02
+            - RANK-03
+            - drop
+            - RANK-06
+            - RANK-07
+            - RANK-08
+          final: a 退出，两路首位都变成 b。
+          returned: b · 0.016393
+          remains: 同一候选集只改变当前行状态。分数由阅读器按源码公式手算，未重跑实验。
+          against: rank
+          lifecycle: deprecated
+          boundary: 仅手算。V12-A 的 a 为 pending，本情境没有对应实验结果。
+      ranking:
+        dense:
+          - orphan
+          - retired
+          - a
+          - a
+          - b
+        sparse:
+          - b
+          - a
+        records:
+          retired: deprecated
+          a: pending
+          b: active
+        alpha: 0.5
+        k: 60
+    - id: window
+      label: 检索预算
+      question: 没有一条有效记录，扩窗会停在哪里？
+      subject: 只查关键词，K = 1，初始下限为 1。每次取相同序列的前缀，索引总量未知，端口始终填满窗口。
+      axes:
+        - 原始候选预算
+        - 事实端口
+      fields:
+        - - window
+          - 候选窗口
+          - candidateWindow
+          - 未请求
+        - - orphans
+          - 孤立 ID
+          - filteredOrphanCount
+          - 未检查
+        - - rounds
+          - 扩窗次数
+          - refillRounds
+          - "0"
+        - - flag
+          - 预算耗尽
+          - candidateBudgetReached
+          - 未判断
+        - - out
+          - 结果
+          - candidates
+          - 未返回
+      contract: "@alembic/core/search · KnowledgeRetrievalPolicy.retrieve 先按 min(预算, max(下限, 4 × K))
+        设定窗口，逐轮收集并回读，检查排名是否稳定、通道是否耗尽或窗口是否到顶。扩窗取 min(预算, 2 × 窗口)，最后截取 K。"
+      steps:
+        Q3-E1:
+          edge: Q3-E1
+          actor: 检索策略
+          action: 初始窗口
+          rule: 4 × K = 4，低于或等于所选预算。
+          result: 先取 item-0 至 item-3。
+          changes:
+            window: "4"
+          source: limits
+        miss:
+          edge: RANK-04
+          actor: 投影器
+          action: 回读为空
+          rule: 端口返回空行集。四个 ID 在库中都不存在。
+          result: 全部排除，排名不稳定。
+          changes:
+            orphans: "4"
+          source: lifecycle
+        eight:
+          edge: Q3-E6
+          actor: 检索策略
+          action: 扩至 8
+          rule: 预算尚足，且没有稳定的首名。
+          result: 从头收集 8 个 ID，再投影一遍。
+          changes:
+            window: "8"
+            orphans: "8"
+            rounds: "1"
+          source: expand
+        ten:
+          edge: Q3-E6
+          actor: 检索策略
+          action: 扩至 10
+          rule: 下一次翻倍会超过上限，截到 10。
+          result: 最终窗口有 10 个孤立 ID，不将三轮相加。
+          changes:
+            window: "10"
+            orphans: "10"
+            rounds: "2"
+          source: expand
+        limit:
+          edge: Q3-E6
+          actor: 检索策略
+          action: 预算停止
+          rule: 达到预算，排名不稳定且通道尚未耗尽。
+          result: 返回空数组及 candidate-budget-exhausted。
+          changes:
+            flag: "true"
+            out: 0 条
+          source: truncated
+        Q3-E4:
+          edge: Q3-E4
+          actor: 检索策略
+          action: 读取抛错
+          rule: 回读发生异常。捕获后清空投影，并将通道标为已耗尽。
+          result: 停止扩窗。孤立计数为重置后的零，不能推断原始命中都有效。
+          changes:
+            orphans: 0 · 重置值
+            flag: "false"
+            out: 0 条 · 降级
+          source: badTruth
+      cases:
+        - id: budget
+          title: 预算 10
+          inputs:
+            - "10"
+            - 返回空集合
+          path:
+            - Q3-E1
+            - miss
+            - eight
+            - ten
+            - limit
+          final: 第 3 轮停止，最终窗口里有 10 个孤立 ID。
+          returned: 4 → 8 → 10 · 返回 0
+          remains: 预算达到上限。先核对当前条目，单纯提高 K 不能恢复这些记录。
+          route: budget
+          against: short
+          budget: 10
+        - id: short
+          title: 预算 4
+          inputs:
+            - "4"
+            - 返回空集合
+          path:
+            - Q3-E1
+            - miss
+            - limit
+          final: 首轮已到预算，不再请求第二个窗口。
+          returned: 4 · 返回 0
+          remains: 只有上限改变。源序列和回读结果保持不变。
+          against: budget
+          budget: 4
+          boundary: 预算 4 为教学推演。V12-B 只观察了预算 10。
+        - id: read-error
+          title: 事实读取抛错
+          inputs:
+            - "10"
+            - 抛出异常
+          path:
+            - Q3-E1
+            - Q3-E4
+          final: 首轮读取失败，不暴露原始命中。
+          returned: knowledge-truth-failed
+          remains: 读取异常和预算用尽会返回相同条数，但停止理由不同。取消信号也有独立检查。
+          route: read-error
+          against: budget
+          budget: 10
 readingLab:
   title: "搜索结果为什么没有这条约定？"
   record: "索引只给候选。接入知识检索端口时，投影器按 ID 重读当前条目，再筛选和排名。示例 a、b 来自独立夹具。"
@@ -986,6 +1362,29 @@ R07仍存在：仓储裸文件查询能命中带行范围sourcePath，但handler
 | --- | --- | --- | --- |
 | 两路各占一半 | 分数相同，a 在 b 前 | 向量名次和关键词名次分别为 1、2 与 2、1。两条的总分都为 0.5/61 + 0.5/62，最终按 ID 比较。 | [RANK-08](#e-rank-after-readback--RANK-08) |
 | 重复命中同一条知识 | 保留名次，不重复加分 | 同一路的多个片段归到同一个条目。合并前先剔除无效条目，再连续编号。 | [RANK-06](#e-rank-after-readback--RANK-06) |
+
+## 业务推演 · 只改变 a 的生命周期，b 会升到第几名？
+
+固定向量序列 orphan、retired、a、a、b 和关键词序列 b、a。保持 α = 0.5、k = 60，不加额外过滤。这里观察投影结果。
+
+@alembic/core/search · KnowledgeTruthProjector.project 先按 recipeId 聚合各路最早名次，再按当前记录过滤和重排。分数是 α/(k + 向量名次) + (1 − α)/(k + 关键词名次)。缺失通道贡献零，同分按 recipeId.localeCompare。策略层最后才截取 Top K。
+
+| 情境 | 改变的输入 | 步骤与原图 | 结束时可确认 | 还需核对 |
+| --- | --- | --- | --- | --- |
+| a 待审核 | a.lifecycle · pending | [读取向量](#e-rank-after-readback--RANK-01) → [合并关键词](#e-rank-after-readback--RANK-02) → [批量回读](#e-rank-after-readback--RANK-03) → [保留 a](#e-rank-after-readback--RANK-05) → [重排有效项](#e-rank-after-readback--RANK-06) → [按名次融合](#e-rank-after-readback--RANK-07) → [输出次序](#e-rank-after-readback--RANK-08) | a、b 同分，按 ID 排序后 a 在前。 a → b · 各 0.016261 | 表中分数由页面复算。V12-A 核对两者名次、顺序以及 a 的总分，不代表所有宿主均允许待审核项。 |
+| a 已弃用 | a.lifecycle · deprecated | [读取向量](#e-rank-after-readback--RANK-01) → [合并关键词](#e-rank-after-readback--RANK-02) → [批量回读](#e-rank-after-readback--RANK-03) → [排除 a](#e-rank-after-readback--RANK-05) → [重排有效项](#e-rank-after-readback--RANK-06) → [按名次融合](#e-rank-after-readback--RANK-07) → [输出次序](#e-rank-after-readback--RANK-08) | a 退出，两路首位都变成 b。 b · 0.016393 | 同一候选集只改变当前行状态。分数由阅读器按源码公式手算，未重跑实验。 |
+
+## 业务推演 · 没有一条有效记录，扩窗会停在哪里？
+
+只查关键词，K = 1，初始下限为 1。每次取相同序列的前缀，索引总量未知，端口始终填满窗口。
+
+@alembic/core/search · KnowledgeRetrievalPolicy.retrieve 先按 min(预算, max(下限, 4 × K)) 设定窗口，逐轮收集并回读，检查排名是否稳定、通道是否耗尽或窗口是否到顶。扩窗取 min(预算, 2 × 窗口)，最后截取 K。
+
+| 情境 | 改变的输入 | 步骤与原图 | 结束时可确认 | 还需核对 |
+| --- | --- | --- | --- | --- |
+| 预算 10 | 原始候选预算 · 10，事实端口 · 返回空集合 | [初始窗口](#e-r3-retrieval-stop-and-degrade--Q3-E1) → [回读为空](#e-rank-after-readback--RANK-04) → [扩至 8](#e-r3-retrieval-stop-and-degrade--Q3-E6) → [扩至 10](#e-r3-retrieval-stop-and-degrade--Q3-E6) → [预算停止](#e-r3-retrieval-stop-and-degrade--Q3-E6) | 第 3 轮停止，最终窗口里有 10 个孤立 ID。 4 → 8 → 10 · 返回 0 | 预算达到上限。先核对当前条目，单纯提高 K 不能恢复这些记录。 |
+| 预算 4 | 原始候选预算 · 4，事实端口 · 返回空集合 | [初始窗口](#e-r3-retrieval-stop-and-degrade--Q3-E1) → [回读为空](#e-rank-after-readback--RANK-04) → [预算停止](#e-r3-retrieval-stop-and-degrade--Q3-E6) | 首轮已到预算，不再请求第二个窗口。 4 · 返回 0 | 只有上限改变。源序列和回读结果保持不变。 |
+| 事实读取抛错 | 原始候选预算 · 10，事实端口 · 抛出异常 | [初始窗口](#e-r3-retrieval-stop-and-degrade--Q3-E1) → [读取抛错](#e-r3-retrieval-stop-and-degrade--Q3-E4) | 首轮读取失败，不暴露原始命中。 knowledge-truth-failed | 读取异常和预算用尽会返回相同条数，但停止理由不同。取消信号也有独立检查。 |
 
 ## 5 秒超时约定 · 搜索结果为什么没有这条约定？
 

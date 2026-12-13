@@ -22,7 +22,7 @@ for (const d of docs) {
     if (!cache.has(path)) cache.set(path, readFileSync(resolve(root, path), 'utf8'));
     return cache.get(path);
   }
-  for (const [id, c] of Object.entries(lab.citations)) {
+  for (const [id, c] of Object.entries({ ...lab.citations, ...d.businessFlows?.citations })) {
     const { path, symbol, start, end, match } = c;
     const raw = load(path),
       excerpt = raw
@@ -95,6 +95,14 @@ for (const d of docs) {
       excerpt: fragment,
       ...(test ? { relation: item.relation } : {}),
     };
+  }
+  for (const g of d.businessFlows?.groups ?? []) {
+    for (const [id, step] of Object.entries(g.steps)) {
+      if (!canonical.some((e) => e.id === step.edge))
+        throw Error('unknown-original-edge ' + g.id + '/' + id);
+      project(step.source ?? step.edge);
+    }
+    for (const c of g.cases) if (c.assertion) project(c.assertion, true);
   }
   for (const r of lab.routes) {
     for (const [id] of r.path) project(id);

@@ -1,4 +1,5 @@
 import { bindLab, readingBoard, returnToScene, query, stopLink } from './reading-lab.ts';
+import { flows, flowLink, type Proof } from './flow-model.ts';
 import { dependencyEvidence } from './dependency-content.ts';
 import { shell, pageFrame, contents } from './navigation.ts';
 import { icon } from './visuals.ts';
@@ -19,6 +20,7 @@ import { deepContentMarkdown } from './deep-content.ts';
 import './styles.css';
 import './reader.css';
 import './reading-lab.css';
+import './flows.css';
 import {
   directory,
   guideMarkdown,
@@ -121,7 +123,7 @@ function bindShell() {
   window.addEventListener('hashchange', () => {
     const r = route();
     const same = document.querySelector<HTMLElement>('#main')?.dataset.contentReady === r.id;
-    if (same && !['files', 'api', 'journeys', 'objects'].includes(r.id)) {
+    if (same && !['flows', 'files', 'api', 'journeys', 'objects'].includes(r.id)) {
       pageFrame(r.id, r.anchor, topicIndex);
       restorePosition(r.id);
     } else void renderPage(r.id);
@@ -132,7 +134,12 @@ function bindShell() {
     // 同一条证据进入受控实验后仍可返回原条件。
     const link = (e.target as Element).closest<HTMLAnchorElement>('a.run-reference');
     const via = query().get('via');
-    if (link) link.href = link.hash.split('?')[0] + (via ? '?via=' + encodeURIComponent(via) : '');
+    if (link) {
+      const from = query().get('flow');
+      link.href =
+        link.hash.split('?')[0] +
+        (from ? '?flow=' + encodeURIComponent(from) : via ? '?via=' + encodeURIComponent(via) : '');
+    }
   });
 }
 function fileIndex(anchor: string) {
@@ -402,6 +409,17 @@ function restorePosition(id: string) {
   const main = document.getElementById('main')!;
   main.dispatchEvent(new Event('atlas:location'));
   returnToScene(main, current.anchor);
+  document.querySelector('.fx-return')?.remove();
+  const flow = query().get('flow')?.split('.');
+  if (flow && flow.length === 5 && flow.every((k) => /^[a-zA-Z0-9_-]+$/.test(k))) {
+    const [group, scene, step, against, proof] = flow;
+    const back = document.createElement('a');
+    back.className = 'fx-return';
+    back.textContent = '← 返回业务推演 · 保留当前对照';
+    back.href =
+      flowLink({ group, current: scene, step, against, proof: proof as Proof }) + '&at=steps';
+    document.querySelector('.topbar .brand')?.after(back);
+  }
   const card = query().get('condition');
   if (card) {
     const chosen = Array.from(
@@ -525,6 +543,28 @@ async function renderPage(id: string) {
   const descriptor = topicIndex.find((t) => t.id === id);
   pageFrame(id, route().anchor, topicIndex);
   const anchor = route().anchor;
+  if (id === 'flows') {
+    const entry = flows.find(([key]) => key === anchor.split('/')[0]) ?? flows[0];
+    try {
+      const [topic, { mountFlow }] = await Promise.all([
+        loader.load<TopicAsset>(bootstrap.assets['topic:' + entry[1]]),
+        import('./flows.ts'),
+      ]);
+      if (token !== generation) return;
+      mountFlow(
+        main,
+        topic.document,
+        location.hash,
+        summary.baselineCommit,
+        (value) => void copy(value),
+      );
+    } catch (error) {
+      if (token !== generation) return;
+      main.innerHTML =
+        '<h1>业务推演未能载入</h1><p>' + esc(String(error)) + '</p><a href="#topics">查看专题</a>';
+    }
+    return;
+  }
   const key = descriptor
     ? `topic:${id}`
     : ['files', 'api', 'impact'].includes(id)

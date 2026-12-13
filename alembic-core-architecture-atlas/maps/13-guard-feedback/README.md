@@ -481,6 +481,195 @@ baselineCommit: 84fa5b47a656e1fc4b0f93a069fc6ecd964f8cc5
 reviewDepth: L3
 reviewedAt: 2026-12-12
 reviewOrigin: plans/review-2026-12-12/depth.md
+businessFlows:
+  citations:
+    chooseReader:
+      path: src/service/guard/GuardCheckEngine.ts
+      symbol: GuardCheckEngine
+      start: 625
+      end: 634
+      match: RawDbGuardAdapter
+    selectRaw:
+      path: src/repository/search/SearchRepoAdapter.ts
+      symbol: RawDbGuardAdapter.findGuardRulesSync
+      start: 206
+      end: 213
+      match: kind = 'rule'
+    getRows:
+      path: src/service/guard/GuardCheckEngine.ts
+      symbol: GuardCheckEngine.getRules
+      start: 716
+      end: 724
+      match: findGuardRulesSync
+    decode:
+      path: src/service/guard/GuardCheckEngine.ts
+      symbol: GuardCheckEngine.getRules
+      start: 729
+      end: 736
+      match: constraints.guards
+    severity:
+      path: src/service/guard/GuardCheckEngine.ts
+      symbol: GuardCheckEngine.getRules
+      start: 754
+      end: 764
+      match: isDecaying
+    badRegex:
+      path: src/service/guard/GuardCheckEngine.ts
+      symbol: GuardCheckEngine
+      start: 911
+      end: 931
+      match: invalid_regex
+  groups:
+    - id: guard
+      label: 规则读取
+      question: 同一条超时规则，换个读取入口就不见了？
+      subject: 固定同库的 atlas-boundary，kind 为 pattern、knowledgeType 为 boundary-constraint。另放一条 decaying 的普通 error 规则用于核对降级。
+      axes:
+        - 读取入口
+        - 边界条目
+        - 下一动作
+      fields:
+        - - port
+          - 读取端口
+          - knowledgeRepo
+          - 未选择
+        - - row
+          - 边界条目
+          - findGuardRulesSync
+          - 尚未查询
+        - - selected
+          - 边界规则
+          - getRules · atlas-boundary
+          - 未加载
+        - - scan
+          - 执行结果
+          - uncertainResults
+          - 未执行
+      contract: "@alembic/core/guard · GuardCheckEngine 先选择构造时注入的知识仓储，其次才是 RawDbGuardAdapter。两者都限定 staging、active、evolving 和
+        decaying。getRules 只返回规则列表，不能从缺项断言代码合规。"
+      steps:
+        RULE-01:
+          edge: RULE-01
+          actor: GuardCheckEngine
+          action: 选知识仓储
+          rule: 构造参数传入 knowledgeRepo，优先使用。
+          result: 本次通过仓储加载自定义规则。
+          changes:
+            port: 知识仓储
+          source: chooseReader
+        RULE-02:
+          edge: RULE-02
+          actor: GuardCheckEngine
+          action: 选数据库
+          rule: 只传数据库，构造 RawDbGuardAdapter。
+          result: 不会再走知识仓储的联合类型条件。
+          changes:
+            port: 数据库适配器
+          source: chooseReader
+        RULE-03:
+          edge: RULE-03
+          actor: 知识仓储
+          action: 选中边界记录
+          rule: kind 为 rule 或 knowledgeType 为 boundary-constraint，且状态在允许集合。
+          result: 这条 active 的 pattern 记录满足第二项。
+          changes:
+            row: 已选中 · active
+          source: RULE-03
+        RULE-04:
+          edge: RULE-04
+          actor: 数据库适配器
+          action: 排除边界记录
+          rule: SQL 只匹配 kind = rule。
+          result: 该条目到此停止。库中其他合格的普通规则仍可独立被加载。
+          changes:
+            row: 未选中 · kind
+            selected: 未加载
+          source: selectRaw
+        RULE-05:
+          edge: RULE-05
+          actor: getRules
+          action: 解析规则
+          rule: 从 constraints.guards 读取规则，按语言匹配。
+          result: 边界规则已解析，下一步才决定严重级别。
+          changes:
+            selected: 已解析
+          source: decode
+        RULE-07:
+          edge: RULE-07
+          actor: getRules
+          action: 保留原级别
+          rule: 该边界规则为 active，且原始级别为 error。
+          result: 保留 error。另一个普通 decaying 对照项会降为 warning。
+          changes:
+            selected: 已加载 · error
+          source: severity
+        G3-E2:
+          edge: G3-E2
+          actor: 正则检查
+          action: 跳过无效表达式
+          rule: 另设同一条目携带非法正则，执行检查时编译失败。
+          result: 该规则登记 invalid_regex 并跳过匹配。
+          changes:
+            scan: 跳过 · invalid_regex
+          source: badRegex
+        G3-E4:
+          edge: G3-E4
+          actor: UncertaintyCollector
+          action: 保留未知项
+          rule: 汇总已跳过与无法判断的项目。
+          result: 未知项保留，不能据此认定违规已消失。
+          changes:
+            scan: 无法判断 · uncertain
+      cases:
+        - id: repo
+          title: 注入知识仓储
+          inputs:
+            - 知识仓储
+            - active · 有效表达式
+            - 只取规则
+          path:
+            - RULE-01
+            - RULE-03
+            - RULE-05
+            - RULE-07
+          final: 边界规则在列表里，尚未运行检查。
+          returned: atlas-boundary:error
+          remains: 规则能被加载，与给定代码是否触发是两次判断。
+          route: repo
+          against: raw
+        - id: raw
+          title: 只传数据库
+          inputs:
+            - 数据库适配器
+            - active · 有效表达式
+            - 只取规则
+          path:
+            - RULE-02
+            - RULE-04
+          final: 库里仍有这条记录，列表里却没有它。
+          returned: 缺少 atlas-boundary
+          remains: 先核对构造参数与 kind。独立对照的普通衰退项在两种入口均降为 warning。
+          route: raw
+          against: repo
+        - id: unknown
+          title: 规则编译失败
+          inputs:
+            - 知识仓储
+            - active · 无效表达式
+            - 执行正则检查
+          path:
+            - RULE-01
+            - RULE-03
+            - RULE-05
+            - RULE-07
+            - G3-E2
+            - G3-E4
+          final: 规则可以载入，但编译时被跳过。
+          returned: invalid_regex
+          remains: 本例同时改变表达式和操作范围。修正表达式后应重新检查相同范围，报告差集无法自动证明修复。
+          route: unknown
+          against: repo
+          boundary: 仅源码推导。V12-C 比较有效规则的列表，没有编译这条无效正则。
 readingLab:
   title: "规则没有报错，是修好了吗？"
   record: "正文里写了超时，仍要有可执行的 constraints.guards。比较同一数据库中的两种规则读取方式，再判断本次检查是否真的运行。"
@@ -837,6 +1026,18 @@ Guard需要分开“规则未进入执行”“规则执行但不命中”“执
 | 传入知识仓储 | 也能选中边界约束 | 对合法状态，仓储允许 kind 为 rule 或 knowledgeType 为 boundary-constraint。仍然要有可执行的 guards。 | [RULE-03](#e-guard-source-selection--RULE-03) |
 | 只传入数据库 | 按规则类型查询 | 兼容读取只查 kind 为 rule。测试中特意把边界约束的 kind 设为 pattern，因而没有被这一入口选中。 | [RULE-04](#e-guard-source-selection--RULE-04) |
 | 规则处于衰退观察 | 错误级别降为警告 | 两条路径都能加载 decaying 中的规则，组装时把 error 改为 warning。 | [RULE-08](#e-guard-source-selection--RULE-08) |
+
+## 业务推演 · 同一条超时规则，换个读取入口就不见了？
+
+固定同库的 atlas-boundary，kind 为 pattern、knowledgeType 为 boundary-constraint。另放一条 decaying 的普通 error 规则用于核对降级。
+
+@alembic/core/guard · GuardCheckEngine 先选择构造时注入的知识仓储，其次才是 RawDbGuardAdapter。两者都限定 staging、active、evolving 和 decaying。getRules 只返回规则列表，不能从缺项断言代码合规。
+
+| 情境 | 改变的输入 | 步骤与原图 | 结束时可确认 | 还需核对 |
+| --- | --- | --- | --- | --- |
+| 注入知识仓储 | 读取入口 · 知识仓储，边界条目 · active · 有效表达式，下一动作 · 只取规则 | [选知识仓储](#e-guard-source-selection--RULE-01) → [选中边界记录](#e-guard-source-selection--RULE-03) → [解析规则](#e-guard-source-selection--RULE-05) → [保留原级别](#e-guard-source-selection--RULE-07) | 边界规则在列表里，尚未运行检查。 atlas-boundary:error | 规则能被加载，与给定代码是否触发是两次判断。 |
+| 只传数据库 | 读取入口 · 数据库适配器，边界条目 · active · 有效表达式，下一动作 · 只取规则 | [选数据库](#e-guard-source-selection--RULE-02) → [排除边界记录](#e-guard-source-selection--RULE-04) | 库里仍有这条记录，列表里却没有它。 缺少 atlas-boundary | 先核对构造参数与 kind。独立对照的普通衰退项在两种入口均降为 warning。 |
+| 规则编译失败 | 读取入口 · 知识仓储，边界条目 · active · 无效表达式，下一动作 · 执行正则检查 | [选知识仓储](#e-guard-source-selection--RULE-01) → [选中边界记录](#e-guard-source-selection--RULE-03) → [解析规则](#e-guard-source-selection--RULE-05) → [保留原级别](#e-guard-source-selection--RULE-07) → [跳过无效表达式](#e-r3-guard-uncertainty--G3-E2) → [保留未知项](#e-r3-guard-uncertainty--G3-E4) | 规则可以载入，但编译时被跳过。 invalid_regex | 本例同时改变表达式和操作范围。修正表达式后应重新检查相同范围，报告差集无法自动证明修复。 |
 
 ## 5 秒超时约定 · 规则没有报错，是修好了吗？
 

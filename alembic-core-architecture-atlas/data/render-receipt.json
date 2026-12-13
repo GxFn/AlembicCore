@@ -1,7 +1,7 @@
 {
   "renderer": "11.17.2",
   "configDigest": "cd599361fae80b2543418f8d707910bdc23bfdd2446ee08b17e7e9b5591f5514",
-  "harnessDigest": "9d21760f6f205ab112c76b989197e149a9dd924dcc976aceee7f8cef78ee6b72",
+  "harnessDigest": "fc4fadc3e79a2a57c469279501cb0e9909a26cbaab339803d8a0efb760d9866c",
   "diagrams": [
     {
       "id": "certified-capture-freeze",
@@ -892,7 +892,7 @@
     "height": 720
   },
   "theme": "light",
-  "observedAt": "2026-12-12T16:31:37.037Z",
+  "observedAt": "2026-12-13T13:27:51.715Z",
   "checks": {
     "htmlSanitization": true
   }

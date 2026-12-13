@@ -1,3 +1,4 @@
+import { flowSearch } from '../src/flow-model.ts';
 import { topicNavigation } from './book.mjs';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -47,7 +48,12 @@ export function buildBrowserAssets(input) {
     if (run.status !== 'passed') continue;
     for (const c of run.caseEvidence ?? []) {
       if (!run.caseResults?.some((r) => r.id === c.id && r.status === 'supported')) continue;
-      observedCases[c.id] = { time: run.observedAt, digest: run.sourceDigest };
+      observedCases[c.id] = {
+        time: run.observedAt,
+        digest: run.sourceDigest,
+        testPath: c.assertion.path,
+        testTitle: c.assertion.caseTitle,
+      };
       const k = key(c.assertion);
       if (!verified.has(k)) verified.set(k, []);
       verified.get(k).push({ id: c.id, claim: c.claim, outcome: c.outcome });
@@ -89,9 +95,10 @@ export function buildBrowserAssets(input) {
         ...d,
         readingSources: input.readingSources?.[d.topicId],
         observedCases: Object.fromEntries(
-          (d.readingLab?.routes ?? []).flatMap((r) =>
-            r.run && observedCases[r.run] ? [[r.run, observedCases[r.run]]] : [],
-          ),
+          [
+            ...(d.readingLab?.routes ?? []),
+            ...(d.businessFlows?.groups ?? []).flatMap((g) => g.cases),
+          ].flatMap((r) => (r.run && observedCases[r.run] ? [[r.run, observedCases[r.run]]] : [])),
         ),
       },
       navigation: input.book
@@ -138,6 +145,7 @@ export function buildBrowserAssets(input) {
   add('search', 'search', 'search', {
     entries: [
       ...importSearch,
+      ...input.documents.flatMap(flowSearch),
       ...input.documents.flatMap((d) =>
         (d.compare ?? []).map((c) => ({
           id: c.id,

@@ -37,6 +37,43 @@ export function graphMarkdown(doc, imports, navigation) {
             .join('\n'),
       )
       .join('') +
+    (doc.businessFlows?.groups ?? [])
+      .map(
+        (g) =>
+          '\n\n## 业务推演 · ' +
+          g.question +
+          '\n\n' +
+          g.subject +
+          '\n\n' +
+          g.contract +
+          '\n\n| 情境 | 改变的输入 | 步骤与原图 | 结束时可确认 | 还需核对 |\n| --- | --- | --- | --- | --- |\n' +
+          g.cases
+            .map((c) => {
+              const linked = c.path
+                .map((id) => {
+                  const step = g.steps[id];
+                  const diagram = doc.diagrams.find((graph) =>
+                    graph.edges.some((e) => e.id === step.edge),
+                  );
+                  if (!diagram) throw Error('unknown flow anchor: ' + g.id + '/' + id);
+                  return '[' + cell(step.action) + '](#e-' + diagram.id + '--' + step.edge + ')';
+                })
+                .join(' → ');
+              return (
+                '| ' +
+                [
+                  cell(c.title),
+                  cell(c.inputs.map((v, i) => g.axes[i] + ' · ' + v).join('，')),
+                  linked,
+                  cell(c.final + ' ' + c.returned),
+                  cell(c.remains),
+                ].join(' | ') +
+                ' |'
+              );
+            })
+            .join('\n'),
+      )
+      .join('') +
     (doc.readingLab
       ? '\n\n## 5 秒超时约定 · ' +
         doc.readingLab.title +

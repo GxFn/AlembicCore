@@ -1,6 +1,6 @@
 {
   "inputObservationDigest": "18d35c50d147269cd89ca17454fae3e1d4688dc407e475829bf34319490c6262",
-  "viewDigest": "b522dae9e3d1f94b52238f7a925cd345c3bf4697bef15f5f4227759c47748f67",
+  "viewDigest": "0065d62093e05e52da045ebf167980689f3143ede94748b8a454a23234643e22",
   "baselineCommit": "84fa5b47a656e1fc4b0f93a069fc6ecd964f8cc5",
   "sourceDigest": "de1c019f0793622d4b7b3e00b83f8b956a510b1231efadbe334bc32f604f471d",
   "scope": "静态来源快照；不代表产品测试重跑或实时工作树状态",
@@ -9,7 +9,7 @@
   "ownershipCount": 665,
   "apiCount": 68,
   "documentCount": 17,
-  "atlasVersion": "0.6.0",
+  "atlasVersion": "0.7.0",
   "journeyCount": 5,
   "objectCount": 9,
   "runCount": 12,
@@ -104,5 +104,5 @@
     }
   ],
   "originalAvailability": "original-unavailable",
-  "checkedAt": "2026-12-12T16:30:40.809Z"
+  "checkedAt": "2026-12-13T13:10:53.156Z"
 }

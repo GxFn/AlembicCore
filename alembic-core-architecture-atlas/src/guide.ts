@@ -26,7 +26,7 @@ export function home(b: AtlasBootstrap) {
   return `<section class="mast"><div class="mast-copy"><div class="mast-edition"><span class="edition-line"></span>ARCHITECTURE ATLAS<span id="edition-version">v${s.atlasVersion}</span></div>
  <h1>架构与代码图谱</h1><p id="project-intro">一条“请求超时 5 秒”的约定，写到了哪里？谁能读到？如果只写成了一半，怎样恢复？</p>
  <div class="mast-stats"><a href="#topics"><strong>${s.documentCount}</strong>专题</a><a href="#journeys"><strong>${s.journeyCount}</strong>旅程</a><a href="#diagrams"><strong>${s.diagramCount}</strong>图表</a></div>
- <div class="mast-links"><a class="action-primary" href="#14~details">追踪 5 秒超时 ${icon('arrow')}</a><a class="action-secondary" href="#intro">${icon('layers')} 项目总览</a><button id="case-open" data-find="cases">${icon('branch', 16)} 情境对照</button></div></div>
+ <div class="mast-links"><a class="action-primary" href="#flows">业务推演 ${icon('arrow')}</a><a class="action-secondary" href="#14~details">${icon('layers')} 5 秒超时约定</a><button id="case-open" data-find="cases">${icon('branch', 16)} 情境对照</button></div></div>
  <div class="mast-art">${layerIllustration('#files')}</div></section>
  ${trail(-1)}
  <section><div class="browse-header"><h2>浏览专题</h2><div class="category-tabs" role="group" aria-label="专题分类">${[['', '', '全部'], ...groups].map(([first, last, label], i) => `<button data-low="${first}" data-high="${last}" aria-pressed="${!i}">${label}</button>`).join('')}</div>

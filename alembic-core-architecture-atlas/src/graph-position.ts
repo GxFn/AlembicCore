@@ -14,7 +14,7 @@ export interface Position {
 // URL 记录可分享的定位信息。只接受当前专题语句与路径，避免旧图编号误落到另一张图。
 export function viewQuery(view: Position, width: number, origin: URLSearchParams) {
   const q = new URLSearchParams();
-  for (const key of ['via', 'scene', 'step', 'alpha'])
+  for (const key of ['via', 'scene', 'step', 'alpha', 'flow'])
     if (origin.has(key)) q.set(key, origin.get(key)!);
   q.set('view', view.mode);
   q.set('focus', view.focus);

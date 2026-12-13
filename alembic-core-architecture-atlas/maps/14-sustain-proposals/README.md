@@ -934,6 +934,526 @@ baselineCommit: 84fa5b47a656e1fc4b0f93a069fc6ecd964f8cc5
 reviewDepth: L3
 reviewedAt: 2026-12-12
 reviewOrigin: plans/review-2026-12-12/depth.md
+businessFlows:
+  citations:
+    refusedTest:
+      path: alembic-core-architecture-atlas/probes/decision-paths.test.ts
+      symbol: records executed for a failed ordinary content write while the old clause survives
+      start: 274
+      end: 304
+      match: "dbKeptOld: true"
+      relation: indirect
+    applyGate:
+      path: src/service/sustain/ProposalExecutor.ts
+      symbol: ProposalExecutor
+      start: 466
+      end: 475
+      match: evolving
+    applyResult:
+      path: src/service/sustain/ProposalExecutor.ts
+      symbol: ProposalExecutor
+      start: 485
+      end: 497
+      match: patchResult?.success
+    trap:
+      path: src/service/sustain/ProposalExecutor.ts
+      symbol: ProposalExecutor
+      start: 769
+      end: 776
+      match: return null
+    applyWrite:
+      path: src/service/knowledge/persistKnowledgeUpdate.ts
+      symbol: persistKnowledgeUpdate
+      start: 36
+      end: 48
+      match: commitKnowledgeWrite
+    endPatched:
+      path: src/service/sustain/ProposalExecutor.ts
+      symbol: ProposalExecutor
+      start: 512
+      end: 519
+      match: markExecuted
+    sourceWrite:
+      path: src/service/sustain/ContentPatcher.ts
+      symbol: ContentPatcher
+      start: 464
+      end: 475
+      match: deleteByRecipeId
+    sourceClear:
+      path: src/service/sustain/ContentPatcher.ts
+      symbol: ContentPatcher
+      start: 462
+      end: 466
+      match: deleteByRecipeId
+    evolve:
+      path: src/service/sustain/LifecycleStateMachine.ts
+      symbol: LifecycleStateMachine
+      start: 194
+      end: 208
+      match: lifecycle-transition
+    scan:
+      path: src/service/sustain/StagingManager.ts
+      symbol: StagingManager.checkAndPromote
+      start: 140
+      end: 150
+      match: findAllByLifecycles
+    review:
+      path: src/service/sustain/StagingManager.ts
+      symbol: StagingManager
+      start: 176
+      end: 196
+      match: "#promote"
+    promote:
+      path: src/service/sustain/StagingManager.ts
+      symbol: StagingManager
+      start: 348
+      end: 362
+      match: grace-period-expire
+    publisher:
+      path: src/service/sustain/StagingManager.ts
+      symbol: StagingManager
+      start: 365
+      end: 378
+      match: staging-publish-metadata
+    stageTest:
+      path: test/StagingManager.test.ts
+      symbol: promotes only due auto-approvable staging recipes through lifecycle events
+      start: 73
+      end: 87
+      match: publishedBy
+      relation: indirect
+  groups:
+    - id: proposal
+      label: 提案执行
+      question: 提案已执行，超时真的改成 5 秒了吗？
+      subject: 固定同一条已发布的请求约定 K-05，旧条款只要求设置超时。宿主接入文件端口，假定两次状态转换均成功。
+      axes:
+        - 提案来源
+        - 修改内容
+        - 故障点
+      fields:
+        - - file
+          - Markdown 条款
+          - sourceFile · doClause
+          - 旧条款
+        - - db
+          - 数据库条款
+          - knowledge_entries.doClause
+          - 旧条款
+        - - refs
+          - 来源引用
+          - recipe_source_refs
+          - 未验证
+        - - state
+          - 条目状态
+          - lifecycle
+          - active
+        - - proposal
+          - 提案状态
+          - evolution_proposals.status
+          - observing
+        - - public
+          - 对外可见性
+          - 宿主按 ID 实读
+          - 未验证
+      contract: "@alembic/core/sustain · ProposalExecutor 通过构造参数取得补丁服务。手工入口 executeOne(id) 接收提案 ID，返回 executed、rejected、skipped
+        清单。未切换公开路由，是否可检索还需查读方。"
+      steps:
+        PR-01:
+          edge: PR-01
+          actor: ProposalExecutor
+          action: 进入演化
+          rule: 更新判定通过，状态机同意从 active 转为 evolving。
+          result: 保留旧条款，先保存演化状态。
+          changes:
+            state: evolving
+          source: applyGate
+        PR-02:
+          edge: PR-02
+          actor: ProposalExecutor
+          action: 调用补丁
+          rule: 第 35 行只导入类型。这里通过注入实例调用 applyProposal。
+          result: 调用开始，尚无补丁结果。
+          changes: {}
+          source: PR-02
+        file-refused:
+          edge: PR-04
+          actor: 文件端口
+          action: 拒写新条款
+          rule: 只在 doClause 等于新条款时返回 null，状态写入仍可成功。
+          result: 正文写入被拒，本次补丁的数据库回调未执行。
+          changes:
+            file: 拒写 · 保留旧条款
+            db: 未写入 · 旧条款
+            refs: 未验证
+          source: applyWrite
+        PR-04:
+          edge: PR-04
+          actor: ProposalExecutor
+          action: 捕获异常
+          rule: "补丁抛错时 #tryApplyPatch 记录告警并返回 null。"
+          result: 空结果无法说明此前写入是否成立。
+          changes: {}
+          source: trap
+        PR-05:
+          edge: PR-05
+          actor: 状态机
+          action: 恢复已发布
+          rule: 无成功补丁，执行器申请 active。这里假定检索就绪检查和持久化均通过。
+          result: 状态写回 active，没有回滚正文或重建来源。
+          changes:
+            state: active · 已恢复
+          source: applyResult
+        PR-06:
+          edge: PR-06
+          actor: ProposalExecutor
+          action: 登记执行
+          rule: 非合并更新允许跳过，恢复成功后调用 markExecuted。
+          result: 记录 patch skipped。清单中出现该提案。
+          changes:
+            proposal: executed
+          source: PR-06
+        file:
+          edge: PR-02
+          actor: ContentPatcher
+          action: 保存新条款
+          rule: 结构化 changes 有效。文件端口先接收合并后的条目。
+          result: Markdown 写入 5 秒条款，等待提交条目。
+          changes:
+            file: 已写入 · 5 秒
+          source: applyWrite
+        save:
+          edge: PR-02
+          actor: 知识仓储
+          action: 提交条目
+          rule: 文件操作返回成功后调用 repository.update。假定读回 ID 匹配。
+          result: 数据库条款已改，来源桥表还需单独核对。
+          changes:
+            db: 已提交 · 5 秒
+          source: save
+        done:
+          edge: PR-03
+          actor: ContentPatcher
+          action: 补丁返回成功
+          rule: 条款写入完成，未遇到后续来源异常。只改正文时仍可能重写来源桥表，旧来源还有保留分支。
+          result: 返回字段集合和前后快照。桥表内容未作逐行断言。
+          changes:
+            refs: 未验证
+          source: save
+        PR-03:
+          edge: PR-03
+          actor: 状态机
+          action: 转入暂存
+          rule: patchResult.success 为真，执行器请求 staging。
+          result: 条目进入暂存。公开可见性仍要独立验证。
+          changes:
+            state: staging · 待复核
+          source: applyResult
+        PR-09:
+          edge: PR-09
+          actor: ProposalExecutor
+          action: 登记字段
+          rule: 状态转换成功后写入 patched 字段清单。
+          result: 提案处理结束。未执行公开切换。
+          changes:
+            proposal: executed
+          source: endPatched
+        delete:
+          edge: PR-02
+          actor: 来源仓储
+          action: 删除旧引用
+          rule: 显式修改 sourceRefs。新来源已随 reasoning.sources 保存，桥表按 ID 先删除旧行。
+          result: 旧行已删除，逐条重建尚未完成。
+          changes:
+            refs: 旧行已删除
+          source: sourceClear
+        bridge:
+          edge: PR-04
+          actor: 来源仓储
+          action: 写入中断
+          rule: 假定旧行删除成功，某次 upsert 抛错。
+          result: 桥表可能为空或只有部分新行，条款已写入。
+          changes:
+            refs: 空或部分新行 · 推导
+          source: sourceWrite
+        skip:
+          edge: PR-07
+          actor: ContentPatcher
+          action: 跳过空补丁
+          rule: 没有 suggestedChanges 时直接返回 skipped，未走正文持久化。
+          result: 条款沿用旧值。
+          changes:
+            file: 未写入 · 旧条款
+            db: 未写入 · 旧条款
+            refs: 未验证
+          source: skip
+        PR-07:
+          edge: PR-07
+          actor: 状态机
+          action: 恢复已发布
+          rule: 跳过补丁后申请 active，按本组前提转换成功。
+          result: 已恢复 active。接下来按提案来源分别处理。
+          changes:
+            state: active · 已恢复
+          source: applyResult
+        PR-08:
+          edge: PR-08
+          actor: ProposalExecutor
+          action: 拒绝合并
+          rule: source 为 consolidation 且补丁没有实质效果。
+          result: 拒绝合并，保留原内容。
+          changes:
+            proposal: rejected
+        bridge-ok:
+          edge: PR-03
+          actor: 来源仓储
+          action: 逐行写入
+          rule: 显式更新来源，假定本次全部 upsert 成功。
+          result: 桥表已按目标列表写入，补丁返回成功。
+          changes:
+            refs: 已写入新集合 · 推导
+          source: sourceWrite
+      cases:
+        - id: refused
+          title: 文件拒写
+          inputs:
+            - 普通更新
+            - 仅 5 秒条款
+            - 文件返回 null
+          path:
+            - PR-01
+            - PR-02
+            - file-refused
+            - PR-04
+            - PR-05
+            - PR-06
+          final: 提案已执行，文件和库仍是旧条款。
+          returned: executed.length = 1
+          remains: 状态恢复不等于内容恢复。先排除拒写原因，重新核对原条款再决定是否另提修改。
+          route: refused
+          against: changed
+          recover: PR-05
+          assertion: refusedTest
+          boundary: V11-C 只在新条款落盘时拒写一次。回读确认 executed、active 和两份旧条款。没有读取来源桥表，也没有验证检索或公开可见性。
+        - id: changed
+          title: 正常执行
+          inputs:
+            - 普通更新
+            - 仅 5 秒条款
+            - 无
+          path:
+            - PR-01
+            - PR-02
+            - file
+            - save
+            - done
+            - PR-03
+            - PR-09
+          final: 两份正文都改为 5 秒，条目进入暂存。
+          returned: executed · patched
+          remains: 需复核暂存结果。这里不推断发布或检索已经完成。
+          route: changed
+          against: refused
+          boundary: 固定 5 秒为教学推演。相邻单测用另一份正文与来源补丁，显式同步后才核对新正文和来源，不证明此处全链。
+        - id: with-refs
+          title: 正文和来源成功
+          inputs:
+            - 普通更新
+            - 5 秒条款及来源
+            - 无
+          path:
+            - PR-01
+            - PR-02
+            - file
+            - save
+            - delete
+            - bridge-ok
+            - PR-03
+            - PR-09
+          final: 正文与来源都已写入，仍需复核暂存条目。
+          returned: executed · patched
+          remains: 先读回条目中的 reasoning.sources 和来源表，再核对状态。
+          against: refs
+          assertion: patchTest
+          boundary: 相邻单测在显式同步及来源调和后核对新正文和引用；没有在桥表写入刚完成时检查所有字段。
+        - id: refs
+          title: 来源更新中断
+          inputs:
+            - 普通更新
+            - 5 秒条款及来源
+            - 桥表 upsert 抛错
+          path:
+            - PR-01
+            - PR-02
+            - file
+            - save
+            - delete
+            - bridge
+            - PR-04
+            - PR-05
+            - PR-06
+          final: 两份正文已更新，来源引用可能不全。
+          returned: executed · 条件推导
+          remains: 先对照 reasoning.sources 和桥表。恢复 active 不会自动重放失败的 upsert。
+          route: refs
+          against: with-refs
+          recover: PR-05
+          boundary: 仅源码推导。没有注入来源更新中断的逐项断言。不得用文件拒写的 V11-C 或成功同步用例代替。
+        - id: noop
+          title: 普通无改动
+          inputs:
+            - 普通更新
+            - 无有效修改
+            - 无
+          path:
+            - PR-01
+            - PR-02
+            - skip
+            - PR-07
+            - PR-06
+          final: 沿用旧条款，普通更新仍可登记为已执行。
+          returned: executed · skipped
+          remains: 没有可恢复的新正文，需要提供有效的结构化补丁。
+          route: noop
+          against: merge
+          recover: PR-07
+        - id: merge
+          title: 合并无改动
+          inputs:
+            - 合并
+            - 无有效修改
+            - 无
+          path:
+            - PR-01
+            - PR-02
+            - skip
+            - PR-07
+            - PR-08
+          final: 同一条款无改动，合并被拒。
+          returned: rejected
+          remains: 合并必须产生实质修改。单测核对状态，正文沿用旧值来自跳过逻辑。
+          route: merge
+          against: noop
+          recover: PR-07
+    - id: publish
+      label: 发布信息
+      question: 已经是 active，下一轮会补上发布人吗？
+      subject: 固定已到期、允许自动晋级、没有失败复核的暂存条目。状态转换和发布字段分两次保存。这里观察单条维护，独立于严格生产。
+      axes:
+        - 第二次写入
+      fields:
+        - - state
+          - 条目状态
+          - lifecycle
+          - staging
+        - - by
+          - 发布人
+          - publishedBy
+          - 未设置
+        - - time
+          - 发布时间
+          - publishedAt
+          - 未验证
+        - - event
+          - 状态事件
+          - events
+          - 本次尚无
+        - - next
+          - 下轮暂存扫描
+          - checkAndPromote
+          - 尚未执行
+      contract: "@alembic/core/sustain · StagingManager.checkAndPromote 只扫描 staging。状态机完成 active 转换后，再保存 publishedAt、publishedBy 和空的
+        stagingDeadline。该扫描不负责修复已经离开 staging 的条目。"
+      steps:
+        check:
+          edge: L3-E2
+          actor: 暂存管理器
+          action: 选择到期项
+          rule: 只扫描暂存集合，按期限、自动标志和复核结果选路。
+          result: 条目进入晋级路径。
+          changes: {}
+          source: scan
+        L3-E4:
+          edge: L3-E4
+          actor: 状态机
+          action: 申请晋级
+          rule: 存在状态机且允许转到 active。
+          result: 本例通过状态校验。
+          changes: {}
+          source: promote
+        L3-E5:
+          edge: L3-E5
+          actor: 状态机
+          action: 保存状态
+          rule: 先持久化 lifecycle 和统计信息，再记录状态事件。
+          result: 条目已经是 active，发布字段仍待第二次写入。
+          changes:
+            state: active · 已写入
+            event: 已记录 1 次
+          source: evolve
+        L3-E7:
+          edge: L3-E7
+          actor: 暂存管理器
+          action: 发布信息拒写
+          rule: 在 publishedBy 为 StagingManager 时拒绝一次文件写入。
+          result: 第二次写入抛错，先前的状态转换不撤销。
+          changes:
+            by: null · 未写入
+            time: 未单独验证
+          source: publisher
+        rescan:
+          edge: L3-E2
+          actor: 后续扫描
+          action: 只查暂存集合
+          rule: 解除故障后再次调用 checkAndPromote。
+          result: 已是 active 的条目不在本轮集合，晋级和等待均为零。
+          changes:
+            next: 排除 · 已非暂存
+          source: scan
+        L3-E6:
+          edge: L3-E6
+          actor: 暂存管理器
+          action: 保存发布信息
+          rule: 第二次写入成功。
+          result: 记录发布人、时间并清空暂存期限。
+          changes:
+            by: StagingManager
+            time: 已写入 · 秒级
+          source: publisher
+      cases:
+        - id: metadata
+          title: 发布信息拒写
+          inputs:
+            - 文件拒写
+          path:
+            - check
+            - L3-E4
+            - L3-E5
+            - L3-E7
+            - rescan
+          final: 状态保留，发布人为空。重扫没有补上。
+          returned: 抛错 · 下轮 promoted = 0
+          remains: 需按 ID 独立核对并修复缺失发布信息。重复暂存扫描不会覆盖 active。
+          against: ok
+          recover: rescan
+          assertion: L3-E7
+          run: V11-B
+          boundary: V11-B 核对 active、publisher 为 null、事件 1 次及下一轮两个计数。没有直接断言发布时间。
+        - id: ok
+          title: 发布信息成功
+          inputs:
+            - 正常写入
+          path:
+            - check
+            - L3-E4
+            - L3-E5
+            - L3-E6
+          final: 状态和发布人均已写入，期限清空。
+          returned: promoted · 当前条目
+          remains: 可以重读 publishedBy 与 publishedAt，两者都不能证明公开路由已切换。
+          against: metadata
+          assertion: stageTest
+          boundary: 暂存管理器用例检查到期自动晋级、active、发布时间和发布人。独立于 V11-B 的故障夹具。
 readingLab:
   title: "提案已执行，超时真的改成 5 秒了吗？"
   record: "提案、知识条目和正文分开保存。示例从已发布的旧约定开始，假定状态转换成功，文件端口已接入。"
@@ -1621,6 +2141,32 @@ dependencyNotes:
 | --- | --- | --- | --- |
 | 名额为 1 | 待定项本轮没有被处理 | 一条尚未到期的观察记录占满名额。执行器跳过它，待定清理只能取零条。 | [SWEEP-05](#e-proposal-budget--SWEEP-05) |
 | 名额为 2 | 本例的待定项被标为过期 | 同一时刻仍有一条观察记录。多出来的一个名额让待定清理读到了这条超过 14 天的记录。 | [SWEEP-07](#e-proposal-budget--SWEEP-07) |
+
+## 业务推演 · 提案已执行，超时真的改成 5 秒了吗？
+
+固定同一条已发布的请求约定 K-05，旧条款只要求设置超时。宿主接入文件端口，假定两次状态转换均成功。
+
+@alembic/core/sustain · ProposalExecutor 通过构造参数取得补丁服务。手工入口 executeOne(id) 接收提案 ID，返回 executed、rejected、skipped 清单。未切换公开路由，是否可检索还需查读方。
+
+| 情境 | 改变的输入 | 步骤与原图 | 结束时可确认 | 还需核对 |
+| --- | --- | --- | --- | --- |
+| 文件拒写 | 提案来源 · 普通更新，修改内容 · 仅 5 秒条款，故障点 · 文件返回 null | [进入演化](#e-proposal-update-and-failure--PR-01) → [调用补丁](#e-proposal-update-and-failure--PR-02) → [拒写新条款](#e-proposal-update-and-failure--PR-04) → [捕获异常](#e-proposal-update-and-failure--PR-04) → [恢复已发布](#e-proposal-update-and-failure--PR-05) → [登记执行](#e-proposal-update-and-failure--PR-06) | 提案已执行，文件和库仍是旧条款。 executed.length = 1 | 状态恢复不等于内容恢复。先排除拒写原因，重新核对原条款再决定是否另提修改。 |
+| 正常执行 | 提案来源 · 普通更新，修改内容 · 仅 5 秒条款，故障点 · 无 | [进入演化](#e-proposal-update-and-failure--PR-01) → [调用补丁](#e-proposal-update-and-failure--PR-02) → [保存新条款](#e-proposal-update-and-failure--PR-02) → [提交条目](#e-proposal-update-and-failure--PR-02) → [补丁返回成功](#e-proposal-update-and-failure--PR-03) → [转入暂存](#e-proposal-update-and-failure--PR-03) → [登记字段](#e-proposal-update-and-failure--PR-09) | 两份正文都改为 5 秒，条目进入暂存。 executed · patched | 需复核暂存结果。这里不推断发布或检索已经完成。 |
+| 正文和来源成功 | 提案来源 · 普通更新，修改内容 · 5 秒条款及来源，故障点 · 无 | [进入演化](#e-proposal-update-and-failure--PR-01) → [调用补丁](#e-proposal-update-and-failure--PR-02) → [保存新条款](#e-proposal-update-and-failure--PR-02) → [提交条目](#e-proposal-update-and-failure--PR-02) → [删除旧引用](#e-proposal-update-and-failure--PR-02) → [逐行写入](#e-proposal-update-and-failure--PR-03) → [转入暂存](#e-proposal-update-and-failure--PR-03) → [登记字段](#e-proposal-update-and-failure--PR-09) | 正文与来源都已写入，仍需复核暂存条目。 executed · patched | 先读回条目中的 reasoning.sources 和来源表，再核对状态。 |
+| 来源更新中断 | 提案来源 · 普通更新，修改内容 · 5 秒条款及来源，故障点 · 桥表 upsert 抛错 | [进入演化](#e-proposal-update-and-failure--PR-01) → [调用补丁](#e-proposal-update-and-failure--PR-02) → [保存新条款](#e-proposal-update-and-failure--PR-02) → [提交条目](#e-proposal-update-and-failure--PR-02) → [删除旧引用](#e-proposal-update-and-failure--PR-02) → [写入中断](#e-proposal-update-and-failure--PR-04) → [捕获异常](#e-proposal-update-and-failure--PR-04) → [恢复已发布](#e-proposal-update-and-failure--PR-05) → [登记执行](#e-proposal-update-and-failure--PR-06) | 两份正文已更新，来源引用可能不全。 executed · 条件推导 | 先对照 reasoning.sources 和桥表。恢复 active 不会自动重放失败的 upsert。 |
+| 普通无改动 | 提案来源 · 普通更新，修改内容 · 无有效修改，故障点 · 无 | [进入演化](#e-proposal-update-and-failure--PR-01) → [调用补丁](#e-proposal-update-and-failure--PR-02) → [跳过空补丁](#e-proposal-update-and-failure--PR-07) → [恢复已发布](#e-proposal-update-and-failure--PR-07) → [登记执行](#e-proposal-update-and-failure--PR-06) | 沿用旧条款，普通更新仍可登记为已执行。 executed · skipped | 没有可恢复的新正文，需要提供有效的结构化补丁。 |
+| 合并无改动 | 提案来源 · 合并，修改内容 · 无有效修改，故障点 · 无 | [进入演化](#e-proposal-update-and-failure--PR-01) → [调用补丁](#e-proposal-update-and-failure--PR-02) → [跳过空补丁](#e-proposal-update-and-failure--PR-07) → [恢复已发布](#e-proposal-update-and-failure--PR-07) → [拒绝合并](#e-proposal-update-and-failure--PR-08) | 同一条款无改动，合并被拒。 rejected | 合并必须产生实质修改。单测核对状态，正文沿用旧值来自跳过逻辑。 |
+
+## 业务推演 · 已经是 active，下一轮会补上发布人吗？
+
+固定已到期、允许自动晋级、没有失败复核的暂存条目。状态转换和发布字段分两次保存。这里观察单条维护，独立于严格生产。
+
+@alembic/core/sustain · StagingManager.checkAndPromote 只扫描 staging。状态机完成 active 转换后，再保存 publishedAt、publishedBy 和空的 stagingDeadline。该扫描不负责修复已经离开 staging 的条目。
+
+| 情境 | 改变的输入 | 步骤与原图 | 结束时可确认 | 还需核对 |
+| --- | --- | --- | --- | --- |
+| 发布信息拒写 | 第二次写入 · 文件拒写 | [选择到期项](#e-r3-staging-two-phase-effects--L3-E2) → [申请晋级](#e-r3-staging-two-phase-effects--L3-E4) → [保存状态](#e-r3-staging-two-phase-effects--L3-E5) → [发布信息拒写](#e-r3-staging-two-phase-effects--L3-E7) → [只查暂存集合](#e-r3-staging-two-phase-effects--L3-E2) | 状态保留，发布人为空。重扫没有补上。 抛错 · 下轮 promoted = 0 | 需按 ID 独立核对并修复缺失发布信息。重复暂存扫描不会覆盖 active。 |
+| 发布信息成功 | 第二次写入 · 正常写入 | [选择到期项](#e-r3-staging-two-phase-effects--L3-E2) → [申请晋级](#e-r3-staging-two-phase-effects--L3-E4) → [保存状态](#e-r3-staging-two-phase-effects--L3-E5) → [保存发布信息](#e-r3-staging-two-phase-effects--L3-E6) | 状态和发布人均已写入，期限清空。 promoted · 当前条目 | 可以重读 publishedBy 与 publishedAt，两者都不能证明公开路由已切换。 |
 
 ## 5 秒超时约定 · 提案已执行，超时真的改成 5 秒了吗？
 
