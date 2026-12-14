@@ -25,11 +25,11 @@ import {
   hashKnowledgeDispositionProposalV1,
   STRICT_G1_HARD_AXES_V1,
   STRICT_G2_HARD_AXES_V1,
-  STRICT_G2_INDEPENDENT_RULE_V2,
   validateHypothesisExpressionSetReceiptV1,
   validateSerialAdmissionLedgerV1,
 } from '../src/production.js';
 import { hashCanonicalJson } from '../src/service/project-context/foundation/canonical.js';
+import { modelProof } from './support/model-proof.js';
 
 const SOURCE_REVISION = `sha256:${'1'.repeat(64)}`;
 const FIXPOINT = `sha256:${'2'.repeat(64)}`;
@@ -344,18 +344,7 @@ function contentReadyTerminalEvidence(input: {
     g1Receipt,
     admissionReceipt,
     reviewedFingerprint: input.authoredFingerprint,
-    producer: {
-      identity: 'producer-model',
-      method: 'recipe-expression-v1',
-      modelHash: `sha256:${'c'.repeat(64)}`,
-      promptHash: `sha256:${'d'.repeat(64)}`,
-    },
-    reviewer: {
-      identity: 'independent-reviewer',
-      method: 'value-gate-v1',
-      modelHash: `sha256:${'e'.repeat(64)}`,
-      promptHash: `sha256:${'f'.repeat(64)}`,
-    },
+    ...modelProof(admissionReceipt),
     rows: STRICT_G2_HARD_AXES_V1.map((axis) => ({
       axis,
       axisVerdict: 'pass' as const,
@@ -382,13 +371,6 @@ function contentReadyTerminalEvidence(input: {
     },
     repairAttempt: 0,
     calibrationReceiptHash: `sha256:${'1'.repeat(64)}`,
-    ruleVersion: STRICT_G2_INDEPENDENT_RULE_V2,
-    independentReview: {
-      schemaVersion: 1,
-      duplicateDecision: 'no-match',
-      verdict: 'pass',
-      decisionHash: '4'.repeat(64),
-    },
     permittedRepairFields: [],
   });
   return {

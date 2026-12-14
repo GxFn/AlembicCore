@@ -18,6 +18,7 @@ import {
   createStrictAdmissionReceiptV1,
   createStrictG2ReceiptV1,
   type SerialAdmissionLedgerV1,
+  STRICT_G2_INDEPENDENT_RULE_V3,
   type StrictAcceptedCorpusInspectionV1,
   type StrictAdmissionReceiptV1,
   type StrictG1ReceiptV1,
@@ -2534,6 +2535,7 @@ function consumeContentReadyTerminal(
   if (
     !receipt ||
     receipt.verdict !== 'pass' ||
+    receipt.ruleVersion !== STRICT_G2_INDEPENDENT_RULE_V3 ||
     receipt.reviewedFingerprint !== expressionRef.expression.authoredFingerprint
   ) {
     fail('STRICT_PRODUCTION_TERMINAL_EVIDENCE_MISMATCH');

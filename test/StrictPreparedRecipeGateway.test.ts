@@ -16,6 +16,7 @@ import {
   RecipeProductionGateway,
 } from '../src/service/knowledge/RecipeProductionGateway.js';
 import { ConsolidationAdvisor } from '../src/service/sustain/ConsolidationAdvisor.js';
+import { modelProof } from './support/model-proof.js';
 
 const RETRIEVAL_PROFILE = {
   schemaVersion: '1',
@@ -111,18 +112,7 @@ const G2 = createStrictG2ReceiptV1({
   g1Receipt: G1,
   admissionReceipt: ADMISSION,
   reviewedFingerprint: REVIEWED.authoredFingerprint,
-  producer: {
-    identity: 'producer-model',
-    method: 'recipe-expression-v1',
-    modelHash: 'sha256:producer-model',
-    promptHash: 'sha256:producer-prompt',
-  },
-  reviewer: {
-    identity: 'independent-reviewer',
-    method: 'value-gate-v1',
-    modelHash: 'sha256:reviewer-model',
-    promptHash: 'sha256:reviewer-prompt',
-  },
+  ...modelProof(ADMISSION),
   rows: STRICT_G2_HARD_AXES_V1.map((axis) => ({
     axis,
     axisVerdict: 'pass' as const,
@@ -149,7 +139,6 @@ const G2 = createStrictG2ReceiptV1({
   },
   repairAttempt: 0,
   calibrationReceiptHash: 'sha256:calibration',
-  ruleVersion: 'strict-g2-rule-v1',
   permittedRepairFields: [],
 });
 

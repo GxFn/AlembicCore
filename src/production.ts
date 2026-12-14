@@ -76,4 +76,5 @@ export {
 } from './service/production/SemanticDispositionReviewExecution.js';
 export * from './service/production/StrictAnalysisContracts.js';
 export * from './service/production/StrictFactExecution.js';
+export * from './service/production/StrictModelIdentity.js';
 export * from './service/production/StrictProductionAuthority.js';

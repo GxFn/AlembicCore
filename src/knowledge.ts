@@ -284,6 +284,7 @@ export {
   STRICT_G1_HARD_AXES_V1,
   STRICT_G2_HARD_AXES_V1,
   STRICT_G2_INDEPENDENT_RULE_V2,
+  STRICT_G2_INDEPENDENT_RULE_V3,
   type StrictAcceptedCorpusEntryV1,
   type StrictAcceptedCorpusInspectionV1,
   type StrictAcceptedRecipeAdmissionSummaryV1,
@@ -304,5 +305,6 @@ export {
   type StrictPersistenceReceiptV1,
   type StrictPublicationMarkerV1,
   type StrictPublicationSnapshotIdV1,
+  strictG2ActorFromInvocationV1,
   validateSerialAdmissionLedgerV1,
 } from './service/production/ProductionPersistenceContracts.js';

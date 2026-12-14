@@ -10,6 +10,7 @@ import {
 import {
   assertStrictAdmissionReceiptV1,
   assertStrictG2ReceiptV1,
+  assertStrictPersistenceAuthorityV1,
   canonicalizeCandidateAttemptBatchV1,
   classifyPublicKnowledgeRouteRecoveryV1,
   createCandidateCoverageReceiptV1,
@@ -36,6 +37,13 @@ import {
   STRICT_G2_INDEPENDENT_RULE_V2,
   validateSerialAdmissionLedgerV1,
 } from '../src/knowledge.js';
+import {
+  canonicalModelProviderV1,
+  compareStrictModelsV1,
+  createStrictModelIndependenceV1,
+  createStrictModelInvocationV1,
+  modelDeploymentHashV1,
+} from '../src/production.js';
 import { createAlembicRepositories } from '../src/repositories.js';
 import {
   hashBytes,
@@ -53,6 +61,7 @@ import {
   validatePrivateCorpusRevisionCheckpointV1,
   WorkspaceResolver,
 } from '../src/workspace.js';
+import { modelProof, route } from './support/model-proof.js';
 
 const roots: string[] = [];
 const acceptedMigrationBundleSemanticHash = hashCanonicalJson(readAlembicMigrationBundleManifest());
@@ -842,7 +851,15 @@ describe('production persistence contracts', () => {
         'alembic-agent'
       ),
     });
-    const authority = strictPersistenceAuthority(authored.authoredFingerprint);
+    const historical = strictPersistenceAuthority(authored.authoredFingerprint);
+    const authority = {
+      ...historical,
+      g2Receipt: createStrictG2ReceiptV1({
+        ...historical.g2Receipt,
+        ...historical,
+        ...modelProof(historical.admissionReceipt),
+      }),
+    };
     const prepared = prepareRecipePersistenceV1({
       runId: 'run-1',
       analysisFixpointHash: 'sha256:fixpoint',
@@ -855,6 +872,13 @@ describe('production persistence contracts', () => {
       expectedFileHash: 'sha256:file',
       journalStepHash: 'sha256:journal-step',
     });
+    expect(() =>
+      assertStrictPersistenceAuthorityV1({
+        ...historical,
+        prepared,
+        reviewedFingerprint: authored.authoredFingerprint,
+      })
+    ).toThrow('STRICT_PERSISTENCE_AUTHORITY_MISMATCH');
     const persistence = createStrictPersistenceReceiptV1({
       prepared,
       ...authority,
@@ -1264,6 +1288,77 @@ describe('strict independent G2 evidence', () => {
       decisionHash: 'a'.repeat(64),
     },
   } as const;
+
+  it('identifies the same artifact across aliases, detects conflicting pins and rejects unverified deployments', () => {
+    const a = route('writer'),
+      b = route('critic');
+    expect(compareStrictModelsV1(a, b)).toBe('different');
+    expect(compareStrictModelsV1(a, { ...b, artifactHash: a.artifactHash })).toBe('same');
+    for (const unverified of [
+      undefined,
+      { ...b, modelVersion: 'latest' },
+      { ...b, artifactHash: 'opaque' },
+      { ...b, canonicalModelId: 'WRITER' },
+      { ...b, modelId: a.modelVersion },
+    ]) {
+      expect(compareStrictModelsV1(a, unverified)).toBe('unknown');
+    }
+    expect(canonicalModelProviderV1('Gemini')).toBe('google');
+    expect(modelDeploymentHashV1('google', 'https://fixture.invalid/v1/')).toBe(
+      modelDeploymentHashV1('google-gemini', 'https://fixture.invalid/v1')
+    );
+    expect(() => modelDeploymentHashV1('google', 'https://fixture.invalid/?bad=1')).toThrow(
+      'STRICT_MODEL_ENDPOINT_INVALID'
+    );
+  });
+
+  it('requires distinct executions, actual model and bound actors, including on rehashed replay', () => {
+    const bundle = modelProof(admissionReceipt);
+    const evidence = bundle.independentReview.modelEvidence;
+    const { producer, reviewer } = evidence;
+    const issued = createStrictG2ReceiptV1({ ...input, ...bundle });
+    assertStrictG2ReceiptV1(JSON.parse(JSON.stringify(issued)));
+    for (const other of [
+      createStrictModelInvocationV1({ ...reviewer, invocationId: producer.invocationId }),
+      createStrictModelInvocationV1({ ...reviewer, runId: 'elsewhere' }),
+      createStrictModelInvocationV1({
+        ...reviewer,
+        route: { ...reviewer.route, artifactHash: producer.route.artifactHash },
+      }),
+    ]) {
+      expect(() => createStrictModelIndependenceV1({ ...evidence, reviewer: other })).toThrow(
+        'STRICT_G2_REVIEWER_NOT_INDEPENDENT'
+      );
+    }
+    expect(() =>
+      createStrictModelInvocationV1({ ...reviewer, servedModelId: 'wrong-route' })
+    ).toThrow('STRICT_MODEL_SERVED_MISMATCH');
+    expect(() =>
+      createStrictG2ReceiptV1({ ...input, ...bundle, independentReview: input.independentReview })
+    ).toThrow('STRICT_G2_MODEL_EVIDENCE_REQUIRED');
+    expect(() =>
+      createStrictG2ReceiptV1({
+        ...input,
+        ...bundle,
+        reviewer: { ...bundle.reviewer, modelHash: bundle.producer.modelHash },
+      })
+    ).toThrow('STRICT_G2_MODEL_BINDING_MISMATCH');
+    const { receiptHash: _old, ...sem } = issued;
+    const forged = {
+      ...sem,
+      independentReview: {
+        ...bundle.independentReview,
+        modelEvidence: { ...evidence, reviewer: { ...reviewer, servedModelId: 'writer' } },
+      },
+    };
+    expect(() =>
+      assertStrictG2ReceiptV1({ ...forged, receiptHash: hashCanonicalJson(forged) })
+    ).toThrow('STRICT_MODEL_SERVED_MISMATCH');
+    const downgraded = { ...sem, ruleVersion: STRICT_G2_INDEPENDENT_RULE_V2 };
+    expect(() =>
+      assertStrictG2ReceiptV1({ ...downgraded, receiptHash: hashCanonicalJson(downgraded) })
+    ).toThrow('STRICT_G2_REVIEW_RULE_MISMATCH');
+  });
 
   it('keeps historical bytes, without synthesizing a missing independent opinion', () => {
     expect(g2Receipt.receiptHash).toBe(

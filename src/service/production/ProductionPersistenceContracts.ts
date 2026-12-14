@@ -21,6 +21,11 @@ import {
   createPrivateCorpusRevisionResolverInternal,
   resolveExistingPrivateCorpusRevisionInternal,
 } from './PrivateCorpusRevisionResolver.js';
+import {
+  assertStrictModelIndependenceV1,
+  type StrictModelIndependenceV1,
+  type StrictModelInvocationV1,
+} from './StrictModelIdentity.js';
 
 export interface PrivateCorpusRevisionInitReceiptV1 {
   readonly schemaVersion: 1;
@@ -849,9 +854,12 @@ export interface StrictG2DuplicateDecisionV1 {
 
 /** V1 外层信封保持可读。新规则必须携带独立评审证据，旧回执不补写未知事实或改变哈希。 */
 export const STRICT_G2_INDEPENDENT_RULE_V2 = 'strict-independent-value-g2-v2';
+export const STRICT_G2_INDEPENDENT_RULE_V3 = 'strict-independent-value-g2-v3';
 
 export interface StrictG2IndependentReviewV1 {
   readonly schemaVersion: 1;
+  /** V3 必填。历史回执不补写未知的执行证据。 */
+  readonly modelEvidence?: StrictModelIndependenceV1;
   /** 独立评审的语义意见。不能据此伪造准入阶段的匹配目标或合并凭证。 */
   readonly duplicateDecision: 'no-match' | 'merge' | 'duplicate';
   readonly decisionHash: string;
@@ -988,6 +996,14 @@ export function createStrictG2ReceiptV1(input: {
     novelty,
     duplicate,
     permittedRepairFields
+  );
+  assertG2ExecutionBinding(
+    input.ruleVersion,
+    independentReview,
+    producer,
+    reviewer,
+    input.admissionReceipt.runId,
+    input.admissionReceipt.admissionId
   );
   if (verdict !== 'revise' && permittedRepairFields.length > 0) {
     throw new Error('STRICT_G2_REPAIR_FIELDS_INVALID');
@@ -1233,6 +1249,10 @@ function strictPersistenceAuthorityMismatches(input: {
   return [
     input.g1Receipt.verdict !== 'pass',
     input.g2Receipt.verdict !== 'pass',
+    // 历史回执可读取和复验，但不能据此启动新的写入或认领已准备的行。
+    input.g2Receipt.ruleVersion !== STRICT_G2_INDEPENDENT_RULE_V3,
+    input.g2Receipt.independentReview?.modelEvidence?.admissionId !==
+      input.admissionReceipt.admissionId,
     input.admissionReceipt.disposition !== 'admit',
     input.prepared.authoredFingerprint !== input.reviewedFingerprint,
     input.g1Receipt.candidateFingerprint !== input.reviewedFingerprint,
@@ -2634,6 +2654,13 @@ export function assertStrictG2ReceiptV1(receipt: StrictG2ReceiptV1): void {
     duplicate,
     permittedRepairFields
   );
+  assertG2ExecutionBinding(
+    receipt.ruleVersion,
+    independentReview,
+    producer,
+    reviewer,
+    receipt.runId
+  );
   if (
     producer.identity === reviewer.identity ||
     (independentReview &&
@@ -2903,6 +2930,47 @@ function normalizeStrictG2Duplicate(
   };
 }
 
+/** 参与者字段必须回指经过独立性检查的两次执行。method 是方法版本，不能决定模型身份。 */
+export function strictG2ActorFromInvocationV1(
+  call: StrictModelInvocationV1,
+  method: string
+): StrictG2ActorV1 {
+  return {
+    identity: call.loadReceiptHash,
+    modelHash: call.route.artifactHash,
+    promptHash: call.promptHash,
+    method,
+  };
+}
+
+function assertG2ExecutionBinding(
+  rule: string,
+  review: StrictG2IndependentReviewV1 | undefined,
+  producer: StrictG2ActorV1,
+  reviewer: StrictG2ActorV1,
+  runId: string,
+  admissionId?: string
+): void {
+  if (rule !== STRICT_G2_INDEPENDENT_RULE_V3) {
+    return;
+  }
+  const proof = review?.modelEvidence;
+  if (!proof) {
+    throw new Error('STRICT_G2_MODEL_EVIDENCE_REQUIRED');
+  }
+  assertStrictModelIndependenceV1(proof);
+  if (
+    proof.producer.runId !== runId ||
+    (admissionId !== undefined && proof.admissionId !== admissionId) ||
+    hashCanonicalJson(producer) !==
+      hashCanonicalJson(strictG2ActorFromInvocationV1(proof.producer, producer.method)) ||
+    hashCanonicalJson(reviewer) !==
+      hashCanonicalJson(strictG2ActorFromInvocationV1(proof.reviewer, reviewer.method))
+  ) {
+    throw new Error('STRICT_G2_MODEL_BINDING_MISMATCH');
+  }
+}
+
 function resolveReceiptReview(
   input: Pick<StrictG2ReceiptV1, 'ruleVersion' | 'independentReview' | 'repairAttempt'>,
   rows: readonly StrictG2AxisResultV1[],
@@ -2911,7 +2979,13 @@ function resolveReceiptReview(
   fields: readonly string[]
 ): Pick<StrictG2ReceiptV1, 'verdict' | 'independentReview'> {
   const review = input.independentReview;
-  if (input.ruleVersion !== STRICT_G2_INDEPENDENT_RULE_V2) {
+  if (input.ruleVersion !== STRICT_G2_INDEPENDENT_RULE_V3 && review?.modelEvidence !== undefined) {
+    throw new Error('STRICT_G2_REVIEW_RULE_MISMATCH');
+  }
+  if (
+    input.ruleVersion !== STRICT_G2_INDEPENDENT_RULE_V2 &&
+    input.ruleVersion !== STRICT_G2_INDEPENDENT_RULE_V3
+  ) {
     if (review !== undefined) {
       throw new Error('STRICT_G2_REVIEW_RULE_MISMATCH');
     }
@@ -2951,6 +3025,7 @@ function resolveReceiptReview(
     verdict: resolution.verdict,
     independentReview: {
       schemaVersion: 1,
+      ...(review.modelEvidence !== undefined ? { modelEvidence: review.modelEvidence } : {}),
       duplicateDecision: review.duplicateDecision,
       decisionHash: review.decisionHash,
       verdict: review.verdict,
