@@ -847,6 +847,66 @@ export interface StrictG2DuplicateDecisionV1 {
   readonly consolidationFingerprint: string | null;
 }
 
+/** V1 外层信封保持可读。新规则必须携带独立评审证据，旧回执不补写未知事实或改变哈希。 */
+export const STRICT_G2_INDEPENDENT_RULE_V2 = 'strict-independent-value-g2-v2';
+
+export interface StrictG2IndependentReviewV1 {
+  readonly schemaVersion: 1;
+  /** 独立评审的语义意见。不能据此伪造准入阶段的匹配目标或合并凭证。 */
+  readonly duplicateDecision: 'no-match' | 'merge' | 'duplicate';
+  readonly decisionHash: string;
+  readonly verdict: 'pass' | 'revise' | 'reject';
+}
+
+/** Agent 已检查评分配对，Core 在签发/重放时另行核对轴集合、分数、证据和准入。 */
+export function resolveStrictG2ReviewV1(input: {
+  readonly axisVerdicts: readonly StrictG2AxisResultV1['axisVerdict'][];
+  readonly novelty: StrictG2NoveltyDecisionV1['decision'];
+  readonly reviewerDuplicate: StrictG2IndependentReviewV1['duplicateDecision'];
+  readonly repairAttempt: number;
+}): {
+  readonly verdict: StrictG2ReceiptV1['verdict'];
+  readonly permittedRepairFields: readonly string[];
+  readonly reason: 'axis' | 'novelty' | 'merge' | 'duplicate' | 'repair-limit' | 'revise' | 'pass';
+} {
+  if (!Number.isSafeInteger(input.repairAttempt) || input.repairAttempt < 0) {
+    throw new Error('STRICT_G2_REPAIR_ATTEMPT_INVALID');
+  }
+  if (
+    !Array.isArray(input.axisVerdicts) ||
+    input.axisVerdicts.length !== STRICT_G2_HARD_AXES_V1.length
+  ) {
+    throw new Error('STRICT_G2_AXIS_SET_INVALID');
+  }
+  if (!['no-match', 'merge', 'duplicate'].includes(input.reviewerDuplicate)) {
+    throw new Error('STRICT_G2_REVIEW_OPINION_INVALID');
+  }
+  // 不可修复的否决优先于局部收窄。第 2 次修订仍可通过，但不再授予第 3 次改写权。
+  const reject = (reason: 'axis' | 'novelty' | 'merge' | 'duplicate' | 'repair-limit') =>
+    Object.freeze({ verdict: 'reject' as const, permittedRepairFields: Object.freeze([]), reason });
+  for (const axis of input.axisVerdicts) {
+    if (axis !== 'pass' && axis !== 'revise') {
+      return reject('axis');
+    }
+  }
+  if (input.reviewerDuplicate !== 'no-match') {
+    return reject(input.reviewerDuplicate);
+  }
+  if (input.novelty !== 'novel-project-specific' && input.novelty !== 'useful-extension') {
+    return reject('novelty');
+  }
+  const revise = input.axisVerdicts.includes('revise');
+  if (input.repairAttempt > 2 || (revise && input.repairAttempt >= 2)) {
+    return reject('repair-limit');
+  }
+  const verdict = revise ? 'revise' : 'pass';
+  return Object.freeze({
+    verdict,
+    permittedRepairFields: Object.freeze(revise ? ['authored-projection'] : []),
+    reason: verdict,
+  });
+}
+
 export interface StrictG2ReceiptV1 {
   readonly schemaVersion: 1;
   readonly runId: string;
@@ -862,6 +922,7 @@ export interface StrictG2ReceiptV1 {
   readonly rows: readonly StrictG2AxisResultV1[];
   readonly novelty: StrictG2NoveltyDecisionV1;
   readonly duplicate: StrictG2DuplicateDecisionV1;
+  readonly independentReview?: StrictG2IndependentReviewV1;
   readonly repairAttempt: number;
   readonly calibrationReceiptHash: string;
   readonly ruleVersion: string;
@@ -879,6 +940,7 @@ export function createStrictG2ReceiptV1(input: {
   readonly rows: readonly StrictG2AxisResultV1[];
   readonly novelty: StrictG2NoveltyDecisionV1;
   readonly duplicate: StrictG2DuplicateDecisionV1;
+  readonly independentReview?: StrictG2IndependentReviewV1;
   readonly repairAttempt: number;
   readonly calibrationReceiptHash: string;
   readonly ruleVersion: string;
@@ -920,7 +982,13 @@ export function createStrictG2ReceiptV1(input: {
   requireText(input.calibrationReceiptHash, 'STRICT_G2_CALIBRATION_REQUIRED');
   requireText(input.ruleVersion, 'STRICT_G2_RULE_VERSION_REQUIRED');
   const permittedRepairFields = normalizeStrings(input.permittedRepairFields);
-  const verdict = deriveStrictG2Verdict(rows, novelty, duplicate);
+  const { verdict, independentReview } = resolveReceiptReview(
+    input,
+    rows,
+    novelty,
+    duplicate,
+    permittedRepairFields
+  );
   if (verdict !== 'revise' && permittedRepairFields.length > 0) {
     throw new Error('STRICT_G2_REPAIR_FIELDS_INVALID');
   }
@@ -939,6 +1007,7 @@ export function createStrictG2ReceiptV1(input: {
     rows,
     novelty,
     duplicate,
+    ...(independentReview ? { independentReview } : {}),
     repairAttempt: input.repairAttempt,
     calibrationReceiptHash: input.calibrationReceiptHash,
     ruleVersion: input.ruleVersion,
@@ -2558,9 +2627,18 @@ export function assertStrictG2ReceiptV1(receipt: StrictG2ReceiptV1): void {
   const novelty = normalizeStrictG2Novelty(receipt.novelty);
   const duplicate = normalizeStrictG2Duplicate(receipt.duplicate);
   const permittedRepairFields = normalizeStrings(receipt.permittedRepairFields);
-  const verdict = deriveStrictG2Verdict(rows, novelty, duplicate);
+  const { verdict, independentReview } = resolveReceiptReview(
+    receipt,
+    rows,
+    novelty,
+    duplicate,
+    permittedRepairFields
+  );
   if (
     producer.identity === reviewer.identity ||
+    (independentReview &&
+      canonicalJsonStringify(independentReview) !==
+        canonicalJsonStringify(receipt.independentReview)) ||
     verdict !== receipt.verdict ||
     canonicalJsonStringify(rows) !== canonicalJsonStringify(receipt.rows) ||
     canonicalJsonStringify(permittedRepairFields) !==
@@ -2825,7 +2903,62 @@ function normalizeStrictG2Duplicate(
   };
 }
 
-function deriveStrictG2Verdict(
+function resolveReceiptReview(
+  input: Pick<StrictG2ReceiptV1, 'ruleVersion' | 'independentReview' | 'repairAttempt'>,
+  rows: readonly StrictG2AxisResultV1[],
+  novelty: StrictG2NoveltyDecisionV1,
+  duplicate: StrictG2DuplicateDecisionV1,
+  fields: readonly string[]
+): Pick<StrictG2ReceiptV1, 'verdict' | 'independentReview'> {
+  const review = input.independentReview;
+  if (input.ruleVersion !== STRICT_G2_INDEPENDENT_RULE_V2) {
+    if (review !== undefined) {
+      throw new Error('STRICT_G2_REVIEW_RULE_MISMATCH');
+    }
+    // 历史签发规则没有评审查重意见，绝不能把缺失解读为已获独立评审确认。
+    return { verdict: deriveLegacyStrictG2Verdict(rows, novelty, duplicate) };
+  }
+  if (
+    !review ||
+    review.schemaVersion !== 1 ||
+    typeof review.decisionHash !== 'string' ||
+    !/^[a-f0-9]{64}$/u.test(review.decisionHash)
+  ) {
+    throw new Error('STRICT_G2_REVIEW_BINDING_INVALID');
+  }
+  if (
+    duplicate.decision !== 'no-match' ||
+    duplicate.matchedRecipeIds.length ||
+    duplicate.matchedFingerprints.length ||
+    duplicate.targetRecipeId !== null ||
+    duplicate.consolidationFingerprint !== null
+  ) {
+    throw new Error('STRICT_G2_ADMISSION_DUPLICATE_MISMATCH');
+  }
+  const resolution = resolveStrictG2ReviewV1({
+    axisVerdicts: rows.map((row) => row.axisVerdict),
+    novelty: novelty.decision,
+    reviewerDuplicate: review.duplicateDecision,
+    repairAttempt: input.repairAttempt,
+  });
+  if (resolution.verdict !== review.verdict) {
+    throw new Error('STRICT_G2_REVIEW_VERDICT_MISMATCH');
+  }
+  if (canonicalJsonStringify(fields) !== canonicalJsonStringify(resolution.permittedRepairFields)) {
+    throw new Error('STRICT_G2_REPAIR_FIELDS_INVALID');
+  }
+  return {
+    verdict: resolution.verdict,
+    independentReview: {
+      schemaVersion: 1,
+      duplicateDecision: review.duplicateDecision,
+      decisionHash: review.decisionHash,
+      verdict: review.verdict,
+    },
+  };
+}
+
+function deriveLegacyStrictG2Verdict(
   rows: readonly StrictG2AxisResultV1[],
   novelty: StrictG2NoveltyDecisionV1,
   duplicate: StrictG2DuplicateDecisionV1

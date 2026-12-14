@@ -9,6 +9,7 @@ import {
 } from '../src/database.js';
 import {
   assertStrictAdmissionReceiptV1,
+  assertStrictG2ReceiptV1,
   canonicalizeCandidateAttemptBatchV1,
   classifyPublicKnowledgeRouteRecoveryV1,
   createCandidateCoverageReceiptV1,
@@ -29,8 +30,10 @@ import {
   parseStrictPublicationSnapshotIdV1,
   preparePublicKnowledgeRouteV1,
   prepareRecipePersistenceV1,
+  resolveStrictG2ReviewV1,
   STRICT_G1_HARD_AXES_V1,
   STRICT_G2_HARD_AXES_V1,
+  STRICT_G2_INDEPENDENT_RULE_V2,
   validateSerialAdmissionLedgerV1,
 } from '../src/knowledge.js';
 import { createAlembicRepositories } from '../src/repositories.js';
@@ -1244,6 +1247,141 @@ describe('production persistence contracts', () => {
         metadata: { token: 'private-token', privateCorpusRevision: 'revision-private' },
       } as never)
     ).toThrow('PUBLIC_ROUTE_FIELDS_INVALID');
+  });
+});
+
+describe('strict independent G2 evidence', () => {
+  const { g1Receipt, admissionReceipt, g2Receipt } = strictPersistenceAuthority('sha256:candidate');
+  const input = {
+    ...g2Receipt,
+    g1Receipt,
+    admissionReceipt,
+    ruleVersion: STRICT_G2_INDEPENDENT_RULE_V2,
+    independentReview: {
+      schemaVersion: 1,
+      duplicateDecision: 'no-match',
+      verdict: 'pass',
+      decisionHash: 'a'.repeat(64),
+    },
+  } as const;
+
+  it('keeps historical bytes, without synthesizing a missing independent opinion', () => {
+    expect(g2Receipt.receiptHash).toBe(
+      'sha256:8e472c40287c4ce3196ff5fb7975ecdbe93614483d3db2856dabc82f827265c6'
+    );
+    expect(g2Receipt).not.toHaveProperty('independentReview');
+    assertStrictG2ReceiptV1(g2Receipt);
+    expect(() => createStrictG2ReceiptV1({ ...input, independentReview: undefined })).toThrow(
+      'STRICT_G2_REVIEW_BINDING_INVALID'
+    );
+    expect(() => createStrictG2ReceiptV1({ ...input, ruleVersion: g2Receipt.ruleVersion })).toThrow(
+      'STRICT_G2_REVIEW_RULE_MISMATCH'
+    );
+  });
+
+  it('checks all 6,561 legal score, novelty and opinion combinations against the release conditions', () => {
+    const totals = { pass: 0, revise: 0, reject: 0 };
+    const states = ['pass', 'revise', 'fail'] as const;
+    for (let code = 0; code < 3 ** 6; code++) {
+      const axisVerdicts = STRICT_G2_HARD_AXES_V1.map(
+        (_, index) => states[Math.floor(code / 3 ** index) % 3]
+      );
+      for (const novelty of ['novel-project-specific', 'generic', 'already-covered'] as const) {
+        for (const reviewerDuplicate of ['no-match', 'merge', 'duplicate'] as const) {
+          const result = resolveStrictG2ReviewV1({
+            axisVerdicts,
+            novelty,
+            reviewerDuplicate,
+            repairAttempt: 0,
+          });
+          totals[result.verdict]++;
+          const eligible =
+            !axisVerdicts.includes('fail') &&
+            novelty === 'novel-project-specific' &&
+            reviewerDuplicate === 'no-match';
+          const expected = eligible ? (code === 0 ? 'pass' : 'revise') : 'reject';
+          expect(result.verdict).toBe(expected);
+          expect(result.permittedRepairFields).toEqual(
+            expected === 'revise' ? ['authored-projection'] : []
+          );
+        }
+      }
+    }
+    expect(totals).toEqual({ pass: 1, revise: 63, reject: 6497 });
+  });
+
+  it('binds the opinion and decision digest separately from admission and rejects altered replays', () => {
+    const pass = createStrictG2ReceiptV1(input);
+    const ids = new Set([pass.receiptHash]);
+    for (const duplicateDecision of ['duplicate', 'merge'] as const) {
+      const independentReview = {
+        ...input.independentReview,
+        duplicateDecision,
+        verdict: 'reject' as const,
+      };
+      const rejected = createStrictG2ReceiptV1({ ...input, independentReview });
+      expect(rejected.verdict).toBe('reject');
+      expect(rejected.duplicate).toEqual(pass.duplicate);
+      assertStrictG2ReceiptV1(rejected);
+      ids.add(rejected.receiptHash);
+      const { receiptHash: _ignored, ...semantic } = rejected;
+      const forged = { ...semantic, verdict: 'pass' as const };
+      expect(() =>
+        assertStrictG2ReceiptV1({ ...forged, receiptHash: hashCanonicalJson(forged) })
+      ).toThrow('STRICT_G2_RECEIPT_INVALID');
+      expect(() =>
+        createStrictG2ReceiptV1({
+          ...input,
+          independentReview: { ...independentReview, verdict: 'pass' },
+        })
+      ).toThrow('STRICT_G2_REVIEW_VERDICT_MISMATCH');
+    }
+    expect(ids.size).toBe(3);
+    const different = { ...input.independentReview, decisionHash: 'b'.repeat(64) };
+    expect(
+      createStrictG2ReceiptV1({ ...input, independentReview: different }).receiptHash
+    ).not.toBe(pass.receiptHash);
+    expect(() => assertStrictG2ReceiptV1({ ...pass, independentReview: different })).toThrow(
+      'STRICT_G2_RECEIPT_INVALID'
+    );
+    expect(() =>
+      createStrictG2ReceiptV1({
+        ...input,
+        duplicate: { ...input.duplicate, decision: 'semantic-match' },
+      })
+    ).toThrow('STRICT_G2_ADMISSION_DUPLICATE_MISMATCH');
+  });
+
+  it('grants only authored-projection on a repairable revision and stops at the repair limit', () => {
+    const rows = input.rows.map((row, i) =>
+      i ? row : { ...row, axisVerdict: 'revise' as const, score: 1 as const, repairable: true }
+    );
+    const revision = {
+      ...input,
+      rows,
+      independentReview: { ...input.independentReview, verdict: 'revise' as const },
+    };
+    const allowed = { ...revision, permittedRepairFields: ['authored-projection'] };
+    assertStrictG2ReceiptV1(createStrictG2ReceiptV1(allowed));
+    expect(() =>
+      createStrictG2ReceiptV1({ ...revision, permittedRepairFields: ['evidence'] })
+    ).toThrow('STRICT_G2_REPAIR_FIELDS_INVALID');
+    expect(() => createStrictG2ReceiptV1({ ...allowed, repairAttempt: 2 })).toThrow(
+      'STRICT_G2_REVIEW_VERDICT_MISMATCH'
+    );
+    expect(
+      createStrictG2ReceiptV1({
+        ...revision,
+        independentReview: { ...revision.independentReview, verdict: 'reject' },
+        repairAttempt: 2,
+      }).verdict
+    ).toBe('reject');
+    expect(() => createStrictG2ReceiptV1({ ...input, rows: [] })).toThrow(
+      'STRICT_G2_AXIS_SET_INVALID'
+    );
+    expect(() =>
+      createStrictG2ReceiptV1({ ...input, permittedRepairFields: ['authored-projection'] })
+    ).toThrow('STRICT_G2_REPAIR_FIELDS_INVALID');
   });
 });
 

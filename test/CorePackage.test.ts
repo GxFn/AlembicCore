@@ -85,6 +85,8 @@ describe('Core package baseline', () => {
     expect(knowledge.createStrictAcceptedCorpusInspectionV1).toBeInstanceOf(Function);
     expect(knowledge.createStrictAdmissionReceiptV1).toBeInstanceOf(Function);
     expect(knowledge.createStrictG2ReceiptV1).toBeInstanceOf(Function);
+    expect(knowledge.resolveStrictG2ReviewV1).toBeInstanceOf(Function);
+    expect(knowledge.resolveStrictG2ReviewV1).toBe(production.resolveStrictG2ReviewV1);
     expect(knowledge.createStrictRecipePersistedPayloadV1).toBeInstanceOf(Function);
     expect(knowledge.parseStrictPublicationSnapshotIdV1).toBeInstanceOf(Function);
     expect(production.createStrictProductionAuthorityReceiptV1).toBeInstanceOf(Function);

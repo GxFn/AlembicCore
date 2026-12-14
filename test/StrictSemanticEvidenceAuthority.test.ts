@@ -25,6 +25,7 @@ import {
   hashKnowledgeDispositionProposalV1,
   STRICT_G1_HARD_AXES_V1,
   STRICT_G2_HARD_AXES_V1,
+  STRICT_G2_INDEPENDENT_RULE_V2,
   validateHypothesisExpressionSetReceiptV1,
   validateSerialAdmissionLedgerV1,
 } from '../src/production.js';
@@ -381,7 +382,13 @@ function contentReadyTerminalEvidence(input: {
     },
     repairAttempt: 0,
     calibrationReceiptHash: `sha256:${'1'.repeat(64)}`,
-    ruleVersion: 'strict-g2-rule-v1',
+    ruleVersion: STRICT_G2_INDEPENDENT_RULE_V2,
+    independentReview: {
+      schemaVersion: 1,
+      duplicateDecision: 'no-match',
+      verdict: 'pass',
+      decisionHash: '4'.repeat(64),
+    },
     permittedRepairFields: [],
   });
   return {

@@ -2399,6 +2399,9 @@ function validateTerminalG2Chains(
         rows: receipt.rows,
         novelty: receipt.novelty,
         duplicate: receipt.duplicate,
+        ...(receipt.independentReview !== undefined
+          ? { independentReview: receipt.independentReview }
+          : {}),
         repairAttempt: receipt.repairAttempt,
         calibrationReceiptHash: receipt.calibrationReceiptHash,
         ruleVersion: receipt.ruleVersion,
