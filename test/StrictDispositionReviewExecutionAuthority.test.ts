@@ -1,8 +1,4 @@
-import { execFileSync } from 'node:child_process';
 import { createHash, generateKeyPairSync } from 'node:crypto';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   createAgentSemanticDispositionReviewDurableGatewayV3,
@@ -51,6 +47,8 @@ import {
   createSemanticDispositionReviewEvidenceAuthorityV2,
 } from '../src/service/production/SemanticDispositionReviewExecution.js';
 import { hashCanonicalJson } from '../src/service/project-context/foundation/canonical.js';
+
+import { freshAttestationTimeout, verifyInFreshProcess } from './support/fresh-attestation.js';
 
 const WORKFLOW_RUN = 'strict-workflow:semantic-review';
 const EVALUATOR_RUN = 'agent-host-run:semantic-review:1';
@@ -466,6 +464,7 @@ describe('semantic disposition-review execution authority', () => {
     if (context.reviewKind !== 'producer-non-draft' || !context.proposal.expression) {
       throw new Error('producer fixture required');
     }
+    const expression = context.proposal.expression;
     expect(() =>
       validateHypothesisExpressionSetReceiptV1({
         schemaVersion: 1,
@@ -478,14 +477,12 @@ describe('semantic disposition-review execution authority', () => {
         terminalHead: true,
         expressions: [
           {
-            ...context.proposal.expression,
+            ...expression,
             terminalReceiptId: review.reviewReceiptId,
             terminalReceiptHash: review.receiptHash,
             dispositionReview: review,
-            matchingRepresentativeId:
-              context.proposal.expression.matchingRepresentativeId ?? undefined,
-            matchingContentReadyRecipeId:
-              context.proposal.expression.matchingContentReadyRecipeId ?? undefined,
+            matchingRepresentativeId: expression.matchingRepresentativeId ?? undefined,
+            matchingContentReadyRecipeId: expression.matchingContentReadyRecipeId ?? undefined,
           },
         ],
         zeroDisposition: null,
@@ -563,135 +560,109 @@ describe('semantic disposition-review execution authority', () => {
     ).toThrow('SEMANTIC_DISPOSITION_REVIEW_EXECUTION_V2_INVALID');
   });
 
-  it('verifies approved durable Agent/evidence attestation after serialization and rejects caller-minted roots', async () => {
-    const semanticRequest = producerRequest();
-    const approved = await executeSemanticRequestV3(semanticRequest, PRODUCER_AXES, {
-      trustRootId: 'semantic-review-trust:approved',
-      keyId: 'semantic-review-key:approved',
-    });
-    const rehydrated = JSON.parse(
-      JSON.stringify(approved.attestation)
-    ) as SemanticDispositionReviewDurableAttestationV3;
+  it(
+    'verifies approved durable Agent/evidence attestation after serialization and rejects caller-minted roots',
+    async () => {
+      const semanticRequest = producerRequest();
+      const approved = await executeSemanticRequestV3(semanticRequest, PRODUCER_AXES, {
+        trustRootId: 'semantic-review-trust:approved',
+        keyId: 'semantic-review-key:approved',
+      });
+      const rehydrated = JSON.parse(
+        JSON.stringify(approved.attestation)
+      ) as SemanticDispositionReviewDurableAttestationV3;
 
-    expect(() =>
-      assertSemanticDispositionReviewDurableAttestationV3({
-        attestation: rehydrated,
-        expectedTrustPolicy: approved.trustPolicy,
-      })
-    ).not.toThrow();
-    const freshProcessRoot = mkdtempSync(
-      path.join(tmpdir(), 'alembic-semantic-review-attestation-')
-    );
-    const freshProcessFixturePath = path.join(freshProcessRoot, 'attestation.json');
-    try {
-      writeFileSync(
-        freshProcessFixturePath,
-        JSON.stringify({
+      expect(() =>
+        assertSemanticDispositionReviewDurableAttestationV3({
           attestation: rehydrated,
           expectedTrustPolicy: approved.trustPolicy,
-        }),
-        'utf8'
+        })
+      ).not.toThrow();
+      await verifyInFreshProcess({
+        attestation: rehydrated,
+        expectedTrustPolicy: approved.trustPolicy,
+      });
+      const review = consumeMainSemanticDispositionReviewDurableAttestationV3({
+        attestation: rehydrated,
+        expectedSemanticRequest: semanticRequest,
+        expectedTrustPolicy: approved.trustPolicy,
+      });
+      expect(rehydrated.execution.request.compiledPrompt).toBe(
+        rehydrated.execution.hostExecution.compiledPrompt
       );
-      const freshProcessOutput = execFileSync(
-        process.execPath,
-        [
-          path.join(process.cwd(), 'node_modules/vitest/vitest.mjs'),
-          'run',
-          'test/DurableSemanticDispositionFreshProcess.test.ts',
-          '--reporter=dot',
-        ],
-        {
-          cwd: process.cwd(),
-          encoding: 'utf8',
-          env: {
-            ...process.env,
-            ALEMBIC_DURABLE_ATTESTATION_FIXTURE: freshProcessFixturePath,
-          },
-        }
+      expect(rehydrated.execution.hostExecution.reviewerModelLoadReceipt.loadReceiptHash).toBe(
+        approved.trustPolicy.reviewerModelLoadReceiptHash
       );
-      expect(freshProcessOutput).toContain('1 passed');
-    } finally {
-      rmSync(freshProcessRoot, { force: true, recursive: true });
-    }
-    const review = consumeMainSemanticDispositionReviewDurableAttestationV3({
-      attestation: rehydrated,
-      expectedSemanticRequest: semanticRequest,
-      expectedTrustPolicy: approved.trustPolicy,
-    });
-    expect(rehydrated.execution.request.compiledPrompt).toBe(
-      rehydrated.execution.hostExecution.compiledPrompt
-    );
-    expect(rehydrated.execution.hostExecution.reviewerModelLoadReceipt.loadReceiptHash).toBe(
-      approved.trustPolicy.reviewerModelLoadReceiptHash
-    );
-    expect(JSON.parse(rehydrated.execution.hostExecution.responseOutput)).toEqual(
-      rehydrated.execution.decision
-    );
-    expect(rehydrated.execution.request.semanticRequest.strictWorkflowRunId).toBe(WORKFLOW_RUN);
-    expect(rehydrated.execution.hostExecution.evaluatorRunId).toBe(EVALUATOR_RUN);
-    expect(rehydrated.execution.hostExecution.evaluatorRunId).not.toBe(WORKFLOW_RUN);
-    expect(review.semanticExecutionResultHash).toBe(rehydrated.execution.executionHash);
-    expect(rehydrated.evidenceLoadReceipts[0]).toMatchObject({
-      evidenceStoreId: 'evidence-store:strict-review-fixture',
-      evidenceEntryId: 'E-1',
-      evidenceSessionId: 'session:semantic-review',
-      evidenceLedgerSnapshotHash:
-        rehydrated.execution.request.evidenceAuthorities[0]?.evidenceLedgerSnapshot.snapshotHash,
-      executionReceiptHash: semanticRequest.executionReceipts[0]?.receiptHash,
-    });
+      expect(JSON.parse(rehydrated.execution.hostExecution.responseOutput)).toEqual(
+        rehydrated.execution.decision
+      );
+      expect(rehydrated.execution.request.semanticRequest.strictWorkflowRunId).toBe(WORKFLOW_RUN);
+      expect(rehydrated.execution.hostExecution.evaluatorRunId).toBe(EVALUATOR_RUN);
+      expect(rehydrated.execution.hostExecution.evaluatorRunId).not.toBe(WORKFLOW_RUN);
+      expect(review.semanticExecutionResultHash).toBe(rehydrated.execution.executionHash);
+      expect(rehydrated.evidenceLoadReceipts[0]).toMatchObject({
+        evidenceStoreId: 'evidence-store:strict-review-fixture',
+        evidenceEntryId: 'E-1',
+        evidenceSessionId: 'session:semantic-review',
+        evidenceLedgerSnapshotHash:
+          rehydrated.execution.request.evidenceAuthorities[0]?.evidenceLedgerSnapshot.snapshotHash,
+        executionReceiptHash: semanticRequest.executionReceipts[0]?.receiptHash,
+      });
 
-    const callerMinted = await executeSemanticRequestV3(semanticRequest, PRODUCER_AXES, {
-      trustRootId: 'semantic-review-trust:caller-minted',
-      keyId: 'semantic-review-key:caller-minted',
-    });
-    expect(() =>
-      assertSemanticDispositionReviewDurableAttestationV3({
-        attestation: callerMinted.attestation,
-        expectedTrustPolicy: approved.trustPolicy,
-      })
-    ).toThrow('SEMANTIC_DISPOSITION_REVIEW_TRUST_POLICY_MISMATCH');
+      const callerMinted = await executeSemanticRequestV3(semanticRequest, PRODUCER_AXES, {
+        trustRootId: 'semantic-review-trust:caller-minted',
+        keyId: 'semantic-review-key:caller-minted',
+      });
+      expect(() =>
+        assertSemanticDispositionReviewDurableAttestationV3({
+          attestation: callerMinted.attestation,
+          expectedTrustPolicy: approved.trustPolicy,
+        })
+      ).toThrow('SEMANTIC_DISPOSITION_REVIEW_TRUST_POLICY_MISMATCH');
 
-    expect(() =>
-      assertSemanticDispositionReviewDurableAttestationV3({
-        attestation: approved.attestation.execution as never,
-        expectedTrustPolicy: approved.trustPolicy,
-      })
-    ).toThrow('SEMANTIC_DISPOSITION_REVIEW_TRUST_POLICY_MISMATCH');
+      expect(() =>
+        assertSemanticDispositionReviewDurableAttestationV3({
+          attestation: approved.attestation.execution as never,
+          expectedTrustPolicy: approved.trustPolicy,
+        })
+      ).toThrow('SEMANTIC_DISPOSITION_REVIEW_TRUST_POLICY_MISMATCH');
 
-    const copiedLoadReceipts = callerMinted.attestation.evidenceLoadReceipts.map((receipt) => {
-      const { loadReceiptHash: _loadReceiptHash, ...semantic } = receipt;
-      const reboundSemantic = {
-        ...semantic,
-        trustRootId: approved.trustPolicy.trustRootId,
-      };
-      return {
-        ...reboundSemantic,
-        loadReceiptHash: hashCanonicalJson(reboundSemantic),
-      };
-    });
-    const selfHashed = restampDurableAttestation({
-      ...callerMinted.attestation,
-      trustPolicyHash: approved.trustPolicy.policyHash,
-      evidenceLoadReceipts: copiedLoadReceipts,
-    });
-    expect(() =>
-      assertSemanticDispositionReviewDurableAttestationV3({
-        attestation: selfHashed,
-        expectedTrustPolicy: approved.trustPolicy,
-      })
-    ).toThrow('SEMANTIC_DISPOSITION_REVIEW_DURABLE_ATTESTATION_INVALID');
+      const copiedLoadReceipts = callerMinted.attestation.evidenceLoadReceipts.map((receipt) => {
+        const { loadReceiptHash: _loadReceiptHash, ...semantic } = receipt;
+        const reboundSemantic = {
+          ...semantic,
+          trustRootId: approved.trustPolicy.trustRootId,
+        };
+        return {
+          ...reboundSemantic,
+          loadReceiptHash: hashCanonicalJson(reboundSemantic),
+        };
+      });
+      const selfHashed = restampDurableAttestation({
+        ...callerMinted.attestation,
+        trustPolicyHash: approved.trustPolicy.policyHash,
+        evidenceLoadReceipts: copiedLoadReceipts,
+      });
+      expect(() =>
+        assertSemanticDispositionReviewDurableAttestationV3({
+          attestation: selfHashed,
+          expectedTrustPolicy: approved.trustPolicy,
+        })
+      ).toThrow('SEMANTIC_DISPOSITION_REVIEW_DURABLE_ATTESTATION_INVALID');
 
-    const callerBuiltGraphWithoutStoreReceipt = restampDurableAttestation({
-      ...rehydrated,
-      evidenceLoadReceipts: [],
-    });
-    expect(() =>
-      assertSemanticDispositionReviewDurableAttestationV3({
-        attestation: callerBuiltGraphWithoutStoreReceipt,
-        expectedTrustPolicy: approved.trustPolicy,
-      })
-    ).toThrow('SEMANTIC_DISPOSITION_REVIEW_EVIDENCE_LOAD_RECEIPT_INVALID');
-  });
+      const callerBuiltGraphWithoutStoreReceipt = restampDurableAttestation({
+        ...rehydrated,
+        evidenceLoadReceipts: [],
+      });
+      expect(() =>
+        assertSemanticDispositionReviewDurableAttestationV3({
+          attestation: callerBuiltGraphWithoutStoreReceipt,
+          expectedTrustPolicy: approved.trustPolicy,
+        })
+      ).toThrow('SEMANTIC_DISPOSITION_REVIEW_EVIDENCE_LOAD_RECEIPT_INVALID');
+    },
+    freshAttestationTimeout
+  );
 
   it('rejects generic/unrelated execution post-hoc stamping even when every public hash is recomputed', async () => {
     const unrelatedSemanticRequest = investigatedEmptyRequest();

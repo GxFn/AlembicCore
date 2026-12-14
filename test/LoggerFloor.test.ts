@@ -6,9 +6,11 @@
  * ALEMBIC_QUIET console suppression, and singleton reconfiguration.
  */
 
+import { channel } from 'node:diagnostics_channel';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { vi } from 'vitest';
 import Logger from '../src/infrastructure/logging/Logger.js';
 import pathGuard from '../src/shared/PathGuard.js';
 
@@ -46,6 +48,8 @@ describe('Logger floor', () => {
   });
 
   afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
     Logger.instance?.close();
     Logger.instance = null;
     pathGuard._reset();
@@ -116,6 +120,80 @@ describe('Logger floor', () => {
     expect(transportNames).not.toContain('Console');
     // The three file transports are still attached.
     expect(transportNames.filter((name) => name === 'File')).toHaveLength(3);
+  });
+
+  test.each([
+    { mode: 'quiet', quiet: '1', mcp: '0', console: true },
+    { mode: 'MCP', quiet: '0', mcp: '1', console: true },
+    { mode: 'deferred setup', quiet: '0', mcp: '0', console: false },
+  ])('drops logs without an output in $mode and never replays them into a later file', async (mode) => {
+    vi.stubEnv('ALEMBIC_QUIET', mode.quiet);
+    vi.stubEnv('ALEMBIC_MCP_MODE', mode.mcp);
+    const warning = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const logger = Logger.getInstance({ console: mode.console, file: { enabled: false } });
+
+    // 模拟宿主先初始化服务，完成工作区准备后才启用文件日志。写入量超过流的高水位。
+    for (let i = 0; i < 256; i++) {
+      logger.info('before setup', { i });
+    }
+    Logger.audit('before audit');
+    expect(logger.transports).toHaveLength(0);
+    expect(logger.readableLength).toBe(0);
+    expect(logger.writableLength).toBe(0);
+    expect(warning).not.toHaveBeenCalled();
+    expect(fs.existsSync(logDir)).toBe(false);
+
+    const configured = Logger.getInstance({
+      console: mode.console,
+      file: { enabled: true, path: logDir },
+    });
+    expect(configured).toBe(logger);
+    // 模块可能一直持有首次取得的实例，必须能从这个引用继续写入。
+    logger.info('after setup');
+    Logger.audit('after audit');
+    await vi.waitFor(
+      () => {
+        expect(readJsonLines(path.join(logDir, 'combined.log')).map((l) => l.message)).toEqual([
+          'after setup',
+          'after audit',
+        ]);
+        expect(readJsonLines(path.join(logDir, 'audit.log')).map((l) => l.message)).toEqual([
+          'after audit',
+        ]);
+      },
+      { timeout: 5000 }
+    );
+  });
+
+  test('keeps the default console active when no file is configured', () => {
+    vi.stubEnv('ALEMBIC_QUIET', '0');
+    vi.stubEnv('ALEMBIC_MCP_MODE', '0');
+    const logger = Logger.getInstance();
+    expect(logger.transports.map((t) => t.constructor.name)).toEqual(['Console']);
+    expect(logger.silent).toBeFalsy();
+  });
+
+  test('resumes an explicitly enabled console without leaking messages to diagnostics', () => {
+    vi.stubEnv('ALEMBIC_QUIET', '0');
+    vi.stubEnv('ALEMBIC_MCP_MODE', '0');
+    const configuration = channel('alembic.core.logger.configuration');
+    const events: unknown[] = [];
+    const collect = (value: unknown) => events.push(value);
+    configuration.subscribe(collect);
+    try {
+      const first = Logger.getInstance({ console: false });
+      Logger.warn('private setup message');
+      expect(first.silent).toBe(true);
+      expect(Logger.getInstance({ console: true })).toBe(first);
+      expect(first.silent).toBe(false);
+      expect(first.transports.map((t) => t.constructor.name)).toEqual(['Console']);
+      expect(events).toEqual([
+        { quiet: false, mcp: false, enableConsole: false, transportCount: 0, silent: true },
+        { quiet: false, mcp: false, enableConsole: true, transportCount: 1, silent: false },
+      ]);
+    } finally {
+      configuration.unsubscribe(collect);
+    }
   });
 
   test('getInstance reconfigures the existing singleton in place (same reference, new files)', async () => {

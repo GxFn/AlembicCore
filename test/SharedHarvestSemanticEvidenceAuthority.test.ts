@@ -1,4 +1,3 @@
-import { execFileSync } from 'node:child_process';
 import { generateKeyPairSync } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -66,6 +65,8 @@ import {
   consumeCrossHarvestSemanticReviewFixtureV1,
   consumeTwoScaleSharedHarvestSemanticReviewFixtureV1,
 } from '../src/test-fixtures.js';
+
+import { freshAttestationTimeout, verifyInFreshProcess } from './support/fresh-attestation.js';
 
 const roots: string[] = [];
 const REVIEW_AXES = [
@@ -143,279 +144,239 @@ describe('shared-harvest semantic evidence authority', () => {
     });
   });
 
-  it('binds one physical evidence root across the complete canonical harvest-group set', async () => {
-    const fixture = await createCrossHarvestFixture();
-    const semanticRequest = createSharedHarvestSemanticRequest(fixture);
-    const gateway = createCrossHarvestGateway(semanticRequest, fixture, 'cross-harvest');
+  it(
+    'binds one physical evidence root across the complete canonical harvest-group set',
+    async () => {
+      const fixture = await createCrossHarvestFixture();
+      const semanticRequest = createSharedHarvestSemanticRequest(fixture);
+      const gateway = createCrossHarvestGateway(semanticRequest, fixture, 'cross-harvest');
 
-    const attestation = await gateway.execute(semanticRequest);
-    const authority = attestation.execution.request.evidenceAuthorities[0]!;
+      const attestation = await gateway.execute(semanticRequest);
+      const authority = attestation.execution.request.evidenceAuthorities[0]!;
 
-    expect(new Set(fixture.receipts.map((receipt) => receipt.harvestKey)).size).toBe(2);
-    expect(new Set(fixture.receipts.map((receipt) => receipt.harvestReceiptHash)).size).toBe(2);
-    expect(
-      new Set(fixture.receipts.map((receipt) => receipt.fileExecutions[0]!.executionHash)).size
-    ).toBe(2);
-    expect(attestation.execution.request.evidenceAuthorities).toHaveLength(1);
-    expect(attestation.evidenceLoadReceipts).toHaveLength(1);
-    expect(gateway.evidenceLoadCount).toBe(1);
-    await expect(gateway.execute(semanticRequest)).rejects.toThrow(
-      'SEMANTIC_DISPOSITION_REVIEW_HOST_EXECUTION_REUSED'
-    );
-    expect(authority.harvestGroups).toHaveLength(2);
-    expect(
-      authority.harvestGroups.map((group) => group.executionReceiptBindings.length).sort()
-    ).toEqual([1, 2]);
-    expect(
-      authority.harvestGroups.flatMap((group) =>
-        group.executionReceiptBindings.map((binding) => binding.executionReceiptHash)
-      )
-    ).toEqual(
-      expect.arrayContaining(semanticRequest.executionReceipts.map((row) => row.receiptHash))
-    );
-    expect(() =>
-      assertSemanticDispositionReviewDurableAttestationV5({
+      expect(new Set(fixture.receipts.map((receipt) => receipt.harvestKey)).size).toBe(2);
+      expect(new Set(fixture.receipts.map((receipt) => receipt.harvestReceiptHash)).size).toBe(2);
+      expect(
+        new Set(fixture.receipts.map((receipt) => receipt.fileExecutions[0]!.executionHash)).size
+      ).toBe(2);
+      expect(attestation.execution.request.evidenceAuthorities).toHaveLength(1);
+      expect(attestation.evidenceLoadReceipts).toHaveLength(1);
+      expect(gateway.evidenceLoadCount).toBe(1);
+      await expect(gateway.execute(semanticRequest)).rejects.toThrow(
+        'SEMANTIC_DISPOSITION_REVIEW_HOST_EXECUTION_REUSED'
+      );
+      expect(authority.harvestGroups).toHaveLength(2);
+      expect(
+        authority.harvestGroups.map((group) => group.executionReceiptBindings.length).sort()
+      ).toEqual([1, 2]);
+      expect(
+        authority.harvestGroups.flatMap((group) =>
+          group.executionReceiptBindings.map((binding) => binding.executionReceiptHash)
+        )
+      ).toEqual(
+        expect.arrayContaining(semanticRequest.executionReceipts.map((row) => row.receiptHash))
+      );
+      expect(() =>
+        assertSemanticDispositionReviewDurableAttestationV5({
+          attestation: JSON.parse(JSON.stringify(attestation)),
+          expectedTrustPolicy: gateway.trustPolicy,
+        })
+      ).not.toThrow();
+      const publicFixtureResult = consumeCrossHarvestSemanticReviewFixtureV1({
+        semanticRequest,
         attestation: JSON.parse(JSON.stringify(attestation)),
-        expectedTrustPolicy: gateway.trustPolicy,
-      })
-    ).not.toThrow();
-    const publicFixtureResult = consumeCrossHarvestSemanticReviewFixtureV1({
-      semanticRequest,
-      attestation: JSON.parse(JSON.stringify(attestation)),
-      trustPolicy: gateway.trustPolicy,
-    });
-    expect(publicFixtureResult).toMatchObject({
-      evidenceRootCount: 1,
-      harvestGroupCount: 2,
-      executionReceiptCount: 3,
-    });
-    const context = semanticRequest.context;
-    if (context.reviewKind !== 'investigated-empty') {
-      throw new Error('cross-harvest investigated-empty fixture required');
-    }
-    const investigatedEmptyDecision = createInvestigatedEmptyDecisionV1({
-      sourceRevisionVectorHash: semanticRequest.sourceRevisionVectorHash,
-      finalExpandedScheduleHash: semanticRequest.finalExpandedSchedule.finalExpandedScheduleHash,
-      currentAnalysisFixpointHash: context.analysisFixpoint.fixpointHash,
-      expectedObligationIds: semanticRequest.executionReceipts.map(
-        (receipt) => receipt.obligationId
-      ),
-      executionReceipts: semanticRequest.executionReceipts,
-      dispositionReview: publicFixtureResult.review,
-      evidenceEntryIds: [fixture.evidenceEntry.id],
-    });
-    expect(
-      createStrictProductionAuthorityReceiptV1({
-        runId: semanticRequest.strictWorkflowRunId,
+        trustPolicy: gateway.trustPolicy,
+      });
+      expect(publicFixtureResult).toMatchObject({
+        evidenceRootCount: 1,
+        harvestGroupCount: 2,
+        executionReceiptCount: 3,
+      });
+      const context = semanticRequest.context;
+      if (context.reviewKind !== 'investigated-empty') {
+        throw new Error('cross-harvest investigated-empty fixture required');
+      }
+      const investigatedEmptyDecision = createInvestigatedEmptyDecisionV1({
         sourceRevisionVectorHash: semanticRequest.sourceRevisionVectorHash,
-        analysisFixpoint: context.analysisFixpoint,
-        privateCorpusRevision: 'private-corpus:cross-harvest',
-        factExecution: fixture.executionResult,
-        baselineSchedule: fixture.schedule,
-        scheduleExpansionReceipts: [],
-        finalExpandedSchedule: semanticRequest.finalExpandedSchedule,
-        finalFactSchedule: fixture.schedule,
-        populations: [context.population],
-        clusterSets: [],
-        inductions: [],
-        falsifications: [],
-        investigatedEmptyDecisions: [investigatedEmptyDecision],
-        dispositionReviews: [publicFixtureResult.review],
-        semanticDispositionReviewAttestations: [attestation],
-        semanticDispositionReviewTrustPolicy: gateway.trustPolicy,
-        expressionSets: [],
-        candidateAttemptBatches: [],
-        serialAdmissionLedger: null,
-        terminalEvidence: {
-          g1Receipts: [],
-          g1TerminalBindings: [],
-          corpusInspections: [],
-          admissionReceipts: [],
-          g2Receipts: [],
-          gateReturns: [],
-        },
-        resourceCaps: {
-          candidateAttemptCap: 1,
-          maxAuthoredCandidatesPerCellPass: 1,
-        },
-      })
-    ).toMatchObject({
-      semanticDispositionReviewExecutionHashes: [attestation.execution.executionHash],
-      semanticDispositionReviewAttestationHashes: [attestation.attestationHash],
-    });
+        finalExpandedScheduleHash: semanticRequest.finalExpandedSchedule.finalExpandedScheduleHash,
+        currentAnalysisFixpointHash: context.analysisFixpoint.fixpointHash,
+        expectedObligationIds: semanticRequest.executionReceipts.map(
+          (receipt) => receipt.obligationId
+        ),
+        executionReceipts: semanticRequest.executionReceipts,
+        dispositionReview: publicFixtureResult.review,
+        evidenceEntryIds: [fixture.evidenceEntry.id],
+      });
+      expect(
+        createStrictProductionAuthorityReceiptV1({
+          runId: semanticRequest.strictWorkflowRunId,
+          sourceRevisionVectorHash: semanticRequest.sourceRevisionVectorHash,
+          analysisFixpoint: context.analysisFixpoint,
+          privateCorpusRevision: 'private-corpus:cross-harvest',
+          factExecution: fixture.executionResult,
+          baselineSchedule: fixture.schedule,
+          scheduleExpansionReceipts: [],
+          finalExpandedSchedule: semanticRequest.finalExpandedSchedule,
+          finalFactSchedule: fixture.schedule,
+          populations: [context.population],
+          clusterSets: [],
+          inductions: [],
+          falsifications: [],
+          investigatedEmptyDecisions: [investigatedEmptyDecision],
+          dispositionReviews: [publicFixtureResult.review],
+          semanticDispositionReviewAttestations: [attestation],
+          semanticDispositionReviewTrustPolicy: gateway.trustPolicy,
+          expressionSets: [],
+          candidateAttemptBatches: [],
+          serialAdmissionLedger: null,
+          terminalEvidence: {
+            g1Receipts: [],
+            g1TerminalBindings: [],
+            corpusInspections: [],
+            admissionReceipts: [],
+            g2Receipts: [],
+            gateReturns: [],
+          },
+          resourceCaps: {
+            candidateAttemptCap: 1,
+            maxAuthoredCandidatesPerCellPass: 1,
+          },
+        })
+      ).toMatchObject({
+        semanticDispositionReviewExecutionHashes: [attestation.execution.executionHash],
+        semanticDispositionReviewAttestationHashes: [attestation.attestationHash],
+      });
 
-    const freshProcessRoot = fs.mkdtempSync(
-      path.join(os.tmpdir(), 'alembic-cross-harvest-attestation-')
-    );
-    roots.push(freshProcessRoot);
-    const fixturePath = path.join(freshProcessRoot, 'attestation.json');
-    fs.writeFileSync(
-      fixturePath,
-      JSON.stringify({
+      await verifyInFreshProcess({
         attestation,
         expectedSemanticRequest: semanticRequest,
         expectedTrustPolicy: gateway.trustPolicy,
-      }),
-      'utf8'
-    );
-    const freshProcessOutput = execFileSync(
-      process.execPath,
-      [
-        path.join(process.cwd(), 'node_modules/vitest/vitest.mjs'),
-        'run',
-        'test/DurableSemanticDispositionFreshProcess.test.ts',
-        '--reporter=dot',
-      ],
-      {
-        cwd: process.cwd(),
-        encoding: 'utf8',
-        env: { ...process.env, ALEMBIC_DURABLE_ATTESTATION_FIXTURE: fixturePath },
-      }
-    );
-    expect(freshProcessOutput).toContain('1 passed');
-  });
+      });
+    },
+    freshAttestationTimeout
+  );
 
-  it('binds one authenticated file evidence to the exact two-scale receipt set and re-verifies after restart', async () => {
-    const fixture = await createSharedHarvestFixture();
-    const semanticRequest = createSharedHarvestSemanticRequest(fixture);
-    const gateway = createSharedHarvestGateway(semanticRequest, fixture, 'positive');
+  it(
+    'binds one authenticated file evidence to the exact two-scale receipt set and re-verifies after restart',
+    async () => {
+      const fixture = await createSharedHarvestFixture();
+      const semanticRequest = createSharedHarvestSemanticRequest(fixture);
+      const gateway = createSharedHarvestGateway(semanticRequest, fixture, 'positive');
 
-    const attestation = await gateway.execute(semanticRequest);
-    await expect(gateway.execute(semanticRequest)).rejects.toThrow(
-      'SEMANTIC_DISPOSITION_REVIEW_HOST_EXECUTION_REUSED'
-    );
-    const authority = attestation.execution.request.evidenceAuthorities[0]!;
-    const serialized = JSON.parse(JSON.stringify(attestation)) as typeof attestation;
+      const attestation = await gateway.execute(semanticRequest);
+      await expect(gateway.execute(semanticRequest)).rejects.toThrow(
+        'SEMANTIC_DISPOSITION_REVIEW_HOST_EXECUTION_REUSED'
+      );
+      const authority = attestation.execution.request.evidenceAuthorities[0]!;
+      const serialized = JSON.parse(JSON.stringify(attestation)) as typeof attestation;
 
-    expect(fixture.receipts).toHaveLength(2);
-    expect(new Set(fixture.receipts.map((receipt) => receipt.obligationId)).size).toBe(2);
-    expect(new Set(fixture.receipts.map((receipt) => receipt.receiptHash)).size).toBe(2);
-    expect(new Set(fixture.receipts.map((receipt) => receipt.harvestKey)).size).toBe(1);
-    expect(new Set(fixture.receipts.map((receipt) => receipt.harvestReceiptHash)).size).toBe(1);
-    expect(
-      new Set(
-        fixture.receipts.flatMap((receipt) =>
-          receipt.fileExecutions.map((execution) => execution.executionHash)
-        )
-      ).size
-    ).toBe(1);
-    expect(
-      new Set(
-        fixture.receipts.flatMap((receipt) =>
-          receipt.fileExecutions.map((execution) => execution.evidenceEntryId)
-        )
-      ).size
-    ).toBe(1);
-    expect(authority).toMatchObject({
-      schemaVersion: 3,
-      evidenceEntry: { id: fixture.evidenceEntry.id },
-      executionReceiptBindings: [
-        expect.objectContaining({ analysisScale: 'file' }),
-        expect.objectContaining({ analysisScale: 'repository' }),
-      ],
-    });
-    expect(
-      authority.executionReceiptBindings.map((binding) => binding.executionReceiptHash)
-    ).toEqual(semanticRequest.executionReceipts.map((receipt) => receipt.receiptHash));
-    expect(() =>
-      assertSemanticDispositionReviewDurableAttestationV4({
+      expect(fixture.receipts).toHaveLength(2);
+      expect(new Set(fixture.receipts.map((receipt) => receipt.obligationId)).size).toBe(2);
+      expect(new Set(fixture.receipts.map((receipt) => receipt.receiptHash)).size).toBe(2);
+      expect(new Set(fixture.receipts.map((receipt) => receipt.harvestKey)).size).toBe(1);
+      expect(new Set(fixture.receipts.map((receipt) => receipt.harvestReceiptHash)).size).toBe(1);
+      expect(
+        new Set(
+          fixture.receipts.flatMap((receipt) =>
+            receipt.fileExecutions.map((execution) => execution.executionHash)
+          )
+        ).size
+      ).toBe(1);
+      expect(
+        new Set(
+          fixture.receipts.flatMap((receipt) =>
+            receipt.fileExecutions.map((execution) => execution.evidenceEntryId)
+          )
+        ).size
+      ).toBe(1);
+      expect(authority).toMatchObject({
+        schemaVersion: 3,
+        evidenceEntry: { id: fixture.evidenceEntry.id },
+        executionReceiptBindings: [
+          expect.objectContaining({ analysisScale: 'file' }),
+          expect.objectContaining({ analysisScale: 'repository' }),
+        ],
+      });
+      expect(
+        authority.executionReceiptBindings.map((binding) => binding.executionReceiptHash)
+      ).toEqual(semanticRequest.executionReceipts.map((receipt) => receipt.receiptHash));
+      expect(() =>
+        assertSemanticDispositionReviewDurableAttestationV4({
+          attestation: serialized,
+          expectedTrustPolicy: gateway.trustPolicy,
+        })
+      ).not.toThrow();
+      const publicFixtureResult = consumeTwoScaleSharedHarvestSemanticReviewFixtureV1({
+        semanticRequest,
         attestation: serialized,
-        expectedTrustPolicy: gateway.trustPolicy,
-      })
-    ).not.toThrow();
-    const publicFixtureResult = consumeTwoScaleSharedHarvestSemanticReviewFixtureV1({
-      semanticRequest,
-      attestation: serialized,
-      trustPolicy: gateway.trustPolicy,
-    });
-    expect(publicFixtureResult.review.executionReceiptHashes).toEqual(
-      semanticRequest.executionReceipts.map((receipt) => receipt.receiptHash)
-    );
-    const context = semanticRequest.context;
-    if (context.reviewKind !== 'investigated-empty') {
-      throw new Error('shared-harvest investigated-empty fixture required');
-    }
-    const investigatedEmptyDecision = createInvestigatedEmptyDecisionV1({
-      sourceRevisionVectorHash: semanticRequest.sourceRevisionVectorHash,
-      finalExpandedScheduleHash: semanticRequest.finalExpandedSchedule.finalExpandedScheduleHash,
-      currentAnalysisFixpointHash: context.analysisFixpoint.fixpointHash,
-      expectedObligationIds: semanticRequest.executionReceipts.map(
-        (receipt) => receipt.obligationId
-      ),
-      executionReceipts: semanticRequest.executionReceipts,
-      dispositionReview: publicFixtureResult.review,
-      evidenceEntryIds: [fixture.evidenceEntry.id],
-    });
-    expect(
-      createStrictProductionAuthorityReceiptV1({
-        runId: semanticRequest.strictWorkflowRunId,
+        trustPolicy: gateway.trustPolicy,
+      });
+      expect(publicFixtureResult.review.executionReceiptHashes).toEqual(
+        semanticRequest.executionReceipts.map((receipt) => receipt.receiptHash)
+      );
+      const context = semanticRequest.context;
+      if (context.reviewKind !== 'investigated-empty') {
+        throw new Error('shared-harvest investigated-empty fixture required');
+      }
+      const investigatedEmptyDecision = createInvestigatedEmptyDecisionV1({
         sourceRevisionVectorHash: semanticRequest.sourceRevisionVectorHash,
-        analysisFixpoint: context.analysisFixpoint,
-        privateCorpusRevision: 'private-corpus:shared-harvest',
-        factExecution: fixture.executionResult,
-        baselineSchedule: fixture.schedule,
-        scheduleExpansionReceipts: [],
-        finalExpandedSchedule: semanticRequest.finalExpandedSchedule,
-        finalFactSchedule: fixture.schedule,
-        populations: [context.population],
-        clusterSets: [],
-        inductions: [],
-        falsifications: [],
-        investigatedEmptyDecisions: [investigatedEmptyDecision],
-        dispositionReviews: [publicFixtureResult.review],
-        semanticDispositionReviewAttestations: [serialized],
-        semanticDispositionReviewTrustPolicy: gateway.trustPolicy,
-        expressionSets: [],
-        candidateAttemptBatches: [],
-        serialAdmissionLedger: null,
-        terminalEvidence: {
-          g1Receipts: [],
-          g1TerminalBindings: [],
-          corpusInspections: [],
-          admissionReceipts: [],
-          g2Receipts: [],
-          gateReturns: [],
-        },
-        resourceCaps: {
-          candidateAttemptCap: 1,
-          maxAuthoredCandidatesPerCellPass: 1,
-        },
-      })
-    ).toMatchObject({
-      semanticDispositionReviewExecutionHashes: [serialized.execution.executionHash],
-      semanticDispositionReviewAttestationHashes: [serialized.attestationHash],
-    });
+        finalExpandedScheduleHash: semanticRequest.finalExpandedSchedule.finalExpandedScheduleHash,
+        currentAnalysisFixpointHash: context.analysisFixpoint.fixpointHash,
+        expectedObligationIds: semanticRequest.executionReceipts.map(
+          (receipt) => receipt.obligationId
+        ),
+        executionReceipts: semanticRequest.executionReceipts,
+        dispositionReview: publicFixtureResult.review,
+        evidenceEntryIds: [fixture.evidenceEntry.id],
+      });
+      expect(
+        createStrictProductionAuthorityReceiptV1({
+          runId: semanticRequest.strictWorkflowRunId,
+          sourceRevisionVectorHash: semanticRequest.sourceRevisionVectorHash,
+          analysisFixpoint: context.analysisFixpoint,
+          privateCorpusRevision: 'private-corpus:shared-harvest',
+          factExecution: fixture.executionResult,
+          baselineSchedule: fixture.schedule,
+          scheduleExpansionReceipts: [],
+          finalExpandedSchedule: semanticRequest.finalExpandedSchedule,
+          finalFactSchedule: fixture.schedule,
+          populations: [context.population],
+          clusterSets: [],
+          inductions: [],
+          falsifications: [],
+          investigatedEmptyDecisions: [investigatedEmptyDecision],
+          dispositionReviews: [publicFixtureResult.review],
+          semanticDispositionReviewAttestations: [serialized],
+          semanticDispositionReviewTrustPolicy: gateway.trustPolicy,
+          expressionSets: [],
+          candidateAttemptBatches: [],
+          serialAdmissionLedger: null,
+          terminalEvidence: {
+            g1Receipts: [],
+            g1TerminalBindings: [],
+            corpusInspections: [],
+            admissionReceipts: [],
+            g2Receipts: [],
+            gateReturns: [],
+          },
+          resourceCaps: {
+            candidateAttemptCap: 1,
+            maxAuthoredCandidatesPerCellPass: 1,
+          },
+        })
+      ).toMatchObject({
+        semanticDispositionReviewExecutionHashes: [serialized.execution.executionHash],
+        semanticDispositionReviewAttestationHashes: [serialized.attestationHash],
+      });
 
-    const freshProcessRoot = fs.mkdtempSync(
-      path.join(os.tmpdir(), 'alembic-shared-harvest-attestation-')
-    );
-    roots.push(freshProcessRoot);
-    const fixturePath = path.join(freshProcessRoot, 'attestation.json');
-    fs.writeFileSync(
-      fixturePath,
-      JSON.stringify({
+      await verifyInFreshProcess({
         attestation: serialized,
         expectedSemanticRequest: semanticRequest,
         expectedTrustPolicy: gateway.trustPolicy,
-      }),
-      'utf8'
-    );
-    const freshProcessOutput = execFileSync(
-      process.execPath,
-      [
-        path.join(process.cwd(), 'node_modules/vitest/vitest.mjs'),
-        'run',
-        'test/DurableSemanticDispositionFreshProcess.test.ts',
-        '--reporter=dot',
-      ],
-      {
-        cwd: process.cwd(),
-        encoding: 'utf8',
-        env: { ...process.env, ALEMBIC_DURABLE_ATTESTATION_FIXTURE: fixturePath },
-      }
-    );
-    expect(freshProcessOutput).toContain('1 passed');
-  });
+      });
+    },
+    freshAttestationTimeout
+  );
 
   it('rejects incomplete, overlapping, mixed-harvest, rebound, and noncanonical binding sets', async () => {
     const fixture = await createSharedHarvestFixture();
@@ -1362,7 +1323,8 @@ function createProjectContextFoundationPorts(
   contents: ReadonlyMap<string, Buffer>
 ): ProjectContextFoundationHostPorts {
   return {
-    enumerateEligibleFiles: async () => files,
+    // 端口允许调用者调整返回顺序，不能修改夹具保留的只读清单。
+    enumerateEligibleFiles: async () => [...files],
     executeRequest: async ({ plan }) => {
       const selector = plan.selector as { filePath?: string };
       return {

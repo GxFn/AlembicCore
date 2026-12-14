@@ -1,3 +1,4 @@
+import { channel } from 'node:diagnostics_channel';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -8,6 +9,8 @@ import pathGuard from '../../shared/PathGuard.js';
 // Core 运行诊断标签 — 仅做终端高亮, 不表示 Core 拥有 Agent runtime 或 tool system
 const RUNTIME_HIGHLIGHT_TAGS = ['CoreRuntime', 'HostWorkflow', 'CircuitBreaker'];
 const MUTED_PREFIXES = ['Tool registered:'];
+// 静默时不能通过 Logger 自身解释分流，诊断订阅方只收到配置结果，不接收日志正文。
+const loggerConfiguration = channel('alembic.core.logger.configuration');
 
 // ANSI 颜色常量 — 保证深色终端可读性
 const C = {
@@ -112,8 +115,7 @@ const compactConsoleFormat = winston.format.printf(({ level, message, timestamp,
  *   ALEMBIC_MCP_MODE=1 — MCP 模式下禁用 Console transport
  *   ALEMBIC_QUIET=1 — CLI JSON/quiet 场景下禁用 Console transport
  *
- * MCP 模式（ALEMBIC_MCP_MODE=1）下 Console transport 输出到 stderr 并禁用彩色，
- * 避免污染 stdout JSON-RPC 通道。
+ * 未启用任何输出时直接丢弃消息。后续启用文件日志只记录配置生效后的消息。
  */
 
 export class Logger {
@@ -123,41 +125,50 @@ export class Logger {
     config: { level?: string; console?: boolean; file?: { enabled?: boolean; path?: string } } = {}
   ) {
     const hasFileConfig = config.file && config.file.enabled !== false;
-
-    if (this.instance && hasFileConfig) {
-      // 就地重配置 — 保持同一实例引用，避免模块级捕获的 logger 变量失效
-      // （close() + 重建会使旧引用指向无 transport 的已关闭实例）
-      this.instance.clear();
-      const logLevel = process.env.ALEMBIC_LOG_LEVEL || config.level || 'info';
-      this.instance.level = logLevel;
-      this._addTransports(this.instance, config);
+    const resumeConsole = config.console === true && this.instance?.transports.length === 0;
+    if (this.instance && !hasFileConfig && !resumeConsole) {
       return this.instance;
     }
 
-    if (!this.instance) {
-      const logLevel = process.env.ALEMBIC_LOG_LEVEL || config.level || 'info';
+    const level = process.env.ALEMBIC_LOG_LEVEL || config.level || 'info';
+    if (this.instance) {
+      // 宿主可能在工作区初始化之后才给出日志目录。保留服务已经捕获的实例引用。
+      this.instance.clear();
+      this.instance.level = level;
+    } else {
       this.instance = winston.createLogger({
-        level: logLevel,
+        level,
         format: winston.format.combine(winston.format.timestamp(), winston.format.json()),
         transports: [],
       });
-      this._addTransports(this.instance, config);
     }
 
-    if (!this.instance) {
-      throw new Error('Logger initialization failed');
+    const logger = this.instance;
+    const mcp = process.env.ALEMBIC_MCP_MODE === '1';
+    const quiet = process.env.ALEMBIC_QUIET === '1';
+    const enableConsole = config.console !== false && !mcp && !quiet;
+    try {
+      this._addTransports(logger, { console: enableConsole, file: config.file });
+    } finally {
+      // Winston 没有输出通道时仍会缓存消息并向 stderr 报警。直接在入口静默，
+      // 避免旧消息在启用文件后补写。配置中途抛错时也以实际挂载的通道为准。
+      logger.silent = logger.transports.length === 0;
+      loggerConfiguration.publish({
+        quiet,
+        mcp,
+        enableConsole,
+        transportCount: logger.transports.length,
+        silent: logger.silent,
+      });
     }
-    return this.instance;
+    return logger;
   }
 
   private static _addTransports(
     logger: winston.Logger,
-    config: { console?: boolean; file?: { enabled?: boolean; path?: string } }
+    config: { console: boolean; file?: { enabled?: boolean; path?: string } }
   ) {
-    const isMcpMode = process.env.ALEMBIC_MCP_MODE === '1';
-    const isQuiet = process.env.ALEMBIC_QUIET === '1';
-
-    if (config.console !== false && !isMcpMode && !isQuiet) {
+    if (config.console) {
       logger.add(
         new winston.transports.Console({
           stderrLevels: ['error', 'warn', 'info', 'debug'],
