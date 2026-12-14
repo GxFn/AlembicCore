@@ -14,6 +14,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { assert } from 'vitest';
 import { KnowledgeEntry } from '../src/domain/knowledge/KnowledgeEntry.js';
 import { Lifecycle } from '../src/domain/knowledge/Lifecycle.js';
 import {
@@ -26,8 +27,9 @@ import pathGuard from '../src/shared/PathGuard.js';
 
 /* ═══ 测试数据 ═══ */
 
-function makeEntry(overrides = {}) {
-  return new KnowledgeEntry({
+// 沿用夹具里的数组形式 agentNotes，经 JSON 入口验证回读兼容性。
+function makeEntry(overrides: Record<string, unknown> = {}) {
+  return KnowledgeEntry.fromJSON({
     id: 'test-id-001',
     title: 'Singleton Pattern',
     trigger: '@singleton',
@@ -113,28 +115,13 @@ function makeEntry(overrides = {}) {
 /* ═══ 测试套件 ═══ */
 
 describe('KnowledgeFileWriter', () => {
-  let writer: KnowledgeFileWriter;
-  let tmpDir: string;
-
-  beforeEach(() => {
-    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'asd-kfw-'));
-    pathGuard.configure({ projectRoot: tmpDir, knowledgeBaseDir: 'Alembic' });
-    // 创建必要的目录结构
-    fs.mkdirSync(path.join(tmpDir, 'Alembic', 'recipes'), { recursive: true });
-    fs.mkdirSync(path.join(tmpDir, 'Alembic', 'candidates'), { recursive: true });
-    writer = new KnowledgeFileWriter(tmpDir);
-  });
-
-  afterEach(() => {
-    vi.restoreAllMocks();
-    pathGuard._reset();
-    fs.rmSync(tmpDir, { recursive: true, force: true });
-  });
+  // 序列化、解析和哈希只处理内存数据。真实目录与 PathGuard 仅在文件操作组创建。
+  const writer = new KnowledgeFileWriter(os.tmpdir());
 
   /* ─── serialize ─────────────────────────── */
 
   describe('serialize', () => {
-    it('应生成包含 frontmatter 和 body 的有效 .md', () => {
+    it('生成带完整标量字段和内容哈希的 Markdown', () => {
       const entry = makeEntry();
       const md = writer.serialize(entry);
 
@@ -142,12 +129,9 @@ describe('KnowledgeFileWriter', () => {
       expect(md.startsWith('---\n')).toBe(true);
       // 应包含两个 --- 分隔符
       const fmMatches = md.match(/^---$/gm);
-      expect(fmMatches.length).toBeGreaterThanOrEqual(2);
-    });
-
-    it('should include all scalar fields in frontmatter', () => {
-      const entry = makeEntry();
-      const md = writer.serialize(entry);
+      expect(fmMatches?.length).toBeGreaterThanOrEqual(2);
+      expect(md).toMatch(/_contentHash: [a-f0-9]{16}/);
+      expect(parseKnowledgeMarkdown(md).contentHash).toBe(computeKnowledgeHash(md));
 
       expect(md).toContain('id: test-id-001');
       expect(md).toContain('title: Singleton Pattern');
@@ -183,7 +167,7 @@ describe('KnowledgeFileWriter', () => {
       expect(parsed.stagingDeadline).toBe(1739800000000);
     });
 
-    it('should include array fields as inline JSON', () => {
+    it('数组使用行内 JSON，值对象使用带下划线前缀的 JSON', () => {
       const entry = makeEntry();
       const md = writer.serialize(entry);
 
@@ -191,11 +175,6 @@ describe('KnowledgeFileWriter', () => {
       expect(md).toContain('headers: ["#import <Foundation/Foundation.h>"]');
       expect(md).toContain('headerPaths: ["Foundation/Foundation.h"]');
       expect(md).toContain('includeHeaders: true');
-    });
-
-    it('should include value objects as _ prefixed JSON', () => {
-      const entry = makeEntry();
-      const md = writer.serialize(entry);
 
       expect(md).toContain('_content: {');
       expect(md).toContain('_relations: {');
@@ -204,14 +183,6 @@ describe('KnowledgeFileWriter', () => {
       expect(md).toContain('_quality: {');
       expect(md).toContain('_stats: {');
       expect(md).toContain('_agentNotes: [');
-    });
-
-    it('should include the canonical hash of the serialized document', () => {
-      const entry = makeEntry();
-      const md = writer.serialize(entry);
-
-      expect(md).toMatch(/_contentHash: [a-f0-9]{16}/);
-      expect(parseKnowledgeMarkdown(md).contentHash).toBe(computeKnowledgeHash(md));
     });
 
     it('should build structured body when no markdown', () => {
@@ -293,7 +264,7 @@ describe('KnowledgeFileWriter', () => {
       expect(parsed.sourceFile).toBe('architecture/singleton.md');
     });
 
-    it('should parse array fields', () => {
+    it('解析行内数组与带下划线前缀的值对象，保留嵌套结构', () => {
       const entry = makeEntry();
       const md = writer.serialize(entry);
       const parsed = parseKnowledgeMarkdown(md);
@@ -302,42 +273,18 @@ describe('KnowledgeFileWriter', () => {
       expect(parsed.headers).toEqual(['#import <Foundation/Foundation.h>']);
       expect(parsed.headerPaths).toEqual(['Foundation/Foundation.h']);
       expect(parsed.includeHeaders).toBe(true);
-    });
 
-    it('should parse _ prefixed JSON value objects', () => {
-      const entry = makeEntry();
-      const md = writer.serialize(entry);
-      const parsed = parseKnowledgeMarkdown(md);
-
-      // _content → content
-      expect(parsed.content).toBeDefined();
-      expect(parsed.content.pattern).toBe('+ (instancetype)sharedInstance { ... }');
-      expect(parsed.content.rationale).toBe('确保全局唯一实例');
-
-      // _relations → relations
-      expect(parsed.relations).toBeDefined();
-      expect(parsed.relations.extends).toHaveLength(1);
-      expect(parsed.relations.extends[0].target).toBe('@factory');
-
-      // _constraints → constraints
-      expect(parsed.constraints).toBeDefined();
-      expect(parsed.constraints.guards).toHaveLength(1);
-      expect(parsed.constraints.guards[0].type).toBe('regex');
-
-      // _reasoning → reasoning
-      expect(parsed.reasoning).toBeDefined();
-      expect(parsed.reasoning.whyStandard).toBe('项目大量使用此模式');
-      expect(parsed.reasoning.confidence).toBe(0.85);
-
-      // _quality → quality
-      expect(parsed.quality).toBeDefined();
-      expect(parsed.quality.overall).toBe(0.8);
-      expect(parsed.quality.grade).toBe('B');
-
-      // _stats → stats
-      expect(parsed.stats).toBeDefined();
-      expect(parsed.stats.views).toBe(100);
-      expect(parsed.stats.guardHits).toBe(12);
+      expect(parsed).toMatchObject({
+        content: {
+          pattern: '+ (instancetype)sharedInstance { ... }',
+          rationale: '确保全局唯一实例',
+        },
+        relations: { extends: [{ target: '@factory' }] },
+        constraints: { guards: [{ type: 'regex' }] },
+        reasoning: { whyStandard: '项目大量使用此模式', confidence: 0.85 },
+        quality: { overall: 0.8, grade: 'B' },
+        stats: { views: 100, guardHits: 12 },
+      });
     });
 
     it('should extract code from body when content.pattern is missing', () => {
@@ -356,7 +303,7 @@ let x = 42
 \`\`\`
 `;
       const parsed = parseKnowledgeMarkdown(md);
-      expect(parsed.content.pattern).toBe('let x = 42');
+      expect(parsed.content).toMatchObject({ pattern: 'let x = 42' });
     });
 
     it('should extract title from body heading when missing in frontmatter', () => {
@@ -515,6 +462,26 @@ description: "包含冒号：和引号的描述"
       expect(h1).not.toBe(h2);
     });
   });
+});
+
+describe('KnowledgeFileWriter 文件操作', () => {
+  let writer: KnowledgeFileWriter;
+  let tmpDir: string;
+
+  beforeEach(() => {
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'asd-kfw-'));
+    pathGuard.configure({ projectRoot: tmpDir, knowledgeBaseDir: 'Alembic' });
+    // 创建必要的目录结构
+    fs.mkdirSync(path.join(tmpDir, 'Alembic', 'recipes'), { recursive: true });
+    fs.mkdirSync(path.join(tmpDir, 'Alembic', 'candidates'), { recursive: true });
+    writer = new KnowledgeFileWriter(tmpDir);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    pathGuard._reset();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  });
 
   /* ─── persist ───────────────────────────── */
 
@@ -523,7 +490,7 @@ description: "包含冒号：和引号的描述"
       const entry = makeEntry({ lifecycle: Lifecycle.ACTIVE });
       const result = writer.persist(entry);
 
-      expect(result).not.toBeNull();
+      assert.isNotNull(result);
       expect(result).toContain('recipes');
       expect(result).toContain('architecture');
       expect(fs.existsSync(result)).toBe(true);
@@ -536,25 +503,24 @@ description: "包含冒号：和引号的描述"
       const entry = makeEntry({ lifecycle: Lifecycle.PENDING });
       const result = writer.persist(entry);
 
-      expect(result).not.toBeNull();
+      assert.isNotNull(result);
       expect(result).toContain('candidates');
       expect(result).toContain('architecture');
       expect(fs.existsSync(result)).toBe(true);
     });
 
-    it('should update sourceFile on entry after persist', () => {
-      const entry = makeEntry({ lifecycle: Lifecycle.ACTIVE, sourceFile: null });
-      writer.persist(entry);
-
-      expect(entry.sourceFile).toBeDefined();
-      expect(entry.sourceFile).toContain('Alembic/recipes/architecture/');
-    });
-
-    it('should use trigger as filename when available', () => {
-      const entry = makeEntry({ trigger: '@my-pattern', lifecycle: Lifecycle.ACTIVE });
+    it('使用 trigger 命名新文件，并把同一相对路径写回 sourceFile', () => {
+      const entry = makeEntry({
+        trigger: '@my-pattern',
+        lifecycle: Lifecycle.ACTIVE,
+        sourceFile: null,
+      });
       const result = writer.persist(entry);
-
-      expect(path.basename(result)).toBe('my-pattern.md');
+      const relative = path.join('Alembic', 'recipes', 'architecture', 'my-pattern.md');
+      expect(entry.sourceFile).toBe(relative);
+      expect(result).toBe(path.join(tmpDir, relative));
+      const saved = fs.readFileSync(path.join(tmpDir, relative), 'utf8');
+      expect(parseKnowledgeMarkdown(saved).sourceFile).toBe(relative);
     });
 
     it('rejects a different entry whose trigger resolves to an existing file', () => {
@@ -651,6 +617,7 @@ description: "包含冒号：和引号的描述"
       });
       const result = writer.persist(entry);
 
+      assert.isNotNull(result);
       expect(path.basename(result)).toBe('my-pattern-title.md');
     });
 
@@ -690,6 +657,7 @@ description: "包含冒号：和引号的描述"
     it('should remove persisted file', () => {
       const entry = makeEntry({ lifecycle: Lifecycle.ACTIVE });
       const filePath = writer.persist(entry);
+      assert.isNotNull(filePath);
       expect(fs.existsSync(filePath)).toBe(true);
 
       const result = writer.remove(entry);
@@ -736,12 +704,14 @@ description: "包含冒号：和引号的描述"
     it('应在 lifecycle 从 pending → active 时移动文件', () => {
       const entry = makeEntry({ lifecycle: Lifecycle.PENDING });
       const oldPath = writer.persist(entry);
+      assert.isNotNull(oldPath);
       expect(oldPath).toContain('candidates');
 
       // 模拟 lifecycle 变更
       entry.lifecycle = Lifecycle.ACTIVE;
       const newPath = writer.moveOnLifecycleChange(entry);
 
+      assert.isNotNull(newPath);
       expect(newPath).toContain('recipes');
       expect(fs.existsSync(newPath)).toBe(true);
       // 旧文件应已删除
@@ -833,6 +803,7 @@ describe('KnowledgeSyncService', () => {
       });
       expect(JSON.parse(row.reasoning)).toEqual({ whyStandard: 'reason', sources: ['a.swift'] });
       expect(row.includeHeaders).toBe(1);
+      assert.isNotNull(row.agentNotes);
       expect(JSON.parse(row.agentNotes)).toEqual(['note']);
       expect(row.sourceFile).toBe('Alembic/recipes/view/test.md');
       expect(row.contentHash).toMatch(/^[a-f0-9]{16}$/);

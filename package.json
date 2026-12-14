@@ -298,6 +298,7 @@
     "clean:dist": "node scripts/clean-dist.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
+    "test:focus": "node scripts/test-focus.mjs",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "smoke:public-api": "node scripts/smoke-public-api.mjs",

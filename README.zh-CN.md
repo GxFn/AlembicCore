@@ -98,6 +98,7 @@ import { runHostAgentDimensionCompletionWorkflow } from '@alembic/core/host-agen
 ```bash
 npm ci
 npm run build:check   # TypeScript no-emit 检查
+npm run test:focus    # 本地迭代，按当前改动选测
 npm run test          # 全量 Vitest
 npm run build         # 构建 dist/
 npm run check         # 完整门禁链（见下）
@@ -113,6 +114,23 @@ npm run check         # 完整门禁链（见下）
   `file:vendor/AlembicCore`。
 
 ## 质量门禁
+
+### 本地选测
+
+```bash
+npm run test:focus -- --list                              # 先看将运行的测试文件
+npm run test:focus                                        # 相对 HEAD 的工作树改动，含未跟踪文件
+npm run test:focus -- src/service/sustain/ProposalExecutor.ts  # 只以指定文件为起点，可传多个
+```
+
+选测会沿 `src/` 和 `test/` 中的路径字面量反查使用方，包括类型导入、再导出和测试辅助代码。
+它始终运行四道 Core 边界测试。工作树干净或只改了 README、`docs/` 下的 Markdown 时，只运行这四项。
+涉及包顶层入口、数据库迁移、测试设置、配置、删除或找不到引用测试的文件时，自动转为全量 Vitest。
+
+只有选测会启用 Vitest 的实验性模块转换缓存。测试本身每次都会重新执行。
+选测不构建 `dist/`，也无法穷举动态拼接的依赖或运行时注入。需要验证构建产物、跨层改动或准备合并时，请运行 `npm run check`。
+
+### 完整检查
 
 `npm run check` 运行阻断式门禁链：
 

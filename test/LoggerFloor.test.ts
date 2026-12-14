@@ -7,6 +7,7 @@
  */
 
 import { channel } from 'node:diagnostics_channel';
+import { once } from 'node:events';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -14,8 +15,12 @@ import { vi } from 'vitest';
 import Logger from '../src/infrastructure/logging/Logger.js';
 import pathGuard from '../src/shared/PathGuard.js';
 
-function flush(ms = 250) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+// 这些用例只在最后一次写入后读盘。等所有 transport 写完再检查缺失项，
+// 避免固定睡眠在慢盘上读早了，也避免只等到第一行就断言后续消息不存在。
+async function finishWrites(logger: ReturnType<typeof Logger.getInstance>) {
+  const finished = once(logger, 'finish', { signal: AbortSignal.timeout(5000) });
+  logger.end();
+  await finished;
 }
 
 function readJsonLines(file: string): Array<Record<string, unknown>> {
@@ -65,10 +70,10 @@ describe('Logger floor', () => {
   });
 
   test('errors route to error.log AND combined.log; info only to combined.log', async () => {
-    Logger.getInstance({ file: { enabled: true, path: logDir } });
+    const logger = Logger.getInstance({ file: { enabled: true, path: logDir } });
     Logger.error('boom happened', { code: 'X1' });
     Logger.info('plain info');
-    await flush();
+    await finishWrites(logger);
 
     const errorLines = readJsonLines(path.join(logDir, 'error.log'));
     const combinedLines = readJsonLines(path.join(logDir, 'combined.log'));
@@ -82,10 +87,10 @@ describe('Logger floor', () => {
   });
 
   test('audit events land in audit.log; plain info does not', async () => {
-    Logger.getInstance({ file: { enabled: true, path: logDir } });
+    const logger = Logger.getInstance({ file: { enabled: true, path: logDir } });
     Logger.audit('knowledge_published', { entryId: 'k1' });
     Logger.info('not an audit event');
-    await flush();
+    await finishWrites(logger);
 
     const auditLines = readJsonLines(path.join(logDir, 'audit.log'));
     expect(auditLines.some((line) => line.message === 'knowledge_published')).toBe(true);
@@ -96,11 +101,11 @@ describe('Logger floor', () => {
   });
 
   test('level filtering: at level=error, info/warn are suppressed in combined.log', async () => {
-    Logger.getInstance({ level: 'error', file: { enabled: true, path: logDir } });
+    const logger = Logger.getInstance({ level: 'error', file: { enabled: true, path: logDir } });
     Logger.info('filtered info');
     Logger.warn('filtered warn');
     Logger.error('kept error');
-    await flush();
+    await finishWrites(logger);
 
     const combinedLines = readJsonLines(path.join(logDir, 'combined.log'));
     expect(combinedLines.some((line) => line.message === 'kept error')).toBe(true);
@@ -161,7 +166,7 @@ describe('Logger floor', () => {
           'after audit',
         ]);
       },
-      { timeout: 5000 }
+      { timeout: 5000, interval: 10 }
     );
   });
 
@@ -203,7 +208,7 @@ describe('Logger floor', () => {
 
     expect(second).toBe(first);
     Logger.info('after reconfigure');
-    await flush();
+    await finishWrites(first);
     const movedCombined = readJsonLines(path.join(otherDir, 'combined.log'));
     expect(movedCombined.some((line) => line.message === 'after reconfigure')).toBe(true);
   });

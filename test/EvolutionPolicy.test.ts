@@ -1,242 +1,172 @@
-/**
- * EvolutionPolicy 单元测试
- *
- * 纯函数策略类，测试所有 8 个静态方法的边界条件。
- */
+/** 按业务判据验证进化策略，独立指定阈值两侧的期望。 */
 import { describe, expect, it } from 'vitest';
 import { EvolutionPolicy } from '../src/domain/evolution/EvolutionPolicy.js';
 
+const day = 24 * 60 * 60 * 1000;
+
 describe('EvolutionPolicy', () => {
-  describe('assessRisk', () => {
-    it('deprecate is always high risk', () => {
-      expect(EvolutionPolicy.assessRisk('deprecate', 0.99)).toBe('high');
-      expect(EvolutionPolicy.assessRisk('deprecate', 0.1)).toBe('high');
-    });
-
-    it('update with high confidence is low risk', () => {
-      expect(EvolutionPolicy.assessRisk('update', 0.8)).toBe('low');
-      expect(EvolutionPolicy.assessRisk('update', 0.95)).toBe('low');
-    });
-
-    it('update with lower confidence is medium risk', () => {
-      expect(EvolutionPolicy.assessRisk('update', 0.79)).toBe('medium');
-      expect(EvolutionPolicy.assessRisk('update', 0.5)).toBe('medium');
-    });
+  it('update 在 0.7 开始观察，到 0.8 才降为低风险', () => {
+    for (const [confidence, status, risk] of [
+      [0.5, 'pending', 'medium'],
+      [0.69, 'pending', 'medium'],
+      [0.7, 'observing', 'medium'],
+      [0.79, 'observing', 'medium'],
+      [0.8, 'observing', 'low'],
+      [0.9, 'observing', 'low'],
+      [0.95, 'observing', 'low'],
+    ] as const) {
+      expect(EvolutionPolicy.resolveInitialStatus('update', confidence), String(confidence)).toBe(
+        status
+      );
+      expect(EvolutionPolicy.assessRisk('update', confidence), String(confidence)).toBe(risk);
+    }
   });
 
-  describe('observationWindow', () => {
-    it('returns 24h for low risk', () => {
-      expect(EvolutionPolicy.observationWindow('low')).toBe(24 * 60 * 60 * 1000);
-    });
-
-    it('returns 72h for medium risk', () => {
-      expect(EvolutionPolicy.observationWindow('medium')).toBe(72 * 60 * 60 * 1000);
-    });
-
-    it('returns 7d for high risk', () => {
-      expect(EvolutionPolicy.observationWindow('high')).toBe(7 * 24 * 60 * 60 * 1000);
-    });
-  });
-
-  describe('shouldImmediateExecute', () => {
-    it('returns true for high-confidence deprecate from agent', () => {
-      expect(EvolutionPolicy.shouldImmediateExecute('deprecate', 0.8, 'agent')).toBe(true);
-    });
-
-    it('returns false for metabolism source even with high confidence', () => {
-      expect(EvolutionPolicy.shouldImmediateExecute('deprecate', 0.9, 'metabolism')).toBe(false);
-    });
-
-    it('returns false for low-confidence deprecate', () => {
-      expect(EvolutionPolicy.shouldImmediateExecute('deprecate', 0.7, 'agent')).toBe(false);
-    });
-
-    it('returns false for update action', () => {
-      expect(EvolutionPolicy.shouldImmediateExecute('update', 0.95, 'agent')).toBe(false);
-    });
-  });
-
-  describe('resolveInitialStatus', () => {
-    it('update >= 0.7 starts as observing', () => {
-      expect(EvolutionPolicy.resolveInitialStatus('update', 0.7)).toBe('observing');
-      expect(EvolutionPolicy.resolveInitialStatus('update', 0.9)).toBe('observing');
-    });
-
-    it('update < 0.7 starts as pending', () => {
-      expect(EvolutionPolicy.resolveInitialStatus('update', 0.69)).toBe('pending');
-    });
-
-    it('deprecate always starts as observing (threshold 0.0)', () => {
-      expect(EvolutionPolicy.resolveInitialStatus('deprecate', 0.1)).toBe('observing');
-      expect(EvolutionPolicy.resolveInitialStatus('deprecate', 0.0)).toBe('observing');
-    });
-  });
-
-  describe('evaluateUpdate', () => {
-    it('passes when FP rate is low and has usage', () => {
-      const result = EvolutionPolicy.evaluateUpdate({
-        ruleFalsePositiveRate: 0.1,
-        guardHits: 3,
-        searchHits: 0,
-      });
-      expect(result.pass).toBe(true);
-    });
-
-    it('fails when FP rate is too high', () => {
-      const result = EvolutionPolicy.evaluateUpdate({
-        ruleFalsePositiveRate: 0.5,
-        guardHits: 10,
-        searchHits: 5,
-      });
-      expect(result.pass).toBe(false);
-      expect(result.reason).toContain('FP rate');
-    });
-
-    it('fails when no usage during observation', () => {
-      const result = EvolutionPolicy.evaluateUpdate({
-        ruleFalsePositiveRate: 0.1,
-        guardHits: 0,
-        searchHits: 0,
-      });
-      expect(result.pass).toBe(false);
-      expect(result.reason).toContain('no usage');
-    });
-
-    it('passes with search hits only', () => {
-      const result = EvolutionPolicy.evaluateUpdate({
-        ruleFalsePositiveRate: 0.0,
-        guardHits: 0,
-        searchHits: 1,
-      });
-      expect(result.pass).toBe(true);
-    });
-  });
-
-  describe('evaluateDeprecate', () => {
-    it('rejects when decay recovered significantly', () => {
-      const result = EvolutionPolicy.evaluateDeprecate(60, 40);
-      expect(result.action).toBe('reject');
-      expect(result.reason).toContain('recovered');
-    });
-
-    it('returns deprecated for dead scores (<=19)', () => {
-      const result = EvolutionPolicy.evaluateDeprecate(15, 20);
-      expect(result.action).toBe('deprecated');
-      expect(result.reason).toContain('dead');
-    });
-
-    it('returns decaying for severe scores (20-40)', () => {
-      const result = EvolutionPolicy.evaluateDeprecate(30, 35);
-      expect(result.action).toBe('decaying');
-      expect(result.reason).toContain('severe');
-    });
-
-    it('rejects when decay only slowed (>40, no recovery)', () => {
-      const result = EvolutionPolicy.evaluateDeprecate(45, 50);
-      expect(result.action).toBe('reject');
-      expect(result.reason).toContain('slowed');
-    });
-
-    it('boundary: exactly 19 is deprecated', () => {
-      const result = EvolutionPolicy.evaluateDeprecate(19, 25);
-      expect(result.action).toBe('deprecated');
-    });
-
-    it('boundary: exactly 40 is decaying', () => {
-      const result = EvolutionPolicy.evaluateDeprecate(40, 45);
-      expect(result.action).toBe('decaying');
-    });
-  });
-
-  describe('classifyRelevance', () => {
-    it('healthy (>=80)', () => {
-      const r = EvolutionPolicy.classifyRelevance(85);
-      expect(r.verdict).toBe('healthy');
-      expect(r.confidence).toBe(0);
-    });
-
-    it('watch (60-79)', () => {
-      const r = EvolutionPolicy.classifyRelevance(65);
-      expect(r.verdict).toBe('watch');
-      expect(r.confidence).toBe(0);
-    });
-
-    it('decay (40-59)', () => {
-      const r = EvolutionPolicy.classifyRelevance(45);
-      expect(r.verdict).toBe('decay');
-      expect(r.confidence).toBe(0.4);
-    });
-
-    it('severe (20-39)', () => {
-      const r = EvolutionPolicy.classifyRelevance(25);
-      expect(r.verdict).toBe('severe');
-      expect(r.confidence).toBe(0.6);
-    });
-
-    it('dead (<20)', () => {
-      const r = EvolutionPolicy.classifyRelevance(10);
-      expect(r.verdict).toBe('dead');
-      expect(r.confidence).toBe(0.95);
-    });
-
-    it('boundary: exactly 80 is healthy', () => {
-      expect(EvolutionPolicy.classifyRelevance(80).verdict).toBe('healthy');
-    });
-
-    it('boundary: exactly 60 is watch', () => {
-      expect(EvolutionPolicy.classifyRelevance(60).verdict).toBe('watch');
-    });
-
-    it('boundary: exactly 40 is decay', () => {
-      expect(EvolutionPolicy.classifyRelevance(40).verdict).toBe('decay');
-    });
-
-    it('boundary: exactly 20 is severe', () => {
-      expect(EvolutionPolicy.classifyRelevance(20).verdict).toBe('severe');
-    });
-  });
-
-  describe('shouldExpirePending', () => {
-    it('returns true after 14 days', () => {
-      const now = Date.now();
-      const fifteenDaysAgo = now - 15 * 24 * 60 * 60 * 1000;
-      expect(EvolutionPolicy.shouldExpirePending(fifteenDaysAgo, now)).toBe(true);
-    });
-
-    it('returns false within 14 days', () => {
-      const now = Date.now();
-      const tenDaysAgo = now - 10 * 24 * 60 * 60 * 1000;
-      expect(EvolutionPolicy.shouldExpirePending(tenDaysAgo, now)).toBe(false);
-    });
-
-    it('returns false at exactly 14 days', () => {
-      const now = Date.now();
-      const exactlyFourteenDays = now - 14 * 24 * 60 * 60 * 1000;
-      expect(EvolutionPolicy.shouldExpirePending(exactlyFourteenDays, now)).toBe(false);
-    });
-  });
-
-  describe('evaluateMerge (U5 #3 — 门禁分流)', () => {
-    it('passes with low FP even when usage=0 (merge 不要求 hasUsage)', () => {
-      expect(EvolutionPolicy.evaluateMerge({ ruleFalsePositiveRate: 0.1 }).pass).toBe(true);
-    });
-
-    it('fails when FP rate is too high (复用 0.4 FP 护栏)', () => {
-      expect(EvolutionPolicy.evaluateMerge({ ruleFalsePositiveRate: 0.5 }).pass).toBe(false);
-    });
-
-    it('fails when explicitly no structured patch is present', () => {
+  it('deprecate 从零置信度起进入观察，始终为高风险', () => {
+    for (const confidence of [0, 0.1, 0.99]) {
       expect(
-        EvolutionPolicy.evaluateMerge({ ruleFalsePositiveRate: 0.1, hasStructuredPatch: false })
-          .pass
-      ).toBe(false);
-    });
+        EvolutionPolicy.resolveInitialStatus('deprecate', confidence),
+        String(confidence)
+      ).toBe('observing');
+      expect(EvolutionPolicy.assessRisk('deprecate', confidence), String(confidence)).toBe('high');
+    }
+  });
 
-    it('contrast: evaluateUpdate 仍因 usage=0 fail（aging 门禁未放松）', () => {
-      expect(
-        EvolutionPolicy.evaluateUpdate({ ruleFalsePositiveRate: 0.1, guardHits: 0, searchHits: 0 })
-          .pass
-      ).toBe(false);
+  it('低、中、高风险观察窗口依次为 1、3、7 天', () => {
+    expect(EvolutionPolicy.observationWindow('low')).toBe(day);
+    expect(EvolutionPolicy.observationWindow('medium')).toBe(3 * day);
+    expect(EvolutionPolicy.observationWindow('high')).toBe(7 * day);
+  });
+
+  it('立即执行要求 deprecate、置信度至少 0.8 且来源非 metabolism', () => {
+    expect(EvolutionPolicy.shouldImmediateExecute('deprecate', 0.8, 'agent')).toBe(true);
+    expect(EvolutionPolicy.shouldImmediateExecute('deprecate', 0.7, 'agent')).toBe(false);
+    expect(EvolutionPolicy.shouldImmediateExecute('deprecate', 0.9, 'metabolism')).toBe(false);
+    expect(EvolutionPolicy.shouldImmediateExecute('update', 0.95, 'agent')).toBe(false);
+  });
+
+  it('普通更新可由 Guard 或搜索单独提供使用证据', () => {
+    expect(
+      EvolutionPolicy.evaluateUpdate({ ruleFalsePositiveRate: 0.1, guardHits: 3, searchHits: 0 })
+        .pass
+    ).toBe(true);
+    expect(
+      EvolutionPolicy.evaluateUpdate({ ruleFalsePositiveRate: 0, guardHits: 0, searchHits: 1 }).pass
+    ).toBe(true);
+  });
+
+  it('零使用时仅合并和漂移修复豁免使用要求', () => {
+    const metrics = { ruleFalsePositiveRate: 0.1, guardHits: 0, searchHits: 0 };
+    expect(EvolutionPolicy.evaluateUpdate(metrics)).toMatchObject({
+      pass: false,
+      reason: expect.stringContaining('no usage'),
     });
+    expect(EvolutionPolicy.evaluateMerge(metrics).pass).toBe(true);
+    expect(EvolutionPolicy.evaluateDriftRepair(metrics).pass).toBe(true);
+  });
+
+  it('合并明确缺少结构化补丁时拒绝执行', () => {
+    expect(
+      EvolutionPolicy.evaluateMerge({ ruleFalsePositiveRate: 0.1, hasStructuredPatch: false })
+    ).toMatchObject({
+      pass: false,
+      reason: expect.stringContaining('patch'),
+    });
+  });
+
+  it('三类更新共用严格小于 0.4 的误报率上限', () => {
+    for (const rate of [0.399, 0.4, 0.5]) {
+      const metrics = { ruleFalsePositiveRate: rate, guardHits: 10, searchHits: 5 };
+      const verdicts = {
+        update: EvolutionPolicy.evaluateUpdate(metrics),
+        merge: EvolutionPolicy.evaluateMerge(metrics),
+        driftRepair: EvolutionPolicy.evaluateDriftRepair(metrics),
+      };
+      for (const [action, verdict] of Object.entries(verdicts)) {
+        expect(verdict.pass, `${action} FP=${rate}`).toBe(rate < 0.4);
+        if (!verdict.pass) {
+          expect(verdict.reason, action).toContain('FP rate');
+        }
+      }
+    }
+  });
+
+  it('评分恢复超过 10 分优先拒绝废弃，恰好 10 分仍按当前分数决策', () => {
+    for (const [current, snapshot] of [
+      [60, 40],
+      [19, 8],
+    ]) {
+      expect(
+        EvolutionPolicy.evaluateDeprecate(current, snapshot),
+        `${snapshot} → ${current}`
+      ).toEqual({
+        action: 'reject',
+        reason: expect.stringContaining('recovered'),
+      });
+    }
+    expect(EvolutionPolicy.evaluateDeprecate(19, 9).action).toBe('deprecated');
+  });
+
+  it.each([
+    [
+      'deprecated',
+      'dead',
+      [
+        [15, 20],
+        [19, 25],
+      ],
+    ],
+    [
+      'decaying',
+      'severe',
+      [
+        [20, 25],
+        [30, 35],
+        [40, 45],
+      ],
+    ],
+    [
+      'reject',
+      'slowed',
+      [
+        [41, 45],
+        [45, 50],
+      ],
+    ],
+  ] as const)('evaluateDeprecate 的 %s 区间及原因', (action, reason, scores) => {
+    for (const [current, snapshot] of scores) {
+      expect(
+        EvolutionPolicy.evaluateDeprecate(current, snapshot),
+        `${snapshot} → ${current}`
+      ).toEqual({
+        action,
+        reason: expect.stringContaining(reason),
+      });
+    }
+  });
+
+  it.each([
+    ['healthy', 0, [80, 85]],
+    ['watch', 0, [60, 65, 79]],
+    ['decay', 0.4, [40, 45, 59]],
+    ['severe', 0.6, [20, 25, 39]],
+    ['dead', 0.95, [10, 19]],
+  ] as const)('classifyRelevance 的 %s 分段和置信度', (verdict, confidence, scores) => {
+    for (const score of scores) {
+      expect(EvolutionPolicy.classifyRelevance(score), `score=${score}`).toEqual({
+        verdict,
+        confidence,
+      });
+    }
+  });
+
+  it('pending 超过 14 天才过期，精确到毫秒', () => {
+    const start = Date.UTC(2026, 0, 1);
+    for (const age of [10 * day, 14 * day - 1, 14 * day]) {
+      expect(EvolutionPolicy.shouldExpirePending(start, start + age), String(age)).toBe(false);
+    }
+    for (const age of [14 * day + 1, 15 * day]) {
+      expect(EvolutionPolicy.shouldExpirePending(start, start + age), String(age)).toBe(true);
+    }
   });
 });

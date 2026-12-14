@@ -10,6 +10,7 @@
  *  - HybridRetriever       (通用 RRF 数学、默认值与结果兼容)
  */
 
+import { assert } from 'vitest';
 import { SignalBus } from '../src/infrastructure/signal/SignalBus.js';
 import { CoarseRanker } from '../src/service/search/CoarseRanker.js';
 import { contextBoost } from '../src/service/search/contextBoost.js';
@@ -33,7 +34,7 @@ import { tokenize } from '../src/service/search/tokenizer.js';
 describe('CoarseRanker', () => {
   const ranker = new CoarseRanker();
 
-  const makeCandidates = (overrides = []) =>
+  const makeCandidates = (overrides: Parameters<CoarseRanker['rank']>[0]) =>
     overrides.map((o, i) => ({
       id: `c${i}`,
       title: `Candidate ${i}`,
@@ -51,6 +52,7 @@ describe('CoarseRanker', () => {
 
   test('returns empty for empty input', () => {
     expect(ranker.rank([])).toEqual([]);
+    // @ts-expect-error 验证无类型 JS 调用方传入 null 时仍能安全返回空结果。
     expect(ranker.rank(null)).toEqual([]);
   });
 
@@ -127,6 +129,8 @@ describe('CoarseRanker', () => {
     const result = ranker.rank(candidates);
     const newer = result.find((r) => r.updatedAt === now);
     const older = result.find((r) => r.updatedAt === old);
+    assert.isDefined(newer);
+    assert.isDefined(older);
     expect(newer.coarseSignals.freshness).toBeGreaterThan(older.coarseSignals.freshness);
   });
 
@@ -138,6 +142,8 @@ describe('CoarseRanker', () => {
     const result = ranker.rank(candidates);
     const popular = result.find((r) => r.usageCount === 1000);
     const unpopular = result.find((r) => r.usageCount === 1);
+    assert.isDefined(popular);
+    assert.isDefined(unpopular);
     expect(popular.coarseSignals.popularity).toBeGreaterThan(unpopular.coarseSignals.popularity);
   });
 
@@ -193,104 +199,76 @@ describe('RelevanceSignal', () => {
   });
 });
 
-describe('AuthoritySignal', () => {
-  const signal = new AuthoritySignal();
-
-  test('high quality + high usage → high authority', () => {
-    const s = signal.compute({ qualityScore: 90, authorityScore: 0.8, usageCount: 100 });
-    expect(s).toBeGreaterThan(0.5);
-  });
-
-  test('returns 0.5 baseline when no signals', () => {
-    const s = signal.compute({});
-    expect(s).toBe(0.5);
-  });
-});
-
-describe('RecencySignal', () => {
-  const signal = new RecencySignal();
-
-  test('recent item → score near 1.0', () => {
-    const s = signal.compute({ updatedAt: new Date().toISOString() });
-    expect(s).toBeGreaterThan(0.9);
-  });
-
-  test('very old item → score near 0', () => {
-    const s = signal.compute({ updatedAt: '2020-01-01' });
-    expect(s).toBeLessThan(0.3);
-  });
-
-  test('no date → 0.5 baseline', () => {
+describe('单项排序信号', () => {
+  test('AuthoritySignal 没有信号时取 0.5，有质量、权威和使用记录时按权重相加', () => {
+    const signal = new AuthoritySignal();
     expect(signal.compute({})).toBe(0.5);
+    expect(signal.compute({ qualityScore: 90, authorityScore: 0.8, usageCount: 100 })).toBeCloseTo(
+      0.89,
+      10
+    );
   });
 
-  test('Unix timestamp (seconds) handled correctly', () => {
-    const nowSec = Math.floor(Date.now() / 1000);
-    const s = signal.compute({ updatedAt: nowSec });
-    expect(s).toBeGreaterThan(0.9);
+  test('RecencySignal 对 ISO、秒和毫秒使用相同的 90 天半衰期', () => {
+    const signal = new RecencySignal();
+    const now = Date.UTC(2026, 0, 1);
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now);
+    try {
+      for (const [days, expected] of [
+        [0, 1],
+        [90, 0.5],
+        [180, 0.25],
+      ] as const) {
+        const ms = now - days * 86_400_000;
+        for (const updatedAt of [new Date(ms).toISOString(), ms / 1000, ms]) {
+          expect(signal.compute({ updatedAt }), String(updatedAt)).toBeCloseTo(expected, 10);
+        }
+      }
+      expect(signal.compute({ updatedAt: '2020-01-01' })).toBeLessThan(0.3);
+      expect(signal.compute({ updatedAt: now + 1 })).toBe(1);
+      expect(signal.compute({})).toBe(0.5);
+    } finally {
+      clock.mockRestore();
+    }
   });
-});
 
-describe('PopularitySignal', () => {
-  const signal = new PopularitySignal();
-
-  test('usageCount 0 → 0', () => {
+  test('PopularitySignal 按对数增长，达到 999 次时封顶', () => {
+    const signal = new PopularitySignal();
     expect(signal.compute({ usageCount: 0 })).toBe(0);
+    expect(signal.compute({ usageCount: 10 })).toBeCloseTo(0.347130895, 8);
+    expect(signal.compute({ usageCount: 998 })).toBeLessThan(1);
+    expect(signal.compute({ usageCount: 999 })).toBe(1);
+    expect(signal.compute({ usageCount: 10000 })).toBe(1);
   });
 
-  test('usageCount 10 → moderate score', () => {
-    const s = signal.compute({ usageCount: 10 });
-    expect(s).toBeGreaterThan(0.1);
-    expect(s).toBeLessThan(0.8);
+  test('DifficultySignal 默认按中级匹配，相差一级扣 0.3', () => {
+    const signal = new DifficultySignal();
+    const user = { userLevel: 'intermediate' };
+    expect(signal.compute({ difficulty: 'intermediate' }, user)).toBe(1);
+    expect(signal.compute({ difficulty: 'beginner' }, user)).toBe(0.7);
+    expect(signal.compute({}, {})).toBe(1);
+    expect(signal.compute({ difficulty: 'advanced' }, {})).toBe(0.7);
   });
 
-  test('usageCount 1000+ → capped at 1.0', () => {
-    expect(signal.compute({ usageCount: 10000 })).toBeLessThanOrEqual(1.0);
-  });
-});
-
-describe('DifficultySignal', () => {
-  const signal = new DifficultySignal();
-
-  test('exact match → 1.0', () => {
-    expect(signal.compute({ difficulty: 'intermediate' }, { userLevel: 'intermediate' })).toBe(1.0);
-  });
-
-  test('one level off → 0.7', () => {
-    expect(signal.compute({ difficulty: 'beginner' }, { userLevel: 'intermediate' })).toBe(0.7);
-  });
-
-  test('defaults to intermediate when missing', () => {
-    expect(signal.compute({}, {})).toBe(1.0); // both default to intermediate
-  });
-});
-
-describe('ContextMatchSignal', () => {
-  const signal = new ContextMatchSignal();
-
-  test('language match → 0.4', () => {
-    const s = signal.compute({ language: 'javascript' }, { language: 'javascript' });
-    expect(s).toBeGreaterThanOrEqual(0.4);
-  });
-
-  test('related language → partial score', () => {
-    const s = signal.compute({ language: 'typescript' }, { language: 'javascript' });
-    expect(s).toBeGreaterThanOrEqual(0.15);
-    expect(s).toBeLessThan(0.4);
-  });
-
-  test('baseline 0.1 when no context', () => {
+  test('ContextMatchSignal 区分同语言、近邻语言和无上下文', () => {
+    const signal = new ContextMatchSignal();
+    const context = { language: 'javascript' };
+    expect(signal.compute({ language: 'javascript' }, context)).toBe(0.4);
+    expect(signal.compute({ language: 'typescript' }, context)).toBe(0.15);
     expect(signal.compute({}, {})).toBe(0.1);
   });
 
-  test('category match → score includes 0.25', () => {
-    const s = signal.compute({ category: 'patterns' }, { category: 'patterns' });
-    expect(s).toBeGreaterThanOrEqual(0.25);
-  });
-
-  test('tag overlap → additional score', () => {
-    const s = signal.compute({ tags: ['react', 'hooks'] }, { tags: ['react', 'hooks', 'state'] });
-    expect(s).toBeGreaterThan(0.1);
+  test('ContextMatchSignal 类别得分与标签命中比例可以叠加', () => {
+    const signal = new ContextMatchSignal();
+    const category = { category: 'patterns' };
+    const item = { tags: ['react', 'hooks'] };
+    const query = { tags: ['react', 'hooks', 'state'] };
+    expect(signal.compute(category, category)).toBe(0.25);
+    expect(signal.compute(item, query)).toBeCloseTo(1 / 6, 10);
+    expect(signal.compute({ ...category, ...item }, { ...category, ...query })).toBeCloseTo(
+      0.25 + 1 / 6,
+      10
+    );
   });
 });
 
@@ -353,6 +331,7 @@ describe('MultiSignalRanker', () => {
 
   test('returns empty for empty/null input', () => {
     expect(ranker.rank([])).toEqual([]);
+    // @ts-expect-error 验证无类型 JS 调用方传入 null 时仍能安全返回空结果。
     expect(ranker.rank(null)).toEqual([]);
   });
 
@@ -430,7 +409,7 @@ describe('MultiSignalRanker', () => {
       ],
       { query: 'exact match query' }
     );
-    expect(result[0].id).toBe('high');
+    expect(result[0]).toMatchObject({ id: 'high' });
   });
 });
 
@@ -455,9 +434,11 @@ describe('contextBoost', () => {
       sessionHistory: [{ content: 'I am learning react hooks and useState' }],
     };
     const result = contextBoost(items, context);
-    const reactItem = result.find((r) => r.id === 'a');
-    const vueItem = result.find((r) => r.id === 'b');
-    expect(reactItem.contextScore).toBeGreaterThan(vueItem.contextScore);
+    // 命中两个词，基础分 0.5 乘以 1 + 0.2 × 2 / 5。
+    expect(result).toMatchObject([
+      { id: 'a', contextScore: expect.closeTo(0.54, 10) },
+      { id: 'b', contextScore: 0.5 },
+    ]);
   });
 
   test('applies language match boost', () => {
@@ -470,9 +451,10 @@ describe('contextBoost', () => {
       language: 'javascript',
     };
     const result = contextBoost(items, context);
-    const jsItem = result.find((r) => r.id === 'a');
-    const pyItem = result.find((r) => r.id === 'b');
-    expect(jsItem.contextBoost).toBeGreaterThan(pyItem.contextBoost);
+    expect(result).toMatchObject([
+      { id: 'a', contextBoost: 0.1 },
+      { id: 'b', contextBoost: 0 },
+    ]);
   });
 
   test('sorts by contextScore descending', () => {
@@ -485,7 +467,7 @@ describe('contextBoost', () => {
       language: 'javascript',
     };
     const result = contextBoost(items, context);
-    expect(result[0].id).toBe('high');
+    expect(result[0]).toMatchObject({ id: 'high' });
   });
 });
 
@@ -581,53 +563,40 @@ describe('FieldWeightedScorer incremental', () => {
 describe('tokenize', () => {
   test('should return empty array for falsy input', () => {
     expect(tokenize('')).toEqual([]);
-    expect(tokenize(null)).toEqual([]);
-    expect(tokenize(undefined)).toEqual([]);
+    for (const empty of [null, undefined]) {
+      // @ts-expect-error 刻意越过字符串合同测试 JS 调用方的空值兼容路径。
+      expect(tokenize(empty)).toEqual([]);
+    }
   });
 
-  test('should lowercase and split by whitespace', () => {
-    const result = tokenize('Hello World');
-    expect(result).toContain('hello');
-    expect(result).toContain('world');
+  test('英文分词统一大小写、标点和空白，去重并忽略单字母', () => {
+    for (const [input, words] of [
+      ['Hello World', ['hello', 'world']],
+      ['hello, world! foo@bar', ['hello', 'world', 'foo', 'bar']],
+      ['test test test', ['test']],
+      ['a b cd ef', ['cd', 'ef']],
+    ] as const) {
+      expect(tokenize(input), input).toEqual(words);
+    }
   });
 
-  test.each([
-    { input: 'myFunction', words: ['my', 'function'] },
-    { input: 'URLSession', words: ['url', 'session'] },
-    { input: 'getDataSource', words: ['get', 'data', 'source'] },
-  ])('splits case boundaries in $input', ({ input, words }) => {
-    expect(tokenize(input)).toEqual(expect.arrayContaining(words));
+  test('先拆驼峰和连续大写前缀，再做小写化', () => {
+    for (const [input, words] of [
+      ['myFunction', ['my', 'function']],
+      ['URLSession', ['url', 'session']],
+      ['getDataSource', ['get', 'data', 'source']],
+    ] as const) {
+      expect(tokenize(input), input).toEqual(words);
+    }
   });
 
-  test('should deduplicate tokens', () => {
-    const result = tokenize('test test test');
-    expect(result).toEqual(['test']);
-  });
-
-  test('should filter tokens shorter than 2 chars', () => {
-    const result = tokenize('a b cd ef');
-    expect(result).not.toContain('a');
-    expect(result).not.toContain('b');
-    expect(result).toContain('cd');
-    expect(result).toContain('ef');
-  });
-
-  test('supports Chinese unigrams and bigrams', () => {
+  test('中文保留单字、相邻双字和整段，混排时保留英文标识符', () => {
     expect(tokenize('网络请求')).toEqual(
-      expect.arrayContaining(['网', '络', '网络', '络请', '请求'])
+      expect.arrayContaining(['网', '络', '网络', '络请', '请求', '网络请求'])
     );
-  });
-
-  test('keeps Chinese tokens around camel-case English identifiers', () => {
     expect(tokenize('使用URLSession发送请求')).toEqual(
       expect.arrayContaining(['url', 'session', '发送', '请求'])
     );
-  });
-
-  test('should strip punctuation', () => {
-    const result = tokenize('hello, world! foo@bar');
-    expect(result).toContain('hello');
-    expect(result).toContain('world');
   });
 });
 
@@ -718,16 +687,15 @@ describe('FieldWeightedScorer', () => {
 describe('HybridRetriever', () => {
   it('preserves rank holes, repeated evidence and the first nested sparse payload', () => {
     const payload = { id: 'a', item: { id: 'payload-id' }, score: 4 };
-    const denseResults = Object.freeze([
+    const denseResults = [
       { score: 99 },
       { id: 'outer-id', item: { id: 'a' }, score: 0.9 },
       { id: 'a', score: 0.4 },
-    ]);
-    const sparseResults = Object.freeze([
-      { item: { id: 'ignored' }, score: 50 },
-      payload,
-      { id: 'a', score: 3 },
-    ]);
+    ];
+    const sparseResults = [{ item: { id: 'ignored' }, score: 50 }, payload, { id: 'a', score: 3 }];
+    // 入口接受数组，冻结原对象以验证融合过程中不会原地改写两路候选。
+    Object.freeze(denseResults);
+    Object.freeze(sparseResults);
     const denseContribution = 0.4 * (1 / 63);
     const sparseContribution = 0.6 * (1 / 63);
     const total = 0.4 * (1 / 62) + denseContribution + 0.6 * (1 / 62) + sparseContribution;
@@ -756,6 +724,7 @@ describe('HybridRetriever', () => {
     const direct = retriever.fuse({ denseResults: [dense], sparseResults: [sparse] });
     expect(direct.map((row) => row.id)).toEqual(['dense', 'sparse']);
     expect(direct.map((row) => row.score)).toEqual([0.5 * (1 / 61), 0.5 * (1 / 61)]);
+    expect(direct.map((row) => row.rrfScore)).toEqual(direct.map((row) => row.score));
     expect(direct[0].sparseRank).toBe(Infinity);
     expect(Object.hasOwn(direct[0], 'sparseScore')).toBe(false);
     expect(direct[1].denseRank).toBe(Infinity);
@@ -784,23 +753,18 @@ describe('HybridRetriever', () => {
 
     const fused = retriever.fuse({ denseResults, sparseResults, topK: 10, alpha: 0.5 });
 
-    // Both 'a' and 'b' appear in both lists, so they should rank higher
-    const ids = fused.map((f) => f.id);
-    expect(ids).toContain('a');
-    expect(ids).toContain('b');
-
-    // 'b' is rank 2 in dense, rank 1 in sparse — should get highest combined
-    // 'a' is rank 1 in dense, rank 3 in sparse — close second
-    const aScore = fused.find((f) => f.id === 'a').rrfScore;
-    const bScore = fused.find((f) => f.id === 'b').rrfScore;
-    // Both should have positive scores
-    expect(aScore).toBeGreaterThan(0);
-    expect(bScore).toBeGreaterThan(0);
+    // 两路各占一半。b 的名次为 2、1，胜过 1、3 的 a；单路 d 也应超过 c。
+    expect(fused.map((row) => row.id)).toEqual(['b', 'a', 'd', 'c']);
+    const scores = [0.5 / 62 + 0.5 / 61, 0.5 / 61 + 0.5 / 63, 0.5 / 62, 0.5 / 63];
+    for (const [i, row] of fused.entries()) {
+      expect(row.rrfScore, row.id).toBeCloseTo(scores[i], 12);
+      expect(row.score, row.id).toBe(row.rrfScore);
+    }
   });
 
-  it('should work with only dense results', () => {
+  it('单路结果保留该路权重，不按当前页最大值归一化', () => {
     const retriever = new HybridRetriever({ rrfK: 60 });
-    const fused = retriever.fuse({
+    const dense = retriever.fuse({
       denseResults: [
         { id: 'x', item: { id: 'x' } },
         { id: 'y', item: { id: 'y' } },
@@ -809,14 +773,7 @@ describe('HybridRetriever', () => {
       topK: 5,
       alpha: 0.7,
     });
-
-    expect(fused).toHaveLength(2);
-    expect(fused[0].id).toBe('x');
-  });
-
-  it('should work with only sparse results', () => {
-    const retriever = new HybridRetriever({ rrfK: 60 });
-    const fused = retriever.fuse({
+    const sparse = retriever.fuse({
       denseResults: [],
       sparseResults: [
         { id: 'a', score: 5 },
@@ -825,9 +782,12 @@ describe('HybridRetriever', () => {
       topK: 5,
       alpha: 0.3,
     });
-
-    expect(fused).toHaveLength(2);
-    expect(fused[0].id).toBe('a');
+    expect(dense.map((row) => row.id)).toEqual(['x', 'y']);
+    expect(sparse.map((row) => row.id)).toEqual(['a', 'b']);
+    for (const rows of [dense, sparse]) {
+      expect(rows[0].score).toBeCloseTo(0.7 / 61, 12);
+      expect(rows[1].score).toBeCloseTo(0.7 / 62, 12);
+    }
   });
 
   it('should respect topK limit', () => {
@@ -840,21 +800,5 @@ describe('HybridRetriever', () => {
 
     const fused = retriever.fuse({ denseResults: dense, sparseResults: sparse, topK: 5 });
     expect(fused.map((row) => row.id)).toEqual(['d0', 's0', 'd1', 's1', 'd2']);
-  });
-
-  it('should preserve raw RRF scores without page-max normalization', () => {
-    const retriever = new HybridRetriever({ rrfK: 60 });
-    const fused = retriever.fuse({
-      denseResults: [{ id: 'a', item: { id: 'a' } }],
-      sparseResults: [{ id: 'b', score: 5 }],
-      topK: 10,
-    });
-
-    for (const item of fused) {
-      expect(item.score).toBeGreaterThanOrEqual(0);
-      expect(item.score).toBeLessThanOrEqual(1);
-    }
-    expect(fused[0].score).toBeCloseTo(fused[0].rrfScore, 10);
-    expect(fused[0].score).toBeLessThan(1);
   });
 });

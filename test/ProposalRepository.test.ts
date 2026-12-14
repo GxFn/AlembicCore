@@ -4,7 +4,7 @@
  * 使用 in-memory SQLite + Drizzle 验证 CRUD 操作、去重、状态自动分级、过滤查询等。
  */
 import Database from 'better-sqlite3';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, assert, beforeEach, describe, expect, it } from 'vitest';
 import {
   getDrizzle,
   initDrizzle,
@@ -15,7 +15,6 @@ import {
   type CreateProposalInput,
   ProposalRepository,
   type ProposalStatus,
-  type ProposalType,
 } from '../src/repository/evolution/ProposalRepository.js';
 
 function makeInput(overrides: Partial<CreateProposalInput> = {}): CreateProposalInput {
@@ -47,45 +46,51 @@ describe('ProposalRepository', () => {
     sqlite.close();
   });
 
+  // 创建失败时直接指出夹具错误，避免把错误的 id 当作业务拒绝。
+  function createProposal(input: Partial<CreateProposalInput> = {}) {
+    const proposal = repo.create(makeInput(input));
+    assert.isNotNull(proposal, '独立数据库中的首次创建应成功');
+    return proposal;
+  }
+
   describe('create', () => {
     it('creates a proposal and returns a ProposalRecord', () => {
-      const result = repo.create(makeInput());
-
-      expect(result).not.toBeNull();
-      expect(result?.id).toMatch(/^ep-\d+-[0-9a-f]+$/);
-      expect(result?.type).toBe('update');
-      expect(result?.targetRecipeId).toBe('r-001');
-      expect(result?.confidence).toBe(0.85);
-      expect(result?.source).toBe('host-agent');
-      expect(result?.description).toBe('Test update proposal');
-      expect(result?.relatedRecipeIds).toEqual([]);
-      expect(result?.evidence).toEqual([]);
-      expect(result?.resolvedAt).toBeNull();
-      expect(result?.resolvedBy).toBeNull();
-      expect(result?.resolution).toBeNull();
+      expect(createProposal()).toMatchObject({
+        id: expect.stringMatching(/^ep-\d+-[0-9a-f]+$/),
+        type: 'update',
+        targetRecipeId: 'r-001',
+        confidence: 0.85,
+        source: 'host-agent',
+        description: 'Test update proposal',
+        relatedRecipeIds: [],
+        evidence: [],
+        resolvedAt: null,
+        resolvedBy: null,
+        resolution: null,
+      });
     });
 
     it('returns null when duplicate exists (same target + type pending/observing)', () => {
-      repo.create(makeInput());
+      createProposal();
       const result = repo.create(makeInput());
       expect(result).toBeNull();
     });
 
-    it('auto-resolves to observing when confidence >= threshold (update: 0.7)', () => {
-      const result = repo.create(makeInput({ type: 'update', confidence: 0.8 }));
-      expect(result?.status).toBe('observing');
-    });
-
-    it('auto-resolves to pending when confidence < threshold (update: 0.7)', () => {
-      const result = repo.create(makeInput({ type: 'update', confidence: 0.5 }));
-      expect(result?.status).toBe('pending');
-    });
-
-    it('deprecate auto-observes at any confidence (threshold: 0.0)', () => {
-      const result = repo.create(
-        makeInput({ type: 'deprecate', confidence: 0.1, targetRecipeId: 'r-dep' })
-      );
-      expect(result?.status).toBe('observing');
+    it.each([
+      ['update', 0.5, 'pending', 72],
+      ['update', 0.7, 'observing', 72],
+      ['update', 0.8, 'observing', 72],
+      ['deprecate', 0.1, 'observing', 168],
+      ['deprecate', 0.5, 'observing', 168],
+    ] as const)('%s 置信度 %s 的状态与默认观察期应能从 SQLite 回读', (type, confidence, status, hours) => {
+      const before = Date.now();
+      const created = createProposal({ type, confidence });
+      expect(created).toMatchObject({ type, status });
+      expect(created.proposedAt).toBeGreaterThanOrEqual(before);
+      expect(created.proposedAt).toBeLessThanOrEqual(Date.now());
+      // 两个时间戳来自同一次创建，直接比较差值，避免以测试进程耗时为容差。
+      expect(created.expiresAt - created.proposedAt).toBe(hours * 60 * 60 * 1000);
+      expect(repo.findById(created.id)).toEqual(created);
     });
 
     it('allows explicit status override', () => {
@@ -103,36 +108,6 @@ describe('ProposalRepository', () => {
       const result = repo.create(makeInput({ source: 'ide-agent' }));
       expect(result?.source).toBe('host-agent');
     });
-
-    it('sets type-specific observation windows', () => {
-      const before = Date.now();
-      const result = repo.create(makeInput({ type: 'update', confidence: 0.8 }));
-      // update: 72h
-      expect(result?.expiresAt).toBeGreaterThanOrEqual(before + 72 * 60 * 60 * 1000 - 100);
-      expect(result?.expiresAt).toBeLessThanOrEqual(Date.now() + 72 * 60 * 60 * 1000 + 100);
-    });
-
-    it('stores relatedRecipeIds and evidence', () => {
-      const result = repo.create(
-        makeInput({
-          relatedRecipeIds: ['r-002', 'r-003'],
-          evidence: [{ snapshotAt: 12345, reason: 'test' }],
-        })
-      );
-      expect(result?.relatedRecipeIds).toEqual(['r-002', 'r-003']);
-      expect(result?.evidence).toEqual([{ snapshotAt: 12345, reason: 'test' }]);
-    });
-
-    it('covers all 2 proposal types', () => {
-      const types: ProposalType[] = ['update', 'deprecate'];
-      for (const type of types) {
-        const result = repo.create(
-          makeInput({ type, confidence: 0.5, targetRecipeId: `r-${type}` })
-        );
-        expect(result).not.toBeNull();
-        expect(result?.type).toBe(type);
-      }
-    });
   });
 
   describe('findById', () => {
@@ -141,20 +116,12 @@ describe('ProposalRepository', () => {
       expect(result).toBeNull();
     });
 
-    it('maps DB row to ProposalRecord', () => {
-      const created = repo.create(
-        makeInput({
-          relatedRecipeIds: ['r-002'],
-          evidence: [{ reason: 'test' }],
-        })
-      );
-      expect(created).not.toBeNull();
-
-      const result = repo.findById(created?.id);
-      expect(result).not.toBeNull();
-      expect(result?.id).toBe(created?.id);
-      expect(result?.relatedRecipeIds).toEqual(['r-002']);
-      expect(result?.evidence).toEqual([{ reason: 'test' }]);
+    it('创建与回读保留关联条目顺序和证据字段', () => {
+      const relatedRecipeIds = ['r-002', 'r-003'];
+      const evidence = [{ snapshotAt: 12345, reason: 'test' }, { reason: 'test' }];
+      const created = createProposal({ relatedRecipeIds, evidence });
+      expect(created).toMatchObject({ relatedRecipeIds, evidence });
+      expect(repo.findById(created.id)).toEqual(created);
     });
   });
 
@@ -341,85 +308,53 @@ describe('ProposalRepository', () => {
     });
   });
 
-  describe('startObserving', () => {
-    it('transitions pending → observing', () => {
-      const created = repo.create(makeInput({ confidence: 0.5 })); // pending
-      expect(created?.status).toBe('pending');
-
-      const result = repo.startObserving(created?.id);
-      expect(result).toBe(true);
-
-      const updated = repo.findById(created?.id);
-      expect(updated?.status).toBe('observing');
+  describe('提案状态转换与回读', () => {
+    it('pending 不能直接标记已执行，被拒后仍能开始观察', () => {
+      const created = createProposal({ confidence: 0.5 });
+      expect(created.status).toBe('pending');
+      expect(repo.markExecuted(created.id, 'test')).toBe(false);
+      expect(repo.findById(created.id)).toEqual(created);
+      expect(repo.startObserving(created.id)).toBe(true);
+      expect(repo.findById(created.id)?.status).toBe('observing');
     });
 
-    it('returns false for non-pending proposal', () => {
-      const created = repo.create(makeInput({ confidence: 0.8 })); // auto observing
-      expect(created?.status).toBe('observing');
-
-      const result = repo.startObserving(created?.id);
-      expect(result).toBe(false);
-    });
-
-    it('returns false for nonexistent proposal', () => {
-      const result = repo.startObserving('ep-none');
-      expect(result).toBe(false);
-    });
-  });
-
-  describe('markExecuted', () => {
-    it('updates status to executed', () => {
-      const created = repo.create(makeInput({ confidence: 0.8 })); // observing
-      const result = repo.markExecuted(created?.id, 'FP ok, usage ok');
-      expect(result).toBe(true);
-
-      const updated = repo.findById(created?.id);
-      expect(updated?.status).toBe('executed');
-      expect(updated?.resolution).toBe('FP ok, usage ok');
-      expect(updated?.resolvedBy).toBe('auto');
+    it('自动观察的提案不能重复开始观察，执行后记录结果和解决人', () => {
+      const created = createProposal({ confidence: 0.8 });
+      expect(created.status).toBe('observing');
+      expect(repo.startObserving(created.id)).toBe(false);
+      expect(repo.findById(created.id)).toEqual(created);
+      expect(repo.markExecuted(created.id, 'FP ok, usage ok')).toBe(true);
+      const updated = repo.findById(created.id);
+      expect(updated).toMatchObject({
+        status: 'executed',
+        resolution: 'FP ok, usage ok',
+        resolvedBy: 'auto',
+      });
       expect(updated?.resolvedAt).toBeGreaterThan(0);
     });
 
-    it('returns false when no row updated (wrong status)', () => {
-      const created = repo.create(makeInput({ confidence: 0.5 })); // pending
-      const result = repo.markExecuted(created?.id, 'test');
-      expect(result).toBe(false);
+    it('不存在的提案不能开始观察', () => {
+      expect(repo.startObserving('ep-none')).toBe(false);
     });
-  });
 
-  describe('markRejected', () => {
-    it('updates status to rejected', () => {
-      const created = repo.create(makeInput({ confidence: 0.8 })); // observing
-      const result = repo.markRejected(created?.id, 'FP too high');
-      expect(result).toBe(true);
-
-      const updated = repo.findById(created?.id);
-      expect(updated?.status).toBe('rejected');
-      expect(updated?.resolution).toBe('FP too high');
+    it('观察中的提案拒绝后保留原因', () => {
+      const { id } = createProposal({ confidence: 0.8 });
+      expect(repo.markRejected(id, 'FP too high')).toBe(true);
+      expect(repo.findById(id)).toMatchObject({ status: 'rejected', resolution: 'FP too high' });
     });
-  });
 
-  describe('markExpired', () => {
-    it('updates status to expired', () => {
-      const created = repo.create(makeInput({ confidence: 0.5 })); // pending
-      const result = repo.markExpired(created?.id);
-      expect(result).toBe(true);
-
-      const updated = repo.findById(created?.id);
+    it('待审提案到期后记录解决时间', () => {
+      const { id } = createProposal({ confidence: 0.5 });
+      expect(repo.markExpired(id)).toBe(true);
+      const updated = repo.findById(id);
       expect(updated?.status).toBe('expired');
       expect(updated?.resolvedAt).toBeGreaterThan(0);
     });
-  });
 
-  describe('updateEvidence', () => {
-    it('updates evidence JSON', () => {
-      const created = repo.create(makeInput());
-      expect(created).not.toBeNull();
-      const result = repo.updateEvidence(created?.id ?? '', [{ newSnapshot: true }]);
-      expect(result).toBe(true);
-
-      const updated = repo.findById(created?.id ?? '');
-      expect(updated?.evidence).toEqual([{ newSnapshot: true }]);
+    it('更新证据后保留新的 JSON 内容', () => {
+      const { id } = createProposal();
+      expect(repo.updateEvidence(id, [{ newSnapshot: true }])).toBe(true);
+      expect(repo.findById(id)?.evidence).toEqual([{ newSnapshot: true }]);
     });
   });
 

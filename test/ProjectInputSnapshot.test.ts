@@ -688,41 +688,54 @@ describe('Project input snapshot primitives', () => {
     );
   });
 
-  it.each([
-    1,
-    0,
-    'false',
-    null,
-    {},
-    [],
-  ])('rejects a rehashed snapshot with non-boolean outcome.ok: %j', async (ok) => {
+  it('rejects every non-boolean outcome.ok even after rehashing', async () => {
     const fixture = await createFixture();
     const reader = new RecordingProjectSourceReader(fixture.roots);
     await reader.readFile(fixture.file);
-    const snapshot = await reader.snapshot();
-    // 同时保留有效 blob 与错误码，避免由别的结构守卫偶然拒绝畸形判别字段。
-    Object.assign(snapshot.observations[0].outcome, { ok, code: 'ENOENT' });
-    resignSnapshot(snapshot);
-    expect(() => new ReplayProjectSourceReader(snapshot, fixture.roots)).toThrow(TypeError);
+    const baseline = await reader.snapshot();
+    // 只复用原始读取。每个反例都从有效快照独立复制、重新签名并创建新的回放器。
+    for (const ok of [1, 0, 'false', null, {}, []]) {
+      const snapshot = structuredClone(baseline);
+      Object.assign(snapshot.observations[0].outcome, { ok, code: 'ENOENT' });
+      resignSnapshot(snapshot);
+      expect(
+        () => new ReplayProjectSourceReader(snapshot, fixture.roots),
+        `ok=${JSON.stringify(ok)}`
+      ).toThrow(TypeError);
+    }
   });
 
   it.each([
-    { field: 'id', value: 1, bindingId: '1' },
-    { field: 'id', value: true, bindingId: 'true' },
-    { field: 'id', value: '', bindingId: 'repo' },
-    { field: 'id', value: null, bindingId: 'repo' },
-    { field: 'label', value: 1, bindingId: 'repo' },
-    { field: 'label', value: '', bindingId: 'repo' },
-    { field: 'label', value: null, bindingId: 'repo' },
-  ])('rejects malformed serialized root $field=$value', async ({ field, value, bindingId }) => {
+    [
+      'id',
+      [
+        [1, '1'],
+        [true, 'true'],
+        ['', 'repo'],
+        [null, 'repo'],
+      ],
+    ],
+    [
+      'label',
+      [
+        [1, 'repo'],
+        ['', 'repo'],
+        [null, 'repo'],
+      ],
+    ],
+  ] as const)('rejects malformed serialized root %s even without observations', async (field, cases) => {
     const fixture = await createFixture();
-    const roots = [{ id: bindingId, path: fixture.root }];
-    const reader = new RecordingProjectSourceReader(roots);
-    const snapshot = await reader.snapshot();
-    // 空读取集也必须验证 root 本身，不能借助某条 file observation 间接检查。
-    Object.assign(snapshot.roots[0], { [field]: value });
-    resignSnapshot(snapshot);
-    expect(() => new ReplayProjectSourceReader(snapshot, roots)).toThrow(TypeError);
+    for (const [value, bindingId] of cases) {
+      // 使用可匹配强制转型结果的绑定，避免由查不到根目录误触发拒绝。
+      const roots = [{ id: bindingId, path: fixture.root }];
+      const snapshot = await new RecordingProjectSourceReader(roots).snapshot();
+      Object.assign(snapshot.roots[0], { [field]: value });
+      resignSnapshot(snapshot);
+      expect(
+        () => new ReplayProjectSourceReader(snapshot, roots),
+        `${field}=${JSON.stringify(value)}`
+      ).toThrow(TypeError);
+    }
   });
 
   it('rejects duplicate blob references even when bytes and the recomputed hash agree', async () => {

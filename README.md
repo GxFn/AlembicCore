@@ -115,6 +115,7 @@ Requirements: Node.js >= 26.13.1, npm.
 ```bash
 npm ci
 npm run build:check   # TypeScript no-emit check
+npm run test:focus    # local tests for the current changes
 npm run test          # full Vitest suite
 npm run build         # emit dist/
 npm run check         # full gate chain (see below)
@@ -130,6 +131,26 @@ Consumption:
   `file:vendor/AlembicCore` with source metadata.
 
 ## Quality gates
+
+### Local test selection
+
+```bash
+npm run test:focus -- --list                                 # preview selected files
+npm run test:focus                                           # changes since HEAD plus untracked files
+npm run test:focus -- src/service/sustain/ProposalExecutor.ts # use only the supplied paths as inputs
+```
+
+The selector follows literal file references in `src/` and `test/` back to their consumers,
+including type imports, re-exports and test helpers. It always runs the four Core boundary
+suites. A clean tree or changes limited to the READMEs and Markdown in `docs/` run just those
+four. Top-level package facades, database migrations, test setup, configuration, deleted
+files and inputs with no matching tests trigger the full Vitest suite.
+
+Only focused runs enable Vitest's experimental module transform cache. Tests run on every invocation.
+This command does not build `dist/` and cannot infer every computed path or runtime injection.
+Use `npm run check` for built artifacts, cross-layer changes and before merging.
+
+### Full verification
 
 `npm run check` runs the blocking gate chain:
 

@@ -1,6 +1,4 @@
-/**
- * 六态 Lifecycle 单元测试
- */
+/** 六态 Lifecycle 的状态值、转移矩阵和消费范围。 */
 import { describe, expect, it } from 'vitest';
 import Lifecycle, {
   CANDIDATE_STATES,
@@ -16,141 +14,73 @@ import Lifecycle, {
 } from '../src/domain/knowledge/Lifecycle.js';
 
 describe('Lifecycle — 六态状态机', () => {
-  it('should define 6 states', () => {
-    expect(Object.values(Lifecycle)).toHaveLength(6);
-    expect(Lifecycle.PENDING).toBe('pending');
-    expect(Lifecycle.STAGING).toBe('staging');
-    expect(Lifecycle.ACTIVE).toBe('active');
-    expect(Lifecycle.EVOLVING).toBe('evolving');
-    expect(Lifecycle.DECAYING).toBe('decaying');
-    expect(Lifecycle.DEPRECATED).toBe('deprecated');
+  const states = Object.values(Lifecycle);
+
+  it('保留持久化使用的六个状态值', () => {
+    expect(Lifecycle).toEqual({
+      PENDING: 'pending',
+      STAGING: 'staging',
+      ACTIVE: 'active',
+      EVOLVING: 'evolving',
+      DECAYING: 'decaying',
+      DEPRECATED: 'deprecated',
+    });
   });
 
-  it('should validate all 6 states', () => {
-    for (const state of Object.values(Lifecycle)) {
-      expect(isValidLifecycle(state)).toBe(true);
+  it('已知状态原样保留，未知状态不合法且归一到 pending', () => {
+    for (const state of states) {
+      expect(isValidLifecycle(state), state).toBe(true);
+      expect(normalizeLifecycle(state), state).toBe(state);
     }
-    expect(isValidLifecycle('unknown')).toBe(false);
-  });
-
-  it('should normalize unknown states to pending', () => {
-    expect(normalizeLifecycle('staging')).toBe('staging');
-    expect(normalizeLifecycle('evolving')).toBe('evolving');
-    expect(normalizeLifecycle('decaying')).toBe('decaying');
-    expect(normalizeLifecycle('invalid')).toBe('pending');
-    expect(normalizeLifecycle('')).toBe('pending');
-    expect(normalizeLifecycle('draft')).toBe('pending');
-  });
-
-  describe('transition table', () => {
-    const validTransitions = [
-      ['pending', 'staging'],
-      ['pending', 'active'],
-      ['pending', 'deprecated'],
-      ['staging', 'active'],
-      ['staging', 'pending'],
-      ['active', 'evolving'],
-      ['active', 'decaying'],
-      ['active', 'deprecated'],
-      ['evolving', 'active'],
-      ['evolving', 'staging'],
-      ['evolving', 'decaying'],
-      ['decaying', 'active'],
-      ['decaying', 'deprecated'],
-      ['deprecated', 'pending'],
-    ];
-
-    for (const [from, to] of validTransitions) {
-      it(`${from} → ${to} should be valid`, () => {
-        expect(isValidTransition(from, to)).toBe(true);
-      });
-    }
-
-    const invalidTransitions = [
-      ['pending', 'evolving'],
-      ['pending', 'decaying'],
-      ['staging', 'deprecated'],
-      ['staging', 'evolving'],
-      ['active', 'staging'],
-      ['active', 'pending'],
-      ['evolving', 'deprecated'],
-      ['evolving', 'pending'],
-      ['decaying', 'evolving'],
-      ['decaying', 'pending'],
-      ['deprecated', 'active'],
-      ['deprecated', 'staging'],
-    ];
-
-    for (const [from, to] of invalidTransitions) {
-      it(`${from} → ${to} should be invalid`, () => {
-        expect(isValidTransition(from, to)).toBe(false);
-      });
+    for (const unknown of ['unknown', 'invalid', '', 'draft']) {
+      expect(isValidLifecycle(unknown), unknown).toBe(false);
+      expect(normalizeLifecycle(unknown), unknown).toBe('pending');
     }
   });
 
-  it('rejects self-transitions for every lifecycle state', () => {
-    for (const state of Object.values(Lifecycle)) {
-      expect(isValidTransition(state, state)).toBe(false);
+  // 期望值独立于实现的转移表。逐行枚举六个终点，包含自环和所有禁止路径。
+  it.each([
+    ['pending', ['staging', 'active', 'deprecated']],
+    ['staging', ['active', 'pending']],
+    ['active', ['evolving', 'decaying', 'deprecated']],
+    ['evolving', ['active', 'staging', 'decaying']],
+    ['decaying', ['active', 'deprecated']],
+    ['deprecated', ['pending']],
+  ] as const)('从 %s 只能转移到约定的目标状态', (from, allowed) => {
+    for (const to of states) {
+      expect(isValidTransition(from, to), `${from} → ${to}`).toBe(allowed.some((s) => s === to));
     }
   });
 
   it.each([
-    ['code-standard', 'rule'],
-    ['code-style', 'rule'],
-    ['best-practice', 'rule'],
-    ['boundary-constraint', 'rule'],
-    ['code-pattern', 'pattern'],
-    ['architecture', 'pattern'],
-    ['solution', 'pattern'],
-    ['anti-pattern', 'pattern'],
-    ['code-relation', 'fact'],
-    ['inheritance', 'fact'],
-    ['call-chain', 'fact'],
-    ['data-flow', 'fact'],
-    ['module-dependency', 'fact'],
-    ['dev-document', 'fact'],
-    ['unknown-type', 'pattern'],
-  ])('infers %s as %s', (knowledgeType, kind) => {
-    expect(inferKind(knowledgeType)).toBe(kind);
+    ['rule', ['code-standard', 'code-style', 'best-practice', 'boundary-constraint']],
+    ['pattern', ['code-pattern', 'architecture', 'solution', 'anti-pattern', 'unknown-type']],
+    [
+      'fact',
+      [
+        'code-relation',
+        'inheritance',
+        'call-chain',
+        'data-flow',
+        'event-and-data-flow',
+        'module-dependency',
+        'dev-document',
+      ],
+    ],
+  ] as const)('inferKind 将对应知识类型归为 %s', (kind, types) => {
+    for (const type of types) {
+      expect(inferKind(type), type).toBe(kind);
+    }
   });
 
-  it('CANDIDATE_STATES includes pending and staging', () => {
-    expect(CANDIDATE_STATES).toContain('pending');
-    expect(CANDIDATE_STATES).toContain('staging');
-    expect(CANDIDATE_STATES).toHaveLength(2);
-  });
-
-  it('CONSUMABLE_STATES includes staging, active, evolving', () => {
-    expect(CONSUMABLE_STATES).toContain('staging');
-    expect(CONSUMABLE_STATES).toContain('active');
-    expect(CONSUMABLE_STATES).toContain('evolving');
-    expect(CONSUMABLE_STATES).toHaveLength(3);
-  });
-
-  it('DEGRADED_STATES includes only decaying', () => {
-    expect(DEGRADED_STATES).toContain('decaying');
-    expect(DEGRADED_STATES).toHaveLength(1);
-  });
-
-  it('isCandidate returns true for pending and staging', () => {
-    expect(isCandidate('pending')).toBe(true);
-    expect(isCandidate('staging')).toBe(true);
-    expect(isCandidate('active')).toBe(false);
-    expect(isCandidate('deprecated')).toBe(false);
-  });
-
-  it('isConsumable returns true for staging, active, evolving', () => {
-    expect(isConsumable('staging')).toBe(true);
-    expect(isConsumable('active')).toBe(true);
-    expect(isConsumable('evolving')).toBe(true);
-    expect(isConsumable('pending')).toBe(false);
-    expect(isConsumable('decaying')).toBe(false);
-    expect(isConsumable('deprecated')).toBe(false);
-  });
-
-  it('isDegraded returns true only for decaying', () => {
-    expect(isDegraded('decaying')).toBe(true);
-    expect(isDegraded('active')).toBe(false);
-    expect(isDegraded('deprecated')).toBe(false);
+  it.each([
+    ['候选', CANDIDATE_STATES, isCandidate, ['pending', 'staging']],
+    ['可消费', CONSUMABLE_STATES, isConsumable, ['staging', 'active', 'evolving']],
+    ['降级', DEGRADED_STATES, isDegraded, ['decaying']],
+  ] as const)('%s范围的公开列表与判定函数都符合约定', (_role, list, matches, expected) => {
+    expect([...list].sort()).toEqual([...expected].sort());
+    for (const state of states) {
+      expect(matches(state), state).toBe(expected.some((s) => s === state));
+    }
   });
 });
