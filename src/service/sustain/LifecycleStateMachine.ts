@@ -20,6 +20,7 @@
  */
 
 import { randomUUID } from 'node:crypto';
+import type { KnowledgeEntry } from '../../domain/knowledge/KnowledgeEntry.js';
 import { isValidTransition } from '../../domain/knowledge/Lifecycle.js';
 import Logger from '../../infrastructure/logging/Logger.js';
 import type { SignalBus } from '../../infrastructure/signal/SignalBus.js';
@@ -27,6 +28,8 @@ import type { LifecycleEventRepository } from '../../repository/evolution/Lifecy
 import type { ProposalRepository } from '../../repository/evolution/ProposalRepository.js';
 import type { KnowledgeFileStore } from '../../repository/knowledge/KnowledgeFileStore.js';
 import type KnowledgeRepositoryImpl from '../../repository/knowledge/KnowledgeRepositoryImpl.js';
+import { ConflictError } from '../../shared/errors/index.js';
+import { unixNow } from '../../shared/utils/common.js';
 import type {
   LifecycleHealthSummary,
   TimeoutCheckResult,
@@ -67,7 +70,7 @@ const STUCK_THRESHOLD_MS = {
 } as const;
 
 /** 进入状态时写入 stats 的元数据键 */
-const ENTRY_META_KEYS: Record<string, string> = {
+const ENTRY_META_KEYS: Partial<Record<string, keyof KnowledgeEntry['stats']>> = {
   staging: 'stagingEnteredAt',
   evolving: 'evolvingStartedAt',
   decaying: 'decayStartedAt',
@@ -107,6 +110,21 @@ export class LifecycleStateMachine {
 
   /* ═══════════════════ Core Transition ═══════════════════ */
 
+  /** 验证通过只刷新观察时间，不产生虚假的状态迁移事件。 */
+  async recordVerification(current: KnowledgeEntry): Promise<void> {
+    if (!this.#fileStore) {
+      throw new Error('Cannot confirm recipe verification without a knowledge file store');
+    }
+    await persistKnowledgeUpdate(
+      this.#knowledgeRepo,
+      this.#fileStore,
+      current.id,
+      { stats: { ...current.stats.toJSON(), lastVerifiedAt: Date.now() } },
+      'recipe-verification',
+      current
+    );
+  }
+
   /**
    * 执行状态转移 — THE ONLY WAY
    *
@@ -137,6 +155,39 @@ export class LifecycleStateMachine {
     }
 
     const fromState = current.lifecycle;
+    const grace = trigger === 'grace-period-expire';
+    // 扫描时的资格可能已失效。使用本次读到的状态重新判定，写入时再校验完整快照。
+    if (
+      grace &&
+      (targetState !== 'active' ||
+        fromState !== 'staging' ||
+        !current.autoApprovable ||
+        !current.stagingDeadline ||
+        current.stagingDeadline > Date.now() ||
+        current.stats.stagingReview?.outcome === 'fail')
+    ) {
+      return {
+        success: false,
+        fromState,
+        toState: targetState,
+        error: 'Staging entry is no longer eligible for automatic publication',
+      };
+    }
+
+    if (trigger === 'timeout-recovery') {
+      const state = fromState as keyof typeof TIMEOUT_TARGET;
+      if (
+        TIMEOUT_TARGET[state] !== targetState ||
+        this.#stateAge(current, Date.now()) <= TIMEOUT_MS[state]
+      ) {
+        return {
+          success: false,
+          fromState,
+          toState: targetState,
+          error: 'Recipe is no longer due for timeout recovery',
+        };
+      }
+    }
 
     // 2. Guard 检查
     if (!isValidTransition(fromState, targetState)) {
@@ -199,13 +250,32 @@ export class LifecycleStateMachine {
     if (targetState === 'deprecated') {
       stats.deprecatedAt = now;
     }
-    await persistKnowledgeUpdate(
-      this.#knowledgeRepo,
-      this.#fileStore,
-      recipeId,
-      { lifecycle: targetState, stats },
-      'lifecycle-transition'
-    );
+    try {
+      await persistKnowledgeUpdate(
+        this.#knowledgeRepo,
+        this.#fileStore,
+        recipeId,
+        {
+          lifecycle: targetState,
+          stats,
+          ...(grace ? { publishedAt: unixNow(), publishedBy: opId, stagingDeadline: null } : {}),
+          ...(fromState === 'staging' && targetState === 'pending'
+            ? { autoApprovable: false, stagingDeadline: null }
+            : {}),
+        },
+        'lifecycle-transition',
+        current
+      );
+    } catch (error: unknown) {
+      if (!(error instanceof ConflictError)) {
+        throw error;
+      }
+      this.#logger.warn('Lifecycle transition skipped after concurrent update', {
+        recipeId,
+        trigger,
+      });
+      return { success: false, fromState, toState: targetState, error: error.message };
+    }
 
     // 6. 记录 TransitionEvent
     const event = this.#recordEvent({
@@ -235,58 +305,46 @@ export class LifecycleStateMachine {
     const result: TimeoutCheckResult = { timedOut: [], checked: 0 };
     const now = Date.now();
 
-    // P2 有界化（2026-06-26，daemon-less 自动化补全）：可选 cap 用「跨 timeout 状态共享 remaining 预算」。
-    // - cap===undefined：remaining 保持 undefined → 每 state 透传 undefined limit = 现行无界全表（字节一致契约）。
-    // - cap 为数值：remaining=cap，按 TIMEOUT_MS 顺序每个 state 以 findAllByLifecycles([state], remaining)
-    //   最旧优先(P1 createdAt 升序)+LIMIT 查询，处理后按"本 state 实际扫描(返回)行数"递减 remaining，
-    //   remaining<=0 即停后续 state → 单 tick 扫描行数 + 迁移数 ≤ cap、最旧/最积压优先、跨多次 tick 排空。
-    // staging 仍因不在 TIMEOUT_TARGET 而被跳过（与 checkAndPromote 不相交，务必保持）；迁移仍全部经 transition()。
-    let remaining = cap;
-
-    for (const [state, timeoutMs] of Object.entries(TIMEOUT_MS)) {
-      if (!(state in TIMEOUT_TARGET)) {
-        continue; // staging 等无目标态的中间态：天然不被 checkTimeouts 触碰
-      }
-
-      // cap 模式下预算耗尽：停止后续 state，不再发起查询（避免无谓扫描）
-      if (remaining !== undefined && remaining <= 0) {
-        break;
-      }
-
-      const targetState = TIMEOUT_TARGET[state as keyof typeof TIMEOUT_TARGET];
-      // cap 模式把剩余预算作为 limit 透传（P1 最旧优先 + LIMIT）；无 cap 透传 undefined = 无界全表
-      const entries = await this.#knowledgeRepo.findAllByLifecycles([state], remaining);
-
+    // 只有已超时的状态参与有界查询，三态共享一页。无上限的诊断仍统计未超时的记录。
+    const states = Object.keys(TIMEOUT_TARGET) as (keyof typeof TIMEOUT_TARGET)[];
+    const candidates =
+      cap === undefined
+        ? undefined
+        : this.#knowledgeRepo.findTimedOutForSweep(
+            states.map((state) => ({
+              state,
+              clock: ENTRY_META_KEYS[state],
+              before: now - TIMEOUT_MS[state],
+            })),
+            cap
+          );
+    for (const state of states) {
+      const entries = candidates
+        ? candidates.filter((entry) => entry.lifecycle === state)
+        : await this.#knowledgeRepo.findAllByLifecycles([state], undefined);
       result.checked += entries.length;
-      // 共享预算按本 state 实际扫描行数递减，保证跨状态扫描总行数 ≤ cap
-      if (remaining !== undefined) {
-        remaining -= entries.length;
-      }
-
       for (const entry of entries) {
-        const stats = (entry.stats ?? {}) as unknown as Record<string, unknown>;
-        const entryKey = ENTRY_META_KEYS[state];
-        const enteredAt = (entryKey ? stats[entryKey] : null) as number | null;
+        const stateAge = this.#stateAge(entry, now);
+        if (stateAge <= TIMEOUT_MS[state]) {
+          continue;
+        }
+        const targetState = TIMEOUT_TARGET[state];
+        const transitionResult = await this.transition({
+          recipeId: entry.id,
+          targetState,
+          trigger: 'timeout-recovery',
+          evidence: {
+            reason: `${state} timeout after ${Math.round(stateAge / (24 * 60 * 60 * 1000))}d`,
+          },
+        });
 
-        const stateAge = enteredAt ? now - enteredAt : this.#getRecipeAge(entry, now);
-        if (stateAge > timeoutMs) {
-          const transitionResult = await this.transition({
+        if (transitionResult.success) {
+          result.timedOut.push({
             recipeId: entry.id,
-            targetState,
-            trigger: 'timeout-recovery',
-            evidence: {
-              reason: `${state} timeout after ${Math.round(stateAge / (24 * 60 * 60 * 1000))}d`,
-            },
+            fromState: state,
+            toState: targetState,
+            age: stateAge,
           });
-
-          if (transitionResult.success) {
-            result.timedOut.push({
-              recipeId: entry.id,
-              fromState: state,
-              toState: targetState,
-              age: stateAge,
-            });
-          }
         }
       }
     }
@@ -480,6 +538,14 @@ export class LifecycleStateMachine {
         contentPatchRate: 0,
       };
     }
+  }
+
+  #stateAge(entry: KnowledgeEntry, now: number): number {
+    const key = ENTRY_META_KEYS[entry.lifecycle];
+    const entered = key && entry.stats?.[key];
+    return typeof entered === 'number' && entered > 0
+      ? now - entered
+      : this.#getRecipeAge(entry, now);
   }
 
   #getRecipeAge(entry: { id: string; updatedAt: number }, now: number): number {

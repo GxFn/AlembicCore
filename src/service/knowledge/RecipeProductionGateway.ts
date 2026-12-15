@@ -344,6 +344,7 @@ export interface ProducerContext {
 
 export interface PublishContext {
   userId: string;
+  autoApprovableOnly?: boolean;
 }
 
 export interface RecipeProductionRecord {
@@ -431,7 +432,7 @@ interface GatewayKnowledgeService {
   ): Promise<GatewaySavedRecipe | null>;
   updateQuality(id: string, context: { userId: string }): Promise<unknown>;
   evaluateRetrievalReadiness?(id: string): Promise<RetrievalReadinessReport>;
-  publish?(id: string, context: { userId: string }): Promise<RecipeProductionRecord | null>;
+  publish?(id: string, context: PublishContext): Promise<RecipeProductionRecord | null>;
 }
 
 interface GatewayConsolidationAdvice {

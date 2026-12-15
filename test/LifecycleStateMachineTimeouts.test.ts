@@ -4,7 +4,7 @@
  * 覆盖：
  *  - 无 cap：evolving>7d→active、pending/decaying>30d→deprecated、staging 不被触碰、迁移记 transition 事件。
  *  - cap：单 tick 扫描+迁移 ≤cap（无全表 .all()）、多 tick 按最旧优先排空、预算跨 timeout 状态共享。
- *  - spy seam：cap 模式把剩余预算作为 limit 透传给查询，无 cap 透传 undefined，staging 从不被查询。
+ *  - spy seam：cap 模式跨状态查询到期项，无 cap 透传 undefined，staging 从不被查询。
  *  - 无 cap 仍无界。
  *
  * 时间兼容：真实仓储默认持久化 Unix 秒；旧导入仍可能是毫秒。
@@ -215,7 +215,7 @@ describe('LifecycleStateMachine.checkTimeouts cap bounding (P2)', () => {
     const p1 = await createEntry('p-1', 'pending', 31, 30);
     const p2 = await createEntry('p-2', 'pending', 31, 40);
 
-    // 顺序：evolving 先取 ≤3（2 条全取，remaining 3-2=1）→ pending 取最旧 1 条 → remaining 0
+    // 三态共享最旧的三条记录，包含两条 evolving 和一条 pending。
     const t = await lifecycle.checkTimeouts(3);
 
     expect(t.checked).toBe(3);
@@ -227,12 +227,19 @@ describe('LifecycleStateMachine.checkTimeouts cap bounding (P2)', () => {
     expect((await knowledgeRepo.findById(p2.id))?.lifecycle).toBe('pending');
   });
 
-  it('spy seam：cap 模式把剩余预算作为 limit 透传，无 cap 透传 undefined，staging 从不被查询', async () => {
+  it('spy seam：cap 模式只取超时项，无 cap 透传 undefined，staging 从不被查询', async () => {
     const spy = vi.spyOn(knowledgeRepo, 'findAllByLifecycles');
 
+    const due = vi.spyOn(knowledgeRepo, 'findTimedOutForSweep');
     await lifecycle.checkTimeouts(3);
-    // TIMEOUT_MS 顺序首个 TIMEOUT_TARGET 状态是 evolving；capped 模式传数值预算
-    expect(spy).toHaveBeenCalledWith(['evolving'], 3);
+    expect(spy).not.toHaveBeenCalled();
+    expect(due).toHaveBeenCalledWith(expect.any(Array), 3);
+    expect(due.mock.calls[0][0].map((rule) => rule.state)).toEqual([
+      'evolving',
+      'decaying',
+      'pending',
+    ]);
+    due.mockRestore();
     // staging 不在 TIMEOUT_TARGET → 从不发起查询（与 checkAndPromote 不相交）
     expect(spy.mock.calls.some((c) => Array.isArray(c[0]) && c[0][0] === 'staging')).toBe(false);
 
@@ -244,6 +251,36 @@ describe('LifecycleStateMachine.checkTimeouts cap bounding (P2)', () => {
     expect(spy.mock.calls.some((c) => Array.isArray(c[0]) && c[0][0] === 'staging')).toBe(false);
 
     spy.mockRestore();
+  });
+
+  it('does not spend the shared budget on fresh evolving entries or a refreshed state clock', async () => {
+    for (let i = 0; i < 50; i++) {
+      await createEntry(`young${i}`, 'evolving', 1, 1);
+    }
+    const refreshed = await createEntry('refreshed', 'evolving', 40, 2);
+    knowledgeRepo.db
+      .prepare(
+        "UPDATE knowledge_entries SET stats = json_object('evolvingStartedAt', ?) WHERE id = ?"
+      )
+      .run(Date.now(), refreshed.id);
+    const due = await createEntry('due', 'pending', 40, 3);
+    const result = await lifecycle.checkTimeouts(50);
+    expect(result.checked).toBe(1);
+    expect(result.timedOut.map((e) => e.recipeId)).toEqual([due.id]);
+    expect((await knowledgeRepo.findById(refreshed.id))?.lifecycle).toBe('evolving');
+  });
+
+  it('rotates past a blocked activation without starving timed out pending entries', async () => {
+    await createEntry('blocked', 'evolving', 8, 10);
+    const due = await createEntry('due', 'pending', 31, 20);
+    const machine = new LifecycleStateMachine(
+      knowledgeRepo,
+      eventRepo,
+      new SignalBus(),
+      new ProposalRepository(connection.getDrizzle())
+    );
+    expect((await machine.checkTimeouts(1)).timedOut).toEqual([]);
+    expect((await machine.checkTimeouts(1)).timedOut.map((e) => e.recipeId)).toEqual([due.id]);
   });
 
   it('无 cap 仍无界：一次处理全部到期项', async () => {

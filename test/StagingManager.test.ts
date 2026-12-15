@@ -13,6 +13,7 @@ import { KnowledgeRepositoryImpl } from '../src/repository/knowledge/KnowledgeRe
 import { LifecycleStateMachine } from '../src/service/sustain/LifecycleStateMachine.js';
 import { StagingManager } from '../src/service/sustain/StagingManager.js';
 import pathGuard from '../src/shared/PathGuard.js';
+import type { TransitionRequest } from '../src/types/evolution.js';
 
 describe('StagingManager lifecycle promotion', () => {
   let tmpDir: string;
@@ -231,8 +232,11 @@ describe('StagingManager lifecycle promotion', () => {
   it('(d-seam) checkAndPromote 把 cap 作为 limit 透传给仓储查询（capped 路径不做全表读取）', async () => {
     const spy = vi.spyOn(knowledgeRepo, 'findAllByLifecycles');
 
+    const sweep = vi.spyOn(knowledgeRepo, 'findStagingForSweep');
     await stagingManager.checkAndPromote(3);
-    expect(spy).toHaveBeenLastCalledWith(['staging'], 3);
+    expect(spy).not.toHaveBeenCalled();
+    expect(sweep).toHaveBeenCalledWith(expect.any(Number), 3);
+    sweep.mockRestore();
 
     await stagingManager.checkAndPromote();
     expect(spy).toHaveBeenLastCalledWith(['staging'], undefined);
@@ -256,6 +260,38 @@ describe('StagingManager lifecycle promotion', () => {
     // 不传 limit → 无界，返回全部 5 条
     const all = await knowledgeRepo.findAllByLifecycles(['staging']);
     expect(all).toHaveLength(5);
+  });
+
+  it('selects pending reviews and due entries before applying the 50 item cap', async () => {
+    const deadline = Date.now() + 60_000;
+    for (let i = 0; i < 50; i++) {
+      const entry = await createStagingRecipe(`waiting-${i}`, deadline, i % 2 === 0, 1);
+      await stagingManager.recordReview(entry.id, { outcome: 'pass' });
+    }
+    const due = await createStagingRecipe('due-51', Date.now() - 10, true, 10);
+    for (const limit of [49, 50, 51, undefined]) {
+      expect((await stagingManager.listReviewQueue(limit)).map((e) => e.id)).toEqual([due.id]);
+    }
+    const result = await stagingManager.checkAndPromote(50);
+    expect(result.promoted.map((e) => e.id)).toEqual([due.id]);
+    expect(result.waiting).toHaveLength(49);
+  });
+
+  it('rotates past a rejected head with the same creation time and keeps a stable review order', async () => {
+    const deadline = Date.now() - 1000;
+    const first = await createStagingRecipe('same-a', deadline, true, 1);
+    const second = await createStagingRecipe('same-b', deadline, true, 1);
+    const ids = [first.id, second.id].sort();
+    const transition = vi.fn(async (_request: TransitionRequest) => ({
+      success: false,
+      fromState: 'staging',
+      toState: 'active',
+    }));
+    const blocked = new StagingManager(knowledgeRepo, { lifecycle: { transition } });
+    await blocked.checkAndPromote(1);
+    await blocked.checkAndPromote(1);
+    expect(transition.mock.calls.map(([request]) => request.recipeId)).toEqual(ids);
+    expect((await blocked.listReviewQueue(1))[0].id).toBe(ids[0]);
   });
 
   async function createStagingRecipe(

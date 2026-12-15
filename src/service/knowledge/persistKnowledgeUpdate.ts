@@ -11,14 +11,16 @@ import type { KnowledgeServiceRepository } from './KnowledgeServiceDependencies.
  * 不公开生命周期绕过接口，也不把异步 repository.update 伪装成同步 SQLite 事务。
  */
 export async function persistKnowledgeUpdate(
-  repository: Pick<KnowledgeServiceRepository, 'findById' | 'update'>,
+  repository: Pick<KnowledgeServiceRepository, 'findById' | 'update' | 'updateIfCurrent'>,
   fileStore: KnowledgeFileStore | null,
   entryId: string,
   updates: Record<string, unknown>,
-  operation: string
+  operation: string,
+  expected?: KnowledgeEntry
 ): Promise<void> {
   const logger = Logger.getInstance();
-  if (!fileStore) {
+  const checked = repository.updateIfCurrent?.bind(repository);
+  if (!fileStore && !checked) {
     // 保留旧独立使用方的构造/DB-only 行为；两个正式宿主均显式注入 fileStore。
     logger.warn('Knowledge mutation uses legacy DB-only persistence: fileStore not configured', {
       entryId,
@@ -29,7 +31,7 @@ export async function persistKnowledgeUpdate(
     return;
   }
 
-  const current = await repository.findById(entryId);
+  const current = expected ?? (await repository.findById(entryId));
   if (!current) {
     throw new NotFoundError(`Knowledge entry not found: ${entryId}`);
   }
@@ -44,6 +46,7 @@ export async function persistKnowledgeUpdate(
     entry: prospective,
     fileStore,
     operation,
+    commitIfCurrent: checked && ((write) => checked(current.toJSON(), prospective, write)),
     commit: () => repository.update(entryId, prospective),
   });
 }

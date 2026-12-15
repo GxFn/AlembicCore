@@ -12,11 +12,12 @@
  *   0.85-0.89 → 72h
  */
 
+import type { KnowledgeEntry } from '../../domain/knowledge/KnowledgeEntry.js';
 import Logger from '../../infrastructure/logging/Logger.js';
 import type { SignalBus } from '../../infrastructure/signal/SignalBus.js';
 import type { KnowledgeFileStore } from '../../repository/knowledge/KnowledgeFileStore.js';
 import type KnowledgeRepositoryImpl from '../../repository/knowledge/KnowledgeRepositoryImpl.js';
-import { unixNow } from '../../shared/utils/common.js';
+import { ConflictError } from '../../shared/errors/index.js';
 import type { TransitionRequest, TransitionResult } from '../../types/evolution.js';
 import { persistKnowledgeUpdate } from '../knowledge/persistKnowledgeUpdate.js';
 
@@ -107,7 +108,8 @@ export class StagingManager {
         lifecycle: 'staging',
         stagingDeadline: deadline,
       },
-      'staging-enter'
+      'staging-enter',
+      entry
     );
 
     if (this.#signalBus) {
@@ -131,23 +133,21 @@ export class StagingManager {
   /**
    * 检查所有 staging 条目，执行自动发布或回滚
    *
-   * P1 有界化（2026-06-26，daemon-less 自动化补全）：新增可选 per-call `cap`。
-   * - `cap===undefined`：无界（透传 undefined，查询保持今日全表读取，行为字节不变）。
-   * - `cap` 为数值：把 cap 作为 limit 透传给查询，按 createdAt「最旧优先」取 ≤cap 条 staging，
-   *   故晋级数 ≤cap；跨多次 tick(sweep) 排空积压且不饿死。
-   * cap 默认值不在 Core 设——由 Plugin sweep(P1-Plugin) 决定；Core 仅在 cap 给定时执行有界读取。
+   * 无上限时保留完整等待列表。有上限时优先到期可处理项，余量用于等待提示。
    */
   async checkAndPromote(cap?: number): Promise<StagingCheckResult> {
     const now = Date.now();
     const result: StagingCheckResult = { promoted: [], rolledBack: [], waiting: [] };
 
-    // 透传 cap 给仓储查询：undefined → 无界；数值 → 最旧优先 + LIMIT，capped 路径不做全表 .all()。
-    const entries = await this.#knowledgeRepo.findAllByLifecycles(['staging'], cap);
+    const entries =
+      cap === undefined
+        ? await this.#knowledgeRepo.findAllByLifecycles(['staging'], cap)
+        : this.#knowledgeRepo.findStagingForSweep(now, cap);
 
     for (const e of entries) {
       const deadline = e.stagingDeadline || 0;
 
-      const reviewOutcomeRaw = this.#knowledgeRepo.getStagingReviewSync(e.id)?.outcome;
+      const reviewOutcomeRaw = e.stats.stagingReview?.outcome;
       const entry: StagingEntry = {
         id: e.id,
         title: e.title,
@@ -175,24 +175,31 @@ export class StagingManager {
 
       // 复核期晋级门（2026-07-06）：复核结论 fail 的到期条目回滚 pending 而非晋级；
       // pass/缺失走现状（向后兼容——复核缺席不阻断既有 grace 晋级语义）。
-      if (entry.reviewOutcome === 'fail') {
-        const review = this.#knowledgeRepo.getStagingReviewSync(e.id);
-        const rolled = await this.rollback(
-          e.id,
-          `staging review failed${review?.notes ? `: ${review.notes}` : ''}`
-        );
-        if (rolled) {
-          result.rolledBack.push(entry);
-          continue;
-        }
+      if (entry.reviewOutcome !== 'fail' && (await this.#promote(entry))) {
+        result.promoted.push(entry);
+        continue;
       }
 
-      const promoted = await this.#promote(entry);
-      if (promoted) {
-        result.promoted.push(entry);
-      } else {
-        result.waiting.push(entry);
+      // 复核可能在扫描后抢先提交。回滚也必须绑定同一份结论，失败时绝不转去尝试晋级。
+      const current = await this.#knowledgeRepo.findById(e.id);
+      if (!current || current.lifecycle !== 'staging') {
+        continue;
       }
+      const review = current.stats.stagingReview;
+      if (
+        review?.outcome === 'fail' &&
+        current.autoApprovable &&
+        current.stagingDeadline &&
+        current.stagingDeadline <= now &&
+        (await this.#rollback(
+          current,
+          `staging review failed${review.notes ? `: ${review.notes}` : ''}`
+        ))
+      ) {
+        result.rolledBack.push({ ...entry, reviewOutcome: 'fail' });
+        continue;
+      }
+      result.waiting.push(entry);
     }
 
     if (result.promoted.length > 0) {
@@ -219,23 +226,32 @@ export class StagingManager {
       );
       return false;
     }
-    await persistKnowledgeUpdate(
-      this.#knowledgeRepo,
-      this.#fileStore,
-      entryId,
-      {
-        stats: {
-          ...entry.stats.toJSON(),
-          stagingReview: {
-            outcome: review.outcome,
-            ...(review.reviewer ? { reviewer: review.reviewer } : {}),
-            ...(review.notes ? { notes: review.notes.slice(0, 500) } : {}),
-            reviewedAt: Date.now(),
+    try {
+      await persistKnowledgeUpdate(
+        this.#knowledgeRepo,
+        this.#fileStore,
+        entryId,
+        {
+          stats: {
+            ...entry.stats.toJSON(),
+            stagingReview: {
+              outcome: review.outcome,
+              ...(review.reviewer ? { reviewer: review.reviewer } : {}),
+              ...(review.notes ? { notes: review.notes.slice(0, 500) } : {}),
+              reviewedAt: Date.now(),
+            },
           },
         },
-      },
-      'staging-review'
-    );
+        'staging-review',
+        entry
+      );
+    } catch (error: unknown) {
+      if (!(error instanceof ConflictError)) {
+        throw error;
+      }
+      this.#logger.warn('Staging review skipped after concurrent update', { entryId });
+      return false;
+    }
     if (this.#signalBus) {
       this.#signalBus.send('lifecycle', 'StagingManager.recordReview', 0.8, {
         target: entryId,
@@ -256,17 +272,12 @@ export class StagingManager {
    * dontClause/coreCode 断言是否与真实源码一致，再经 recordReview（manage 'review' / HTTP）写回结论。
    * 系统只做「确定性标记」（列队列 + 记录结论），「概率性消解」（判断断言真伪）交给宿主 LLM。
    *
-   * @param limit 可选上界；透传 findAllByLifecycles（最旧优先），不传=无界。
+   * @param limit 按截止时间取待复核项，不传时返回全部。
    */
   async listReviewQueue(limit?: number): Promise<StagingReviewQueueItem[]> {
-    const entries = await this.#knowledgeRepo.findAllByLifecycles(['staging'], limit);
+    const entries = this.#knowledgeRepo.findPendingReviews(limit);
     const queue: StagingReviewQueueItem[] = [];
     for (const e of entries) {
-      // 已有 pass/fail 结论的不再列入待复核队列（与 checkAndPromote 三态门口径一致）。
-      const outcome = this.#knowledgeRepo.getStagingReviewSync(e.id)?.outcome;
-      if (outcome === 'pass' || outcome === 'fail') {
-        continue;
-      }
       const sources = Array.isArray(e.reasoning?.sources)
         ? e.reasoning.sources.filter((s): s is string => typeof s === 'string')
         : [];
@@ -294,16 +305,31 @@ export class StagingManager {
       return false;
     }
 
-    await persistKnowledgeUpdate(
-      this.#knowledgeRepo,
-      this.#fileStore,
-      entryId,
-      {
-        lifecycle: 'pending',
-        stagingDeadline: null,
-      },
-      'staging-rollback'
-    );
+    return this.#rollback(entry, reason);
+  }
+
+  async #rollback(entry: KnowledgeEntry, reason: string): Promise<boolean> {
+    const entryId = entry.id;
+    try {
+      await persistKnowledgeUpdate(
+        this.#knowledgeRepo,
+        this.#fileStore,
+        entryId,
+        {
+          lifecycle: 'pending',
+          stagingDeadline: null,
+          autoApprovable: false,
+        },
+        'staging-rollback',
+        entry
+      );
+    } catch (error: unknown) {
+      if (!(error instanceof ConflictError)) {
+        throw error;
+      }
+      this.#logger.warn('Staging rollback skipped after concurrent update', { entryId });
+      return false;
+    }
 
     if (this.#signalBus) {
       this.#signalBus.send('lifecycle', 'StagingManager.rollback', 0.8, {
@@ -361,19 +387,6 @@ export class StagingManager {
       );
       return false;
     }
-
-    const nowS = unixNow();
-    await persistKnowledgeUpdate(
-      this.#knowledgeRepo,
-      this.#fileStore,
-      entry.id,
-      {
-        publishedAt: nowS,
-        publishedBy: 'StagingManager',
-        stagingDeadline: null,
-      },
-      'staging-publish-metadata'
-    );
 
     return true;
   }

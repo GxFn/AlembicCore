@@ -1,5 +1,6 @@
 import { KnowledgeEntry, type KnowledgeEntryProps } from '../../domain/knowledge/KnowledgeEntry.js';
 import { inferKind, isValidTransition, Lifecycle } from '../../domain/knowledge/Lifecycle.js';
+import { Stats } from '../../domain/knowledge/values/Stats.js';
 import Logger from '../../infrastructure/logging/Logger.js';
 import type { KnowledgeFileStore } from '../../repository/knowledge/KnowledgeFileStore.js';
 import { ConflictError, NotFoundError, ValidationError } from '../../shared/errors/index.js';
@@ -64,9 +65,11 @@ const USAGE_COUNTERS = {
 
 interface ServiceContext {
   userId: string;
+  autoApprovableOnly?: boolean;
 }
 
 interface ListFilters {
+  keyword?: string;
   lifecycle?: string;
   kind?: string;
   language?: string;
@@ -634,6 +637,9 @@ export class KnowledgeService {
       const { page = 1, pageSize = 20 } = pagination;
 
       const dbFilters: Record<string, unknown> = {};
+      if (filters.keyword) {
+        dbFilters._search = filters.keyword;
+      }
       if (lifecycle) {
         dbFilters.lifecycle = lifecycle;
       }
@@ -736,15 +742,19 @@ export class KnowledgeService {
       }
       const entry = await this._findOrThrow(id);
       if (counter) {
-        entry.stats.increment(counter);
+        // 先保留复核快照；计数写入也不能用旧 stats 覆盖刚提交的复核结论。
+        const stats = Stats.fromJSON(entry.stats.toJSON());
+        stats.increment(counter);
         // 计数也是 Markdown 真相的一部分；只写 DB 会在下次文件同步时归零。
         await persistKnowledgeUpdate(
           this.repository,
           this._fileWriter,
           id,
-          { stats: entry.stats.toJSON(), updatedAt: Math.floor(Date.now() / 1000) },
-          'knowledge-usage'
+          { stats: stats.toJSON(), updatedAt: Math.floor(Date.now() / 1000) },
+          'knowledge-usage',
+          entry
         );
+        entry.stats = stats;
       }
       // feedback 保持已有审计语义，无计数变化时不产生额外文件写入。
 
@@ -860,6 +870,21 @@ export class KnowledgeService {
     try {
       const entry = await this._findOrThrow(id);
       const prevLifecycle = entry.lifecycle;
+      // 只有明确的快速发布才要求自动资格，保留人工逐条和批量确认的审核权限。
+      if (
+        method === 'publish' &&
+        context.autoApprovableOnly &&
+        (prevLifecycle !== 'pending' ||
+          !entry.autoApprovable ||
+          entry.stats.stagingReview?.outcome === 'fail')
+      ) {
+        throw new ConflictError('Knowledge entry is not eligible for quick publication', { id });
+      }
+      // 实体方法会原地追加历史，必须在变更前保留独立快照。
+      const expected =
+        (this._fileWriter || context.autoApprovableOnly) && this.repository.updateIfCurrent
+          ? structuredClone(entry.toJSON())
+          : undefined;
 
       if (
         (method === 'publish' || method === 'restore') &&
@@ -920,13 +945,17 @@ export class KnowledgeService {
       if (entry.autoApprovable !== undefined) {
         dbUpdates.autoApprovable = entry.autoApprovable ? 1 : 0;
       }
+      if (prevLifecycle === 'staging' && entry.lifecycle === 'pending') {
+        dbUpdates.stagingDeadline = null;
+      }
 
       const updated = await this.#persistUpdate(
         entry,
         dbUpdates,
         `knowledge.${method}`,
         `Knowledge file lifecycle move failed for "${entry.title}" — aborting DB transition`,
-        'moveOnLifecycleChange'
+        'moveOnLifecycleChange',
+        expected
       );
 
       await this._audit(`${method}_knowledge`, id, context.userId, {
@@ -969,11 +998,17 @@ export class KnowledgeService {
     updates: Record<string, unknown>,
     operation: string,
     fileFailureMessage: string,
-    fileOperation: 'persist' | 'moveOnLifecycleChange' = 'persist'
+    fileOperation: 'persist' | 'moveOnLifecycleChange' = 'persist',
+    expected?: ReturnType<KnowledgeEntry['toJSON']>
   ) {
     // 普通编辑恢复值对象；生命周期调用者已经完成合法转换，搬移使用同一实体。
+    // 旧 DB-only 消费者允许 update 返回 null，保留原有回执和审计顺序。
+    const checked =
+      this._fileWriter || expected
+        ? this.repository.updateIfCurrent?.bind(this.repository)
+        : undefined;
     const prospective =
-      this._fileWriter && fileOperation === 'persist'
+      (this._fileWriter || checked) && fileOperation === 'persist'
         ? KnowledgeEntry.fromJSON({ ...entry.toJSON(), ...updates })
         : entry;
     return commitKnowledgeWrite({
@@ -982,6 +1017,8 @@ export class KnowledgeService {
       operation,
       fileOperation,
       fileFailureMessage,
+      commitIfCurrent:
+        checked && ((write) => checked(expected ?? entry.toJSON(), prospective, write)),
       commit: () => {
         // 文件写入可能改变路径，只有成功之后才能把路径交给 DB。
         if (this._fileWriter && prospective.sourceFile) {

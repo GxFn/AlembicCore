@@ -1,5 +1,20 @@
+import { isDeepStrictEqual } from 'node:util';
 import type { Database } from 'better-sqlite3';
-import { and, asc, count, desc, eq, gte, inArray, isNotNull, like, ne, or, sql } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  gte,
+  inArray,
+  isNotNull,
+  like,
+  ne,
+  or,
+  type SQL,
+  sql,
+} from 'drizzle-orm';
 import type { Logger as WinstonLogger } from 'winston';
 import { inferKind, KnowledgeEntry } from '../../domain/knowledge/index.js';
 import { COUNTABLE_LIFECYCLES } from '../../domain/knowledge/Lifecycle.js';
@@ -13,16 +28,22 @@ import {
 } from '../../infrastructure/database/drizzle/schema.js';
 import { prepareCached } from '../../infrastructure/database/PreparedStatementCache.js';
 import Logger from '../../infrastructure/logging/Logger.js';
+import { ConflictError } from '../../shared/errors/index.js';
 import { safeJsonParse, safeJsonStringify, unixNow } from '../../shared/utils/common.js';
 import { knowledgeSearchIndexSelection } from '../search/KnowledgeSearchProjection.js';
 
 /** Database connection wrapper interface */
 interface KnowledgeDatabaseWrapper {
   getDb(): Database;
+  getDrizzle?(): DrizzleDB;
 }
 
 /** Only allow safe SQL identifier characters */
 const SAFE_IDENTIFIER_RE = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
+
+// 与实体对旧 stats 的容错一致。只有明确的 pass/fail 才能退出待复核队列。
+const validStats = sql`CASE WHEN json_valid(${knowledgeEntries.stats}) THEN ${knowledgeEntries.stats} END`;
+const unreviewed = sql`COALESCE(json_extract(${validStats}, '$.stagingReview.outcome'), '') NOT IN ('pass','fail')`;
 
 /** Row returned by PRAGMA table_info */
 interface PragmaColumnInfo {
@@ -84,11 +105,12 @@ export class KnowledgeRepositoryImpl {
   #drizzle: DrizzleDB;
   /** Lazily-populated column whitelist for SQL-injection prevention */
   #columnWhitelist: Set<string> | null = null;
+  #sweepCursors = new Map<'staging' | 'timeout', { createdAt: number; id: string }>();
 
   constructor(database: KnowledgeDatabaseWrapper, drizzle?: DrizzleDB) {
     this.db = database.getDb();
     this.logger = Logger.getInstance();
-    this.#drizzle = drizzle ?? getDrizzle();
+    this.#drizzle = drizzle ?? database.getDrizzle?.() ?? getDrizzle();
   }
 
   /**
@@ -121,6 +143,10 @@ export class KnowledgeRepositoryImpl {
    * ★ Drizzle 类型安全 SELECT
    */
   async findById(id: string): Promise<KnowledgeEntry | null> {
+    return this.#findByIdSync(id);
+  }
+
+  #findByIdSync(id: string): KnowledgeEntry | null {
     try {
       const row = this.#drizzle
         .select()
@@ -191,18 +217,7 @@ export class KnowledgeRepositoryImpl {
         updates instanceof KnowledgeEntry
           ? updates
           : KnowledgeEntry.fromJSON({ ...existing.toJSON(), ...updates });
-      const { id: _id, createdAt: _ca, ...row } = this._entityToRow(merged);
-      row.updatedAt = unixNow();
-      const result = this.#drizzle
-        .update(knowledgeEntries)
-        .set(row)
-        .where(eq(knowledgeEntries.id, id))
-        .run();
-      // RAISE(IGNORE) 等路径可能不抛异常而跳过 UPDATE；读回同 id 的旧行不能证明新状态已落库。
-      // 普通同值 UPDATE 仍计一次变更，不能把零行写入当作幂等成功。
-      if (result.changes !== 1) {
-        throw new Error(`KNOWLEDGE_UPDATE_NOT_APPLIED: id=${id}, changes=${result.changes}`);
-      }
+      this.#writeRow(id, merged);
       return this.findById(id);
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
@@ -212,6 +227,46 @@ export class KnowledgeRepositoryImpl {
       });
       throw error;
     }
+  }
+
+  #writeRow(id: string, entry: KnowledgeEntry): void {
+    const { id: _id, createdAt: _ca, ...row } = this._entityToRow(entry);
+    row.updatedAt = unixNow();
+    const result = this.#drizzle
+      .update(knowledgeEntries)
+      .set(row)
+      .where(eq(knowledgeEntries.id, id))
+      .run();
+    // RAISE(IGNORE) 不抛异常，读回同 id 的旧行不能证明新状态已落库。
+    if (result.changes !== 1) {
+      throw new Error(`KNOWLEDGE_UPDATE_NOT_APPLIED: id=${id}, changes=${result.changes}`);
+    }
+  }
+
+  /**
+   * 跨进程竞争由同一项目库的写锁串行化。秒级 updatedAt 无法区分同秒内的两次复核，
+   * 故取得写锁后比较完整决策快照。临界区只有同步读、单条文件落盘和索引写回。
+   */
+  updateIfCurrent(
+    expected: ReturnType<KnowledgeEntry['toJSON']>,
+    next: KnowledgeEntry,
+    persistFile: () => void
+  ): KnowledgeEntry {
+    return this.db
+      .transaction(() => {
+        const current = this.#findByIdSync(next.id);
+        if (!current || !isDeepStrictEqual(current.toJSON(), expected)) {
+          throw new ConflictError('Knowledge entry changed before commit', { id: next.id });
+        }
+        persistFile();
+        this.#writeRow(next.id, next);
+        const saved = this.#findByIdSync(next.id);
+        if (!saved) {
+          throw new Error(`KNOWLEDGE_WRITE_READBACK_MISMATCH: expected=${next.id}, actual=missing`);
+        }
+        return saved;
+      })
+      .immediate();
   }
 
   /**
@@ -451,16 +506,84 @@ export class KnowledgeRepositoryImpl {
     return Number(rows[0]?.cnt ?? 0);
   }
 
+  /** 先排除已复核项再截取，与 Agent 的默认顺序一致，缺少截止时间的排在末尾。 */
+  findPendingReviews(limit?: number): KnowledgeEntry[] {
+    const k = knowledgeEntries;
+    const query = this.#drizzle
+      .select()
+      .from(k)
+      .where(and(eq(k.lifecycle, 'staging'), unreviewed))
+      .orderBy(
+        sql`CASE WHEN ${k.stagingDeadline} > 0 THEN ${k.stagingDeadline} ELSE 9223372036854775807 END`,
+        asc(k.id)
+      );
+    const rows = limit === undefined ? query.all() : query.limit(Math.max(0, limit)).all();
+    return rows.map((row) => this._rowToEntity(row));
+  }
+
+  findStagingForSweep(now: number, cap: number): KnowledgeEntry[] {
+    const k = knowledgeEntries;
+    // 插件还用 waiting 提示待复核数。优先处理到期项，再用剩余额度返回等待项。
+    const priority = sql`CASE WHEN ${k.autoApprovable}=1 AND ${k.stagingDeadline}>0 AND ${k.stagingDeadline}<=${now} THEN 0 WHEN ${unreviewed} THEN 1 ELSE 2 END`;
+    return this.#sweepPage('staging', eq(k.lifecycle, 'staging'), cap, priority);
+  }
+
+  findTimedOutForSweep(
+    rules: { state: string; clock?: string; before: number }[],
+    cap: number
+  ): KnowledgeEntry[] {
+    const k = knowledgeEntries;
+    // 状态时钟是毫秒，旧索引的 updatedAt 兼容秒和毫秒，与状态机观察期计算保持一致。
+    const updated = sql`CASE WHEN ${k.updatedAt} < 1e12 THEN ${k.updatedAt} * 1000 ELSE ${k.updatedAt} END`;
+    const conditions = rules.map(({ state, clock, before }) => {
+      const entered = clock
+        ? sql`COALESCE(NULLIF(json_extract(${validStats}, ${`$.${clock}`}), 0), ${updated})`
+        : updated;
+      return and(eq(k.lifecycle, state), sql`${entered} > 0 AND ${entered} < ${before}`);
+    });
+    const due = or(...conditions);
+    return due ? this.#sweepPage('timeout', due, cap) : [];
+  }
+
+  /** 在同一仓储的连续检查间轮转，检索准入长期不通过的条目不能永远占据队首。 */
+  #sweepPage(
+    kind: 'staging' | 'timeout',
+    where: SQL,
+    cap: number,
+    priority?: SQL
+  ): KnowledgeEntry[] {
+    if (cap <= 0) {
+      return [];
+    }
+    const k = knowledgeEntries;
+    const cursor = this.#sweepCursors.get(kind);
+    const order = priority ? [priority] : [];
+    if (cursor) {
+      order.push(sql`(${k.createdAt}, ${k.id}) <= (${cursor.createdAt}, ${cursor.id})`);
+    }
+    const rows = this.#drizzle
+      .select()
+      .from(k)
+      .where(where)
+      .orderBy(...order, asc(k.createdAt), asc(k.id))
+      .limit(cap)
+      .all();
+    const last = rows.at(-1);
+    if (last && rows.length === cap) {
+      this.#sweepCursors.set(kind, { createdAt: last.createdAt, id: last.id });
+    } else {
+      this.#sweepCursors.delete(kind);
+    }
+    return rows.map((row) => this._rowToEntity(row));
+  }
+
   /**
    * 查询指定 lifecycle 集合中的条目
    * ★ Phase 5c: supply Evolution domain services (ContradictionDetector, RedundancyAnalyzer, etc.)
    *
    * P1 有界化（2026-06-26，daemon-less 自动化补全）：新增可选 `limit`。
    * - 未传 `limit`：保留今日「无界全表读取」行为，SQL 与既有字节一致，现有调用方零影响。
-   * - 传入 `limit`：确定性「最旧优先」(createdAt 升序) + `.limit(limit)`，capped 读取最积压的
-   *   条目，让 StagingManager.checkAndPromote(cap) 等驱动方跨多次 tick(sweep) 排空积压且不饿死。
-   * 排序列选 createdAt：它对所有 lifecycle 通用且 NOT NULL；staging 条目 createdAt 越早 →
-   *   进入 staging 越早 → deadline 越早到期，故 createdAt 升序 ≈ 到期顺序，契合「最旧优先排空」。
+   * - 传入 `limit`：按 createdAt 取最旧条目。定时任务使用上面的专用查询。
    */
   async findAllByLifecycles(
     lifecycles: readonly string[],
@@ -1160,7 +1283,8 @@ export class KnowledgeRepositoryImpl {
       autoApprovable: !!row.autoApprovable,
       includeHeaders: !!row.includeHeaders,
       // Staging support
-      stagingDeadline: (row.stagingDeadline as number) || null,
+      // 原生分页查询使用物理列名，Drizzle 查询使用映射后的属性名。
+      stagingDeadline: ((row.stagingDeadline ?? row.staging_deadline) as number) || null,
     });
   }
 

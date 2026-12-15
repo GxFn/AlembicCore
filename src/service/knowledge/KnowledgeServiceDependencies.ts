@@ -10,6 +10,12 @@ import type { RetrievalReadinessReport } from './RecipeRetrieval.js';
  * 保留旧 repository 查询能力，写入返回明确允许 null；旧 domain runtime 类仍独立兼容。
  */
 export interface KnowledgeServiceRepository extends Omit<KnowledgeRepository, 'create' | 'update'> {
+  /** 同步持锁的条件写入。旧 DB-only 适配器仍可只提供 update。 */
+  updateIfCurrent?(
+    expected: ReturnType<KnowledgeEntry['toJSON']>,
+    next: KnowledgeEntry,
+    persistFile: () => void
+  ): KnowledgeEntry;
   create(entry: KnowledgeEntry): Promise<KnowledgeEntry | null>;
   update(
     id: string,

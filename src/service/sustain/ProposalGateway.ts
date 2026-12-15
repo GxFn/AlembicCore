@@ -14,6 +14,7 @@
  */
 
 import { EvolutionPolicy } from '../../domain/evolution/EvolutionPolicy.js';
+import type { KnowledgeEntry } from '../../domain/knowledge/KnowledgeEntry.js';
 import Logger from '../../infrastructure/logging/Logger.js';
 import type {
   ProposalRepository,
@@ -116,19 +117,20 @@ export class ProposalGateway {
 
   /* ═══════════════════ Handlers ═══════════════════ */
 
-  #handleValid(
-    decision: EvolutionDecision,
-    entry: { id: string; stats?: unknown }
-  ): EvolutionResult {
+  async #handleValid(decision: EvolutionDecision, entry: KnowledgeEntry): Promise<EvolutionResult> {
     const reason = decision.reason ?? decision.description ?? 'Recipe verified as still valid';
     try {
-      const stats = (typeof entry.stats === 'object' ? entry.stats : {}) as Record<string, unknown>;
-      stats.lastVerifiedAt = Date.now();
-      void this.#knowledgeRepo.updateStats(decision.recipeId, stats);
+      await this.#lifecycle.recordVerification(entry);
     } catch (err: unknown) {
       this.#logger.warn(
         `[ProposalGateway] Failed to update lastVerifiedAt for ${decision.recipeId}: ${err instanceof Error ? err.message : String(err)}`
       );
+      return {
+        recipeId: decision.recipeId,
+        action: 'valid',
+        outcome: 'error',
+        error: err instanceof Error ? err.message : String(err),
+      };
     }
 
     this.#rejectExistingProposals(decision.recipeId, reason, decision.source);

@@ -184,6 +184,10 @@ export class KnowledgeEntry {
     this.reasoning = Reasoning.from(props.reasoning);
     this.quality = Quality.from(props.quality);
     this.stats = Stats.from(props.stats);
+    // 旧版回滚可能保留推荐标记。读取历史记录时也要保护仅按标记筛选的旧客户端。
+    if (this.lifecycle === Lifecycle.PENDING && this.stats.stagingReview?.outcome === 'fail') {
+      this.autoApprovable = false;
+    }
 
     // ── 代码头文件 (ObjC/Swift) ──
     this.headers = props.headers || [];
@@ -273,9 +277,14 @@ export class KnowledgeEntry {
    * 重新激活 (deprecated|staging → pending)
    */
   reactivate() {
+    const fromStaging = this.lifecycle === Lifecycle.STAGING;
     const result = this._transition(Lifecycle.PENDING);
     if (result.success) {
       this.rejectionReason = null;
+      if (fromStaging) {
+        this.autoApprovable = false;
+        this.stagingDeadline = null;
+      }
     }
     return result;
   }

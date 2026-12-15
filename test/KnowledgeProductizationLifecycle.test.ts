@@ -21,6 +21,7 @@ import { KnowledgeSyncService } from '../src/service/knowledge/KnowledgeSyncServ
 import { SourceRefReconciler } from '../src/service/knowledge/SourceRefReconciler.js';
 import { ContentPatcher } from '../src/service/sustain/ContentPatcher.js';
 import { LifecycleStateMachine } from '../src/service/sustain/LifecycleStateMachine.js';
+import { ProposalGateway } from '../src/service/sustain/ProposalGateway.js';
 import {
   RecipeImpactPlanner,
   toRescanImpactDecision,
@@ -200,6 +201,199 @@ describe('Knowledge productization lifecycle', () => {
     });
   });
 
+  it.each([
+    true,
+    false,
+  ])('never publishes an acknowledged failed review (review first = %s)', async (first) => {
+    const entry = await createPersistedEntry({
+      lifecycle: 'staging',
+      autoApprovable: true,
+      stagingDeadline: Date.now() - 1000,
+    });
+    const review = () => stagingManager.recordReview(entry.id, { outcome: 'fail' });
+    const sweep = () => stagingManager.checkAndPromote(50);
+    const accepted = first
+      ? (await Promise.all([review(), sweep()]))[0]
+      : (await Promise.all([sweep(), review()]))[1];
+    await env.sync();
+    const row = await knowledgeRepo.findById(entry.id);
+    if (accepted) {
+      expect(row).toMatchObject({
+        lifecycle: 'pending',
+        autoApprovable: false,
+        stats: { stagingReview: { outcome: 'fail' } },
+      });
+      expect(eventRepo.getHistory(entry.id)).toHaveLength(0);
+    } else {
+      expect(row?.lifecycle).toBe('active');
+      expect(eventRepo.getHistory(entry.id)).toHaveLength(1);
+    }
+  });
+
+  it('publishes only once and writes the publication fields together with active', async () => {
+    const entry = await createPersistedEntry({
+      lifecycle: 'staging',
+      autoApprovable: true,
+      stagingDeadline: Date.now() - 1,
+    });
+    const writes = vi.spyOn(fileStore, 'persist');
+    const results = await Promise.all([
+      stagingManager.checkAndPromote(),
+      stagingManager.checkAndPromote(),
+    ]);
+    expect(results.flatMap((r) => r.promoted)).toHaveLength(1);
+    expect(writes).toHaveBeenCalledTimes(1);
+    expect(eventRepo.getHistory(entry.id)).toHaveLength(1);
+    expect(await stagingManager.recordReview(entry.id, { outcome: 'fail' })).toBe(false);
+    await env.sync();
+    expect(await knowledgeRepo.findById(entry.id)).toMatchObject({
+      lifecycle: 'active',
+      publishedBy: 'StagingManager',
+      publishedAt: expect.any(Number),
+      stagingDeadline: null,
+    });
+  });
+
+  it('checks rapid publication eligibility on the current row and retains explicit manual publication', async () => {
+    const quick = { userId: 'admin', autoApprovableOnly: true };
+    const entry = await createPersistedEntry({ lifecycle: 'pending', autoApprovable: true });
+    const publish = knowledgeService.publish(entry.id, quick);
+    await knowledgeRepo.update(entry.id, { autoApprovable: false });
+    await expect(publish).rejects.toMatchObject({ code: 'CONFLICT' });
+    await expect(knowledgeService.publish(entry.id, quick)).rejects.toMatchObject({
+      code: 'CONFLICT',
+    });
+    // 模拟修复前落库的矛盾数据，旧 Dashboard 仅筛 autoApprovable 也不能命中。
+    connection
+      .getDb()
+      .prepare('UPDATE knowledge_entries SET autoApprovable=1, stats=? WHERE id=?')
+      .run(
+        JSON.stringify({ stagingReview: { outcome: 'fail', reviewedAt: Date.now() } }),
+        entry.id
+      );
+    expect((await knowledgeService.list({ lifecycle: 'pending' })).data[0].autoApprovable).toBe(
+      false
+    );
+    await expect(knowledgeService.publish(entry.id, quick)).rejects.toMatchObject({
+      code: 'CONFLICT',
+    });
+    await knowledgeService.publish(entry.id, { userId: 'admin' });
+    expect((await knowledgeRepo.findById(entry.id))?.lifecycle).toBe('active');
+  });
+
+  it('clears the auto approval flag and deadline on manual return to pending', async () => {
+    const entry = await createPersistedEntry({
+      lifecycle: 'staging',
+      autoApprovable: true,
+      stagingDeadline: Date.now() + 60000,
+    });
+    await knowledgeService.reactivate(entry.id, { userId: 'reviewer' });
+    await env.sync();
+    expect(await knowledgeRepo.findById(entry.id)).toMatchObject({
+      lifecycle: 'pending',
+      autoApprovable: false,
+      stagingDeadline: null,
+    });
+  });
+
+  it('persists verification clocks and keeps prior stats after synchronization', async () => {
+    const entry = await createPersistedEntry({ stats: { views: 17 } });
+    const gateway = new ProposalGateway(
+      env.repositories.proposalRepository,
+      lifecycle,
+      knowledgeRepo
+    );
+    const result = await gateway.submit({
+      recipeId: entry.id,
+      action: 'valid',
+      source: 'host-agent',
+      confidence: 1,
+    });
+    expect(result.outcome).toBe('verified');
+    const verified = (await knowledgeRepo.findById(entry.id))?.stats.lastVerifiedAt;
+    expect(verified).toBeGreaterThan(0);
+    await env.sync();
+    expect((await knowledgeRepo.findById(entry.id))?.stats).toMatchObject({
+      views: 17,
+      lastVerifiedAt: verified,
+    });
+  });
+
+  it.each([
+    'file',
+    'db',
+    'readback',
+  ])('does not confirm a failed verification write (%s)', async (failure) => {
+    const entry = await createPersistedEntry();
+    const proposalRepo = env.repositories.proposalRepository;
+    const gateway = new ProposalGateway(proposalRepo, lifecycle, knowledgeRepo);
+    const rejected = vi.spyOn(proposalRepo, 'markRejected');
+    if (failure === 'file') {
+      vi.spyOn(fileStore, 'persist').mockReturnValueOnce(null);
+    } else {
+      connection
+        .getDb()
+        .exec(
+          failure === 'db'
+            ? 'CREATE TRIGGER fail_update BEFORE UPDATE ON knowledge_entries BEGIN SELECT RAISE(IGNORE); END'
+            : 'CREATE TRIGGER remove_updated AFTER UPDATE ON knowledge_entries BEGIN DELETE FROM knowledge_entries WHERE id=NEW.id; END'
+        );
+    }
+    const result = await gateway.submit({
+      recipeId: entry.id,
+      action: 'valid',
+      source: 'host-agent',
+      confidence: 1,
+    });
+    expect(result.outcome).toBe('error');
+    expect(rejected).not.toHaveBeenCalled();
+    expect((await knowledgeRepo.findById(entry.id))?.stats.lastVerifiedAt).toBeUndefined();
+  });
+
+  it('keeps combined keyword filters, counts, pagination and staging deadlines consistent', async () => {
+    const deadline = Date.now() + 30_000;
+    const common = {
+      lifecycle: 'staging',
+      category: 'architecture',
+      source: 'host-agent',
+      language: 'swift',
+      knowledgeType: 'code-pattern',
+      kind: 'pattern',
+      tags: ['i_os%'],
+      stagingDeadline: deadline,
+    };
+    for (const name of ['first', 'second']) {
+      await createPersistedEntry({ ...common, title: `Fixture_% ${name}` });
+    }
+    for (const [field, value] of Object.entries({
+      lifecycle: 'active',
+      category: 'database',
+      source: 'manual',
+      language: 'java',
+      knowledgeType: 'best-practice',
+      kind: 'fact',
+      tags: ['iAos1'],
+    })) {
+      await createPersistedEntry({ ...common, title: `Fixture_% other ${field}`, [field]: value });
+    }
+    await createPersistedEntry({ ...common, title: 'FixtureABC' });
+    const { tags, stagingDeadline, ...filters } = common;
+    const ids = new Set<string>();
+    for (const page of [1, 2]) {
+      const result = await knowledgeService.list(
+        { ...filters, keyword: 'Fixture_%', tag: tags[0] },
+        { page, pageSize: 1 }
+      );
+      expect(result.pagination).toMatchObject({ page, total: 2, pages: 2 });
+      expect(result.data[0].stagingDeadline).toBe(stagingDeadline);
+      ids.add(result.data[0].id);
+    }
+    expect(ids.size).toBe(2);
+    expect((await knowledgeService.search('Fixture_% first')).data[0].stagingDeadline).toBe(
+      deadline
+    );
+  });
+
   it('persists review failure and rollback through file sync', async () => {
     const entry = await createPersistedEntry({
       lifecycle: 'staging',
@@ -220,6 +414,7 @@ describe('Knowledge productization lifecycle', () => {
     await sync.syncAll(connection.getDb());
     expect(await knowledgeRepo.findById(entry.id)).toMatchObject({
       lifecycle: 'pending',
+      autoApprovable: false,
       stagingDeadline: null,
       stats: { stagingReview: { outcome: 'fail' } },
     });
@@ -234,11 +429,17 @@ describe('Knowledge productization lifecycle', () => {
       lifecycle: 'staging',
       stagingDeadline: expect.any(Number),
     });
-    await lifecycle.transition({
-      recipeId: entry.id,
-      targetState: 'active',
-      trigger: 'grace-period-expire',
-    });
+    expect(
+      (
+        await lifecycle.transition({
+          recipeId: entry.id,
+          targetState: 'active',
+          trigger: 'grace-period-expire',
+        })
+      ).success
+    ).toBe(false);
+    expect(eventRepo.getHistory(entry.id)).toHaveLength(0);
+    await knowledgeService.publish(entry.id, { userId: 'manual-reviewer' });
     await lifecycle.transition({
       recipeId: entry.id,
       targetState: 'evolving',
@@ -374,15 +575,17 @@ describe('Knowledge productization lifecycle', () => {
 
   it('reports typed divergence after a durable file write but failed DB update, and sync repairs it', async () => {
     const entry = await createPersistedEntry({ lifecycle: 'pending' });
-    const update = vi
-      .spyOn(knowledgeRepo, 'update')
-      .mockRejectedValueOnce(new Error('database failure'));
+    connection
+      .getDb()
+      .exec(
+        "CREATE TRIGGER fail_update BEFORE UPDATE ON knowledge_entries BEGIN SELECT RAISE(ABORT, 'database failure'); END"
+      );
 
     await expect(stagingManager.enterStaging(entry.id, 60_000, 0.9)).rejects.toBeInstanceOf(
       DivergenceError
     );
     expect((await knowledgeRepo.findById(entry.id))?.lifecycle).toBe('pending');
-    update.mockRestore();
+    connection.getDb().exec('DROP TRIGGER fail_update');
     await new KnowledgeSyncService(tmpDir).syncAll(connection.getDb());
     expect((await knowledgeRepo.findById(entry.id))?.lifecycle).toBe('staging');
   });
@@ -401,29 +604,18 @@ describe('Knowledge productization lifecycle', () => {
 
   it('reports divergence when a concurrent deletion removes the real update readback', async () => {
     const entry = await createPersistedEntry({ lifecycle: 'pending' });
-    const persist = fileStore.persist.bind(fileStore);
-    const findById = knowledgeRepo.findById.bind(knowledgeRepo);
-    let fileWritten = false;
-    let readsAfterWrite = 0;
-    const fileSpy = vi.spyOn(fileStore, 'persist').mockImplementation((prospective) => {
-      const result = persist(prospective);
-      fileWritten = result !== null;
-      return result;
-    });
-    const readSpy = vi.spyOn(knowledgeRepo, 'findById').mockImplementation(async (id) => {
-      // update 的第一次读取拿旧行，真实 SQL UPDATE 后、第二次读回前模拟并发删除。
-      if (fileWritten && ++readsAfterWrite === 2) {
-        connection.getDb().prepare('DELETE FROM knowledge_entries WHERE id = ?').run(id);
-      }
-      return findById(id);
-    });
-
+    // 同一同步事务内不存在异步删除间隙，在真实 SQL 更新后、读回前删除，确保错误可见。
+    connection
+      .getDb()
+      .exec(
+        'CREATE TRIGGER remove_updated AFTER UPDATE ON knowledge_entries BEGIN DELETE FROM knowledge_entries WHERE id=NEW.id; END'
+      );
     await expect(stagingManager.enterStaging(entry.id, 60_000, 0.9)).rejects.toBeInstanceOf(
       DivergenceError
     );
-    fileSpy.mockRestore();
-    readSpy.mockRestore();
-    expect(await knowledgeRepo.findById(entry.id)).toBeNull();
+    connection.getDb().exec('DROP TRIGGER remove_updated');
+    // SQLite 撤销了整个写入，文件仍保留已落盘的 staging。
+    expect((await knowledgeRepo.findById(entry.id))?.lifecycle).toBe('pending');
     await new KnowledgeSyncService(tmpDir).syncAll(connection.getDb());
     expect((await knowledgeRepo.findById(entry.id))?.lifecycle).toBe('staging');
   });
